@@ -32,6 +32,17 @@ class EchangeResponse(BaseModel):
     class Config:
         from_attributes = True
 
-# NOUVEAU : Format pour choisir une piste dans la salle
 class ChoixPiste(BaseModel):
     piste_id: int
+
+class TransfertCreate(BaseModel):
+    piste_id: int
+
+class TransfertResponse(BaseModel):
+    id: int
+    code: str
+    piste_id: int
+    telechargements: int
+    date_creation: datetime
+    class Config:
+        from_attributes = True

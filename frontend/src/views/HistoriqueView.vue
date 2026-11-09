@@ -1,32 +1,40 @@
 <script setup>
-import { ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { ref, onMounted } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 
 const pseudo = ref(localStorage.getItem('pseudo') || 'Invité')
+const historique = ref([])
+const isLoading = ref(true)
+const router = useRouter()
 
-// Données simulées
-const echanges = ref([
-    { code: '77JSUG', statut: 'en_attente', date: '2026-11-08', partenaire: 'En attente...' },
-    { code: 'A1B2C3', statut: 'termine', date: '2026-11-07', partenaire: 'DJ Test' },
-    { code: 'X9Y8Z7', statut: 'annule', date: '2026-11-01', partenaire: 'Inconnu' }
-])
+const chargerHistorique = async () => {
+    const token = localStorage.getItem('token')
+    if (!token) {
+        isLoading.value = false
+        return
+    }
 
-// Logique du Modal de Signalement
-const showModal = ref(false)
-const codeEnCours = ref('')
-const partenaireEnCours = ref('')
-const motifSignalement = ref('Aperçu trompeur (Fausse musique après 20s)')
-
-const ouvrirSignalement = (code, partenaire) => {
-    codeEnCours.value = code
-    partenaireEnCours.value = partenaire
-    showModal.value = true
+    try {
+        const response = await fetch('http://localhost:8000/api/echanges/historique/mes-salles', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        if (response.ok) {
+            historique.value = await response.json()
+        }
+    } catch (error) {
+        console.error("Erreur de chargement de l'historique", error)
+    } finally {
+        isLoading.value = false
+    }
 }
 
-const envoyerSignalement = () => {
-    alert(`✅ Signalement simulé pour l'échange ${codeEnCours.value} !\nEn production, cela contactera l'API.`)
-    showModal.value = false
+const retournerSalle = (code) => {
+    router.push(`/e/${code}`)
 }
+
+onMounted(() => {
+    chargerHistorique()
+})
 </script>
 
 <template>
@@ -37,63 +45,50 @@ const envoyerSignalement = () => {
 
         <header class="main-header" style="margin-bottom: 30px;">
             <h1>Historique de <span class="highlight">{{ pseudo }}</span></h1>
-            <p>Retrouvez vos échanges passés et signalez tout comportement frauduleux.</p>
+            <p>Retrouvez toutes vos salles d'échange passées et en cours.</p>
         </header>
 
         <main class="dashboard">
-            <div class="card card-green" style="width: 100%;">
+            <div class="card card-yellow" style="width: 100%;">
                 <div class="card-title">
-                    <div class="icon icon-green">📜</div>
-                    <h2>Mes Échanges ({{ echanges.length }})</h2>
+                    <div class="icon icon-yellow">📜</div>
+                    <h2>Mes Échanges ({{ historique.length }})</h2>
                 </div>
-                
-                <div style="background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; padding: 20px;">
-                    <ul style="list-style: none; padding: 0; margin: 0;" v-if="echanges.length > 0">
-                        <li v-for="e in echanges" :key="e.code" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 15px; border-bottom: 1px solid rgba(255,255,255,0.05); gap: 15px;">
+
+                <div v-if="isLoading" style="text-align: center; color: #a3a8a5; padding: 20px;">
+                    Recherche dans les archives... ⏳
+                </div>
+
+                <div v-else style="background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; padding: 20px;">
+                    <ul style="list-style: none; padding: 0; margin: 0;" v-if="historique.length > 0">
+                        <li v-for="salle in historique" :key="salle.id" 
+                            style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 15px; border-bottom: 1px solid rgba(255,255,255,0.05); gap: 15px;">
                             
-                            <div style="display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 200px;">
-                                <span style="color: white; font-weight: 600;">Code : <span style="color: #F4C457;">{{ e.code }}</span></span>
-                                <span style="color: #a3a8a5; font-size: 0.85rem;">Partenaire : {{ e.partenaire }} ({{ e.date }})</span>
+                            <!-- Bloc Gauche : Icône + Infos -->
+                            <div style="display: flex; align-items: center; gap: 15px; flex: 1; min-width: 250px;">
+                                <div class="icon-yellow" style="width: 45px; height: 45px; font-size: 1.2rem; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: rgba(244, 196, 87, 0.1);">
+                                    {{ salle.statut === 'termine' ? '✅' : '⏳' }}
+                                </div>
+                                <div>
+                                    <div style="color: white; font-weight: bold; font-family: monospace; font-size: 1.2rem; letter-spacing: 2px;">{{ salle.code }}</div>
+                                    <div style="color: #a3a8a5; font-size: 0.9rem; margin-top: 3px;">
+                                        Avec : <span style="color: #F4C457; font-weight: bold;">{{ salle.autre_dj }}</span>
+                                    </div>
+                                </div>
                             </div>
                             
-                            <div style="display: flex; align-items: center; gap: 15px; flex-shrink: 0;">
-                                <span v-if="e.statut === 'termine'" style="color: #50E380; font-size: 0.85rem; font-weight: bold;">Terminé</span>
-                                <span v-else-if="e.statut === 'annule'" style="color: #E35050; font-size: 0.85rem; font-weight: bold;">Annulé</span>
-                                <span v-else style="color: #F4C457; font-size: 0.85rem; font-weight: bold;">En cours</span>
-
-                                <button v-if="e.statut === 'termine' || e.statut === 'annule'" 
-                                        @click="ouvrirSignalement(e.code, e.partenaire)" 
-                                        class="btn" 
-                                        style="background: rgba(227, 80, 80, 0.1) !important; color: #E35050 !important; border: 1px solid #E35050 !important; padding: 8px 12px !important;">
-                                    🚩 Signaler
+                            <!-- Bloc Droit : Date + Bouton -->
+                            <div style="display: flex; align-items: center; gap: 20px; flex-shrink: 0;">
+                                <span style="color: #a3a8a5; font-size: 0.9rem; background: rgba(255,255,255,0.05); padding: 5px 10px; border-radius: 5px;">{{ salle.date }}</span>
+                                <button @click="retournerSalle(salle.code)" class="btn btn-yellow" style="padding: 8px 15px; font-size: 0.9rem;">
+                                    Ouvrir 🚪
                                 </button>
                             </div>
                         </li>
                     </ul>
-                    <p v-else style="text-align: center; color: #a3a8a5; font-style: italic; margin: 20px 0;">Aucun échange pour le moment.</p>
+                    <p v-else style="text-align: center; color: #a3a8a5; font-style: italic; margin: 20px 0;">Vous n'avez participé à aucun échange pour le moment.</p>
                 </div>
             </div>
         </main>
-
-        <!-- FENÊTRE (MODAL) DE SIGNALEMENT VUE.JS -->
-        <div v-if="showModal" class="modal-overlay" style="display: flex;">
-            <div class="modal-content" style="max-width: 400px; text-align: left;">
-                <h3 style="color: #E35050; margin: 0 0 10px 0;">🚩 Signaler une arnaque</h3>
-                <p style="color: #a3a8a5; font-size: 0.85rem; margin-bottom: 20px;">Vous signalez l'échange <strong style="color: white;">{{ codeEnCours }}</strong> avec <strong style="color: white;">{{ partenaireEnCours }}</strong>. Le compte sera suspendu en attendant l'enquête.</p>
-                
-                <label style="display: block; margin-bottom: 5px; color: white;">Motif de l'arnaque :</label>
-                <select v-model="motifSignalement" class="custom-select" style="margin-bottom: 20px;">
-                    <option value="Aperçu trompeur (Fausse musique après 20s)">Aperçu trompeur (Fausse musique après 20s)</option>
-                    <option value="Mauvaise qualité audio (Rip YouTube)">Mauvaise qualité audio (Rip YouTube)</option>
-                    <option value="Troll / Fichier corrompu">Troll / Fichier corrompu</option>
-                    <option value="Autre fraude">Autre fraude</option>
-                </select>
-
-                <div style="display: flex; gap: 10px; width: 100%;">
-                    <button @click="envoyerSignalement" class="btn" style="flex: 1; background: #E35050 !important; color: white !important;">Envoyer la plainte</button>
-                    <button @click="showModal = false" class="btn" style="flex: 1; background: transparent !important; border: 1px solid rgba(255,255,255,0.2) !important; color: #a3a8a5 !important;">Annuler</button>
-                </div>
-            </div>
-        </div>
     </div>
 </template>
