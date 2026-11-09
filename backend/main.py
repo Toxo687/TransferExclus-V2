@@ -1,25 +1,29 @@
-from fastapi import FastAPI, Depends, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy.orm import Session
-from passlib.context import CryptContext
+import os
+import shutil
+import string
+import random
 import jwt
 from datetime import datetime, timedelta, timezone
+from typing import List
+
+from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import OAuth2PasswordBearer
+from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
+from passlib.context import CryptContext
+
 import models
 import schemas
 from database import engine, get_db
-import os
-import shutil
-from fastapi import UploadFile, File
-from fastapi.security import OAuth2PasswordBearer
 
-# Initialisation du moteur de cryptage (hachage bcrypt)
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-SECRET_KEY = "Cle_Secrete_TransferExclus_Super_Securisee" # Le sceau de ton passeport
+SECRET_KEY = "Cle_Secrete_TransferExclus_Super_Securisee"
 ALGORITHM = "HS256"
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/utilisateurs/connexion")
 
-# Création des tables si elles n'existent pas
 models.Base.metadata.create_all(bind=engine)
+os.makedirs("uploads", exist_ok=True)
 
 app = FastAPI(title="TransferExclus API", version="2.0")
 
@@ -31,75 +35,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.get("/")
-def lire_racine():
-    return {"message": "Le moteur FastAPI de TransferExclus est en ligne !"}
-
-@app.get("/api/test-route")
-def test_connexion():
-    return {"statut": "succès", "donnees": "La connexion Vue <-> FastAPI fonctionne !"}
-
-# ==========================================
-# ROUTES UTILISATEURS
-# ==========================================
-
-@app.post("/api/utilisateurs/inscription", response_model=schemas.UtilisateurResponse)
-def inscrire_utilisateur(user: schemas.UtilisateurCreate, db: Session = Depends(get_db)):
-    
-    # 1. Vérifier si le pseudo ou l'email existe déjà dans la base
-    utilisateur_existant = db.query(models.Utilisateur).filter(
-        (models.Utilisateur.pseudo == user.pseudo) | (models.Utilisateur.email == user.email)
-    ).first()
-    
-    if utilisateur_existant:
-        raise HTTPException(status_code=400, detail="Ce pseudo ou cet email est déjà utilisé.")
-
-    # 2. Crypter le mot de passe
-    mot_de_passe_crypte = pwd_context.hash(user.mot_de_passe)
-
-    # 3. Préparer le nouvel utilisateur
-    nouvel_utilisateur = models.Utilisateur(
-        pseudo=user.pseudo,
-        email=user.email,
-        mot_de_passe=mot_de_passe_crypte
-    )
-
-    # 4. Sauvegarder dans MySQL
-    db.add(nouvel_utilisateur)
-    db.commit()
-    db.refresh(nouvel_utilisateur) # Récupère l'ID généré par MySQL
-
-    return nouvel_utilisateur
-
-@app.post("/api/utilisateurs/connexion")
-def connecter_utilisateur(user: schemas.UtilisateurLogin, db: Session = Depends(get_db)):
-    
-    # 1. Vérifier si l'email existe
-    db_user = db.query(models.Utilisateur).filter(models.Utilisateur.email == user.email).first()
-    
-    # 2. Vérifier si le mot de passe correspond au hash dans la BDD
-    if not db_user or not pwd_context.verify(user.mot_de_passe, db_user.mot_de_passe):
-        raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect.")
-        
-    # 3. Créer le Token JWT (Valable 24 heures)
-    expiration = datetime.now(timezone.utc) + timedelta(minutes=1440)
-    donnees_token = {
-        "sub": str(db_user.id), 
-        "pseudo": db_user.pseudo, 
-        "exp": expiration
-    }
-    
-    # On tamponne le passeport avec notre clé secrète
-    token = jwt.encode(donnees_token, SECRET_KEY, algorithm=ALGORITHM)
-    
-    return {"access_token": token, "token_type": "bearer", "pseudo": db_user.pseudo}
-
-# ==========================================
-# SÉCURITÉ : VÉRIFICATION DU TOKEN
-# ==========================================
 def get_utilisateur_actuel(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
     try:
-        # On déchiffre le badge
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         user_id: str = payload.get("sub")
         if user_id is None:
@@ -112,43 +49,146 @@ def get_utilisateur_actuel(token: str = Depends(oauth2_scheme), db: Session = De
         raise HTTPException(status_code=401, detail="Utilisateur introuvable.")
     return user
 
-# ==========================================
-# ROUTES BIBLIOTHÈQUE / UPLOAD
-# ==========================================
+@app.get("/")
+def lire_racine():
+    return {"message": "Le moteur FastAPI de TransferExclus est en ligne !"}
 
-# On crée le dossier physique s'il n'existe pas
-os.makedirs("uploads", exist_ok=True)
+# --- UTILISATEURS ---
+@app.post("/api/utilisateurs/inscription", response_model=schemas.UtilisateurResponse)
+def inscrire_utilisateur(user: schemas.UtilisateurCreate, db: Session = Depends(get_db)):
+    utilisateur_existant = db.query(models.Utilisateur).filter(
+        (models.Utilisateur.pseudo == user.pseudo) | (models.Utilisateur.email == user.email)
+    ).first()
+    if utilisateur_existant:
+        raise HTTPException(status_code=400, detail="Ce pseudo ou cet email est déjà utilisé.")
 
+    mot_de_passe_crypte = pwd_context.hash(user.mot_de_passe)
+    nouvel_utilisateur = models.Utilisateur(pseudo=user.pseudo, email=user.email, mot_de_passe=mot_de_passe_crypte)
+    db.add(nouvel_utilisateur)
+    db.commit()
+    db.refresh(nouvel_utilisateur)
+    return nouvel_utilisateur
+
+@app.post("/api/utilisateurs/connexion")
+def connecter_utilisateur(user: schemas.UtilisateurLogin, db: Session = Depends(get_db)):
+    db_user = db.query(models.Utilisateur).filter(models.Utilisateur.email == user.email).first()
+    if not db_user or not pwd_context.verify(user.mot_de_passe, db_user.mot_de_passe):
+        raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect.")
+        
+    expiration = datetime.now(timezone.utc) + timedelta(minutes=1440)
+    donnees_token = {"sub": str(db_user.id), "pseudo": db_user.pseudo, "exp": expiration}
+    token = jwt.encode(donnees_token, SECRET_KEY, algorithm=ALGORITHM)
+    return {"access_token": token, "token_type": "bearer", "pseudo": db_user.pseudo}
+
+# --- BIBLIOTHEQUE ---
 @app.post("/api/bibliotheque/upload")
-def uploader_piste(
-    fichier: UploadFile = File(...), 
-    utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
-    db: Session = Depends(get_db)
-):
-    # 1. Sécurité : Vérifier l'extension du fichier (optionnel mais recommandé)
+def uploader_piste(fichier: UploadFile = File(...), utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
     extensions_valides = [".mp3", ".wav", ".flac"]
     ext = os.path.splitext(fichier.filename)[1].lower()
     if ext not in extensions_valides:
-        raise HTTPException(status_code=400, detail="Format non autorisé. Seuls MP3, WAV et FLAC sont acceptés.")
+        raise HTTPException(status_code=400, detail="Format non autorisé.")
 
-    # 2. Nettoyer le nom du fichier et créer le chemin
-    # (On ajoute l'ID de l'utilisateur pour éviter que deux fichiers de même nom s'écrasent)
     nom_propre = f"user_{utilisateur_actuel.id}_{fichier.filename.replace(' ', '_')}"
     chemin_complet = os.path.join("uploads", nom_propre)
 
-    # 3. Sauvegarder physiquement le fichier sur ton disque dur
     with open(chemin_complet, "wb+") as buffer:
         shutil.copyfileobj(fichier.file, buffer)
 
-    # 4. Sauvegarder la trace dans la base de données
-    nouvelle_piste = models.Piste(
-        nom_fichier=fichier.filename,
-        chemin_fichier=chemin_complet,
-        utilisateur_id=utilisateur_actuel.id
-    )
-    
+    nouvelle_piste = models.Piste(nom_fichier=fichier.filename, chemin_fichier=chemin_complet, utilisateur_id=utilisateur_actuel.id)
     db.add(nouvelle_piste)
     db.commit()
     db.refresh(nouvelle_piste)
-
     return {"statut": "succès", "message": "Piste sauvegardée !", "id_piste": nouvelle_piste.id}
+
+@app.get("/api/bibliotheque/mes-pistes", response_model=List[schemas.PisteResponse])
+def recuperer_mes_pistes(utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
+    return db.query(models.Piste).filter(models.Piste.utilisateur_id == utilisateur_actuel.id).order_by(models.Piste.date_ajout.desc()).all()
+
+@app.get("/api/bibliotheque/telecharger/{piste_id}")
+def telecharger_piste(piste_id: int, utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
+    piste = db.query(models.Piste).filter(models.Piste.id == piste_id, models.Piste.utilisateur_id == utilisateur_actuel.id).first()
+    if not piste or not os.path.exists(piste.chemin_fichier):
+        raise HTTPException(status_code=404, detail="Piste introuvable.")
+    return FileResponse(path=piste.chemin_fichier, filename=piste.nom_fichier, media_type="application/octet-stream")
+
+# --- SALLE D'ÉCHANGE ---
+@app.post("/api/echanges/creer", response_model=schemas.EchangeResponse)
+def creer_echange(utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
+    lettres_chiffres = string.ascii_uppercase + string.digits
+    code_unique = ''.join(random.choice(lettres_chiffres) for i in range(6))
+    
+    nouvel_echange = models.Echange(code=code_unique, createur_id=utilisateur_actuel.id)
+    db.add(nouvel_echange)
+    db.commit()
+    db.refresh(nouvel_echange)
+    return nouvel_echange
+
+@app.get("/api/echanges/{code}")
+def obtenir_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
+    echange = db.query(models.Echange).filter(models.Echange.code == code).first()
+    if not echange:
+        raise HTTPException(status_code=404, detail="Cette salle n'existe pas.")
+
+    if echange.createur_id != utilisateur_actuel.id:
+        if echange.invite_id is None:
+            echange.invite_id = utilisateur_actuel.id
+            db.commit()
+        elif echange.invite_id != utilisateur_actuel.id:
+            raise HTTPException(status_code=403, detail="Cette salle est déjà pleine.")
+
+    createur = db.query(models.Utilisateur).filter(models.Utilisateur.id == echange.createur_id).first()
+    invite = db.query(models.Utilisateur).filter(models.Utilisateur.id == echange.invite_id).first() if echange.invite_id else None
+    piste_c = db.query(models.Piste).filter(models.Piste.id == echange.piste_createur_id).first() if echange.piste_createur_id else None
+    piste_i = db.query(models.Piste).filter(models.Piste.id == echange.piste_invite_id).first() if echange.piste_invite_id else None
+
+    return {
+        "id": echange.id,
+        "code": echange.code,
+        "statut": echange.statut,
+        "createur_pseudo": createur.pseudo if createur else "Inconnu",
+        "invite_pseudo": invite.pseudo if invite else None,
+        "mon_role": "createur" if echange.createur_id == utilisateur_actuel.id else "invite",
+        "piste_createur_nom": piste_c.nom_fichier if piste_c else None,
+        "piste_invite_nom": piste_i.nom_fichier if piste_i else None,
+        "validation_createur": echange.validation_createur,
+        "validation_invite": echange.validation_invite
+    }
+
+@app.put("/api/echanges/{code}/choisir-piste")
+def choisir_piste_echange(code: str, choix: schemas.ChoixPiste, utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
+    echange = db.query(models.Echange).filter(models.Echange.code == code).first()
+    if not echange:
+        raise HTTPException(status_code=404, detail="Salle introuvable.")
+
+    if echange.createur_id == utilisateur_actuel.id:
+        echange.piste_createur_id = choix.piste_id
+    elif echange.invite_id == utilisateur_actuel.id:
+        echange.piste_invite_id = choix.piste_id
+    else:
+        raise HTTPException(status_code=403, detail="Vous n'êtes pas dans cette salle.")
+        
+    db.commit()
+    return {"statut": "succès"}
+
+# NOUVEAU : Valider l'échange
+@app.put("/api/echanges/{code}/valider")
+def valider_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
+    echange = db.query(models.Echange).filter(models.Echange.code == code).first()
+    if not echange:
+        raise HTTPException(status_code=404, detail="Salle introuvable.")
+
+    if echange.createur_id == utilisateur_actuel.id:
+        echange.validation_createur = True
+    elif echange.invite_id == utilisateur_actuel.id:
+        echange.validation_invite = True
+    else:
+        raise HTTPException(status_code=403, detail="Non autorisé.")
+        
+    # Si les deux ont validé, l'échange est terminé
+    if echange.validation_createur and echange.validation_invite:
+        echange.statut = "termine"
+        
+    db.commit()
+    return {"statut": "succès"}
+
+# NOUVEAU : Télécharger

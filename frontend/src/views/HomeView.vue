@@ -18,9 +18,32 @@ const isAdmin = ref(false)
 const errorMessage = ref('')
 const showModal = ref(false)
 
-const creerEchange = () => {
-    const fakeCode = Math.random().toString(36).substring(2, 8).toUpperCase()
-    router.push(`/e/${fakeCode}`)
+const creerEchange = async () => {
+    const token = localStorage.getItem('token')
+    if (!token) {
+        errorMessage.value = "Vous devez être connecté pour créer une salle."
+        return
+    }
+
+    try {
+        const response = await fetch('http://localhost:8000/api/echanges/creer', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            }
+        })
+
+        if (response.ok) {
+            const data = await response.json()
+            // On redirige vers la salle avec le VRAI code généré par MySQL
+            router.push(`/e/${data.code}`)
+        } else {
+            errorMessage.value = "Erreur lors de la création de la salle."
+        }
+    } catch (error) {
+        errorMessage.value = "Impossible de contacter le serveur."
+    }
 }
 
 const rejoindreEchange = () => {

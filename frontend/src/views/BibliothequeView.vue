@@ -1,26 +1,51 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 
-// On récupère le pseudo et surtout le TOKEN de sécurité depuis la mémoire
 const pseudo = ref(localStorage.getItem('pseudo') || 'Invité')
 const token = localStorage.getItem('token')
 
-// On garde quelques fausses pistes pour l'instant (on fera la vraie lecture juste après)
-const pistes = ref([
-    { id: 1, nom: 'ssstik.io_1792041537360.mp3', date: '2026-11-08' },
-    { id: 2, nom: '[ADMIN]_Reno Soleil apres la pluie.wav', date: '2026-11-05' }
-])
+// La liste est maintenant vide par défaut !
+const pistes = ref([])
 
-// Variables pour l'interface de chargement
 const uploadMessage = ref('')
-const typeMessage = ref('') // 'success' ou 'error' ou 'info'
+const typeMessage = ref('')
 const isUploading = ref(false)
+const isLoading = ref(true) // Pour afficher un petit chargement au début
 
-// LA FONCTION D'UPLOAD MAGIQUE
+// NOUVEAU : Fonction pour charger les vraies pistes depuis MySQL
+const chargerMesPistes = async () => {
+    if (!token) return
+
+    try {
+        const response = await fetch('http://localhost:8000/api/bibliotheque/mes-pistes', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        if (response.ok) {
+            const data = await response.json()
+            // On formate les données pour l'affichage
+            pistes.value = data.map(p => ({
+                id: p.id,
+                nom: p.nom_fichier,
+                // On garde juste la date YYYY-MM-DD
+                date: p.date_ajout.split('T')[0] 
+            }))
+        }
+    } catch (error) {
+        console.error("Erreur de chargement des pistes", error)
+    } finally {
+        isLoading.value = false
+    }
+}
+
+// On lance le chargement dès que la page s'affiche
+onMounted(() => {
+    chargerMesPistes()
+})
+
 const uploaderFichier = async (event) => {
     const fichier = event.target.files[0]
-    if (!fichier) return // Si l'utilisateur annule la sélection
+    if (!fichier) return 
 
     if (!token) {
         typeMessage.value = 'error'
@@ -31,20 +56,14 @@ const uploaderFichier = async (event) => {
     isUploading.value = true
     typeMessage.value = 'info'
     uploadMessage.value = `Envoi de ${fichier.name} en cours... ⏳`
-
-    // C'est ici qu'on prépare le colis physique
+    
     const formData = new FormData()
     formData.append('fichier', fichier)
 
     try {
         const response = await fetch('http://localhost:8000/api/bibliotheque/upload', {
             method: 'POST',
-            headers: {
-                // On montre patte blanche avec notre JWT
-                'Authorization': `Bearer ${token}`
-                // ⚠️ ATTENTION : Avec FormData, on ne met SURTOUT PAS de 'Content-Type'. 
-                // Le navigateur va le générer tout seul avec les bonnes délimitations de fichier.
-            },
+            headers: { 'Authorization': `Bearer ${token}` },
             body: formData
         })
 
@@ -57,25 +76,50 @@ const uploaderFichier = async (event) => {
             typeMessage.value = 'success'
             uploadMessage.value = "✅ Piste sauvegardée avec succès !"
             
-            // On triche un peu en ajoutant visuellement la piste à la liste sans recharger la page
-            pistes.value.unshift({
-                id: data.id_piste,
-                nom: fichier.name,
-                date: new Date().toISOString().split('T')[0] // Date du jour
-            })
+            // On recharge toute la liste pour être sûr d'être synchro avec la base de données
+            await chargerMesPistes()
         }
     } catch (error) {
         typeMessage.value = 'error'
         uploadMessage.value = "🚨 Impossible de joindre le serveur FastAPI."
     } finally {
         isUploading.value = false
-        // On vide le champ pour pouvoir re-sélectionner le même fichier si besoin
         event.target.value = ''
-        
-        // On efface le message de succès au bout de 4 secondes pour que ça reste propre
         if (typeMessage.value === 'success') {
             setTimeout(() => { uploadMessage.value = '' }, 4000)
         }
+    }
+}
+const telechargerFichier = async (piste) => {
+    if (!token) return
+
+    try {
+        const response = await fetch(`http://localhost:8000/api/bibliotheque/telecharger/${piste.id}`, {
+            // On glisse le badge de sécurité dans l'en-tête
+            headers: { 'Authorization': `Bearer ${token}` } 
+        })
+
+        if (!response.ok) {
+            alert("Erreur lors du téléchargement : Le fichier est introuvable ou vous n'avez pas les droits.")
+            return
+        }
+
+        // Magie Javascript : on transforme la réponse en un "bloc" de données (Blob)
+        const blob = await response.blob()
+        const url = window.URL.createObjectURL(blob)
+        
+        // On crée un faux lien HTML, on clique dessus virtuellement, et on le détruit
+        const a = document.createElement('a')
+        a.href = url
+        a.download = piste.nom // Le nom du fichier à l'arrivée
+        document.body.appendChild(a)
+        a.click()
+        
+        window.URL.revokeObjectURL(url)
+        a.remove()
+        
+    } catch (error) {
+        console.error("Impossible de contacter le serveur pour le téléchargement", error)
     }
 }
 </script>
@@ -133,7 +177,7 @@ const uploaderFichier = async (event) => {
                             <!-- Bloc Droit : Date + Bouton Télécharger -->
                             <div style="display: flex; align-items: center; gap: 15px; flex-shrink: 0;">
                                 <span style="color: #a3a8a5; font-size: 0.85rem;">{{ piste.date }}</span>
-                                <button class="btn btn-green" style="padding: 8px 12px !important; font-size: 1rem !important; display: flex; align-items: center; justify-content: center;">⬇️</button>
+                                <button @click="telechargerFichier(piste)" class="btn btn-green" style="padding: 8px 12px !important; font-size: 1rem !important; display: flex; align-items: center; justify-content: center;">⬇️</button>
                             </div>
                         </li>
                     </ul>

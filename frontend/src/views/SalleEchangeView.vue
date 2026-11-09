@@ -1,142 +1,260 @@
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRoute, RouterLink } from 'vue-router'
+import { ref, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter, RouterLink } from 'vue-router'
 
 const route = useRoute()
-const codeEchange = ref(route.params.code) // Récupère le code depuis l'URL
+const router = useRouter()
 
-// --- VARIABLES D'ÉTAT (Simulation en attendant FastAPI) ---
-// États possibles : 'en_attente', 'fichiers_charges', 'termine', 'annule'
-const statut = ref('en_attente') 
+const codeEchange = route.params.code
+const echange = ref(null)
+const isLoading = ref(true)
+const mesPistes = ref([])
+let intervalId = null
 
-const monFichier = ref(null)
-const sonFichier = ref(null)
-const maValidation = ref(false)
-const saValidation = ref(false)
+const chargerSalle = async (silencieux = false) => {
+    const token = localStorage.getItem('token')
+    if (!token) {
+        router.push({ path: '/', query: { erreur: 'quarantaine' } })
+        return
+    }
 
-// --- ACTIONS ---
-const simulerUpload = (event) => {
-    const file = event.target.files[0]
-    if (file) {
-        monFichier.value = file.name
-        // On simule que l'autre personne a aussi envoyé son fichier 2 secondes plus tard
-        setTimeout(() => {
-            sonFichier.value = "Son_Exclusif_Master.wav"
-            statut.value = 'fichiers_charges'
-        }, 1500)
+    try {
+        const response = await fetch(`http://localhost:8000/api/echanges/${codeEchange}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+
+        if (response.ok) {
+            echange.value = await response.json()
+        } else if (!silencieux) {
+            router.push({ path: '/', query: { erreur: 'echange_invalide' } })
+        }
+    } catch (error) {
+        console.error("Erreur de connexion", error)
+    } finally {
+        if (!silencieux) isLoading.value = false
     }
 }
 
-const validerEchange = () => {
-    maValidation.value = true
-    // On simule que l'autre valide en même temps pour l'exemple
-    saValidation.value = true 
+const chargerMesPistes = async () => {
+    const token = localStorage.getItem('token')
+    try {
+        const response = await fetch('http://localhost:8000/api/bibliotheque/mes-pistes', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        if (response.ok) {
+            mesPistes.value = await response.json()
+        }
+    } catch (error) {
+        console.error("Erreur chargement bibliothèque", error)
+    }
+}
+
+const envoyerChoixPiste = async (event) => {
+    const pisteId = event.target.value
+    if (!pisteId) return
+
+    const token = localStorage.getItem('token')
+    try {
+        await fetch(`http://localhost:8000/api/echanges/${codeEchange}/choisir-piste`, {
+            method: 'PUT',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ piste_id: parseInt(pisteId) })
+        })
+        await chargerSalle()
+    } catch (error) {
+        console.error("Erreur lors de l'envoi de la piste", error)
+    }
+}
+
+const validerEchange = async () => {
+    const token = localStorage.getItem('token')
+    try {
+        await fetch(`http://localhost:8000/api/echanges/${codeEchange}/valider`, {
+            method: 'PUT',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        await chargerSalle()
+    } catch (error) {
+        console.error("Erreur lors de la validation", error)
+    }
+}
+
+const telechargerExclu = async () => {
+    const token = localStorage.getItem('token')
+    try {
+        const response = await fetch(`http://localhost:8000/api/echanges/${codeEchange}/telecharger`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+
+        if (!response.ok) {
+            alert("Erreur lors du téléchargement.")
+            return
+        }
+
+        const blob = await response.blob()
+        const url = window.URL.createObjectURL(blob)
+        
+        // Déduire le nom du fichier à télécharger
+        const nomFichier = echange.value.mon_role === 'createur' ? echange.value.piste_invite_nom : echange.value.piste_createur_nom
+        
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `EXCLU_${nomFichier}`
+        document.body.appendChild(a)
+        a.click()
+        
+        window.URL.revokeObjectURL(url)
+        a.remove()
+    } catch (error) {
+        console.error("Impossible de télécharger la piste", error)
+    }
+}
+
+onMounted(async () => {
+    await chargerSalle()
+    await chargerMesPistes()
     
-    if (maValidation.value && saValidation.value) {
-        statut.value = 'termine'
-    }
-}
+    // Rafraîchissement automatique toutes les 3 secondes
+    intervalId = setInterval(() => {
+        if (echange.value && echange.value.statut !== 'termine') {
+            chargerSalle(true)
+        }
+    }, 3000)
+})
 
-const refuserEchange = () => {
-    if(confirm("Annuler cet échange ? Les fichiers seront détruits.")) {
-        statut.value = 'annule'
-    }
-}
+onUnmounted(() => {
+    if (intervalId) clearInterval(intervalId)
+})
 </script>
 
 <template>
-    <div style="min-height: 100vh; padding: 20px; display: flex; flex-direction: column;">
+    <div style="min-height: 100vh; padding: 20px;">
         <div style="margin-bottom: 20px;">
             <RouterLink to="/" style="color: #a3a8a5; text-decoration: none; font-weight: bold;">⬅️ Quitter la salle</RouterLink>
         </div>
 
-        <header class="main-header" style="margin-bottom: 40px;">
-            <h2 style="color: #a3a8a5; font-size: 1rem; text-transform: uppercase; letter-spacing: 2px;">Salle d'échange sécurisée</h2>
-            <h1 style="font-size: 3.5rem; margin: 10px 0; color: #F4C457; letter-spacing: 5px;">{{ codeEchange }}</h1>
-            
-            <div v-if="statut === 'en_attente'" style="display: inline-block; background: rgba(244, 196, 87, 0.1); border: 1px solid #F4C457; color: #F4C457; padding: 8px 20px; border-radius: 20px; font-weight: bold; margin-top: 10px;">
-                ⏳ En attente de fichiers
-            </div>
-            <div v-else-if="statut === 'fichiers_charges'" style="display: inline-block; background: rgba(80, 227, 128, 0.1); border: 1px solid #50E380; color: #50E380; padding: 8px 20px; border-radius: 20px; font-weight: bold; margin-top: 10px;">
-                🎧 Fichiers prêts pour l'écoute
-            </div>
-            <div v-else-if="statut === 'termine'" style="display: inline-block; background: rgba(80, 227, 128, 0.1); border: 1px solid #50E380; color: #50E380; padding: 8px 20px; border-radius: 20px; font-weight: bold; margin-top: 10px;">
-                ✅ Échange Terminé !
-            </div>
-            <div v-else-if="statut === 'annule'" style="display: inline-block; background: rgba(227, 80, 80, 0.1); border: 1px solid #E35050; color: #E35050; padding: 8px 20px; border-radius: 20px; font-weight: bold; margin-top: 10px;">
-                🚨 Échange Annulé
-            </div>
+        <header class="main-header" style="margin-bottom: 30px;">
+            <h1>Salle d'Échange</h1>
+            <p>Code de la salle : <span class="highlight" style="font-family: monospace; font-size: 1.2em; padding: 5px 10px; background: rgba(244, 196, 87, 0.2); border-radius: 5px; letter-spacing: 2px;">{{ codeEchange }}</span></p>
         </header>
 
-        <main class="dashboard" style="max-width: 900px; margin: 0 auto; width: 100%;">
-            
-            <!-- ÉTAPE 1 : DÉPÔT DU FICHIER -->
-            <div v-if="statut === 'en_attente' && !monFichier" class="card" style="width: 100%; text-align: center; border-style: dashed; padding: 50px 20px;">
-                <div style="font-size: 3rem; margin-bottom: 20px;">📁</div>
-                <h3 style="color: white; margin-bottom: 10px;">Déposez votre exclusivité</h3>
-                <p style="color: #a3a8a5; margin-bottom: 25px;">Format accepté : WAV, FLAC, MP3 (Max 60 Mo)</p>
-                
-                <input type="file" id="upload-track" @change="simulerUpload" accept=".mp3,.wav,.flac" style="display: none;">
-                <label for="upload-track" class="btn btn-yellow" style="cursor: pointer; display: inline-block; margin-bottom: 15px;">Parcourir mes fichiers</label>
-                <br>
-                <button class="btn btn-green" style="background: transparent !important; border: 1px solid #50E380 !important; color: #50E380 !important;">Importer depuis ma bibliothèque</button>
-            </div>
+        <div v-if="isLoading" style="text-align: center; color: #a3a8a5; padding: 40px; font-size: 1.2rem;">
+            Ouverture de la porte... ⏳
+        </div>
 
-            <!-- ÉTAPE 2 : ÉCOUTE ET VALIDATION -->
-            <div v-if="statut === 'fichiers_charges' || statut === 'termine' || monFichier" style="width: 100%; display: flex; flex-direction: column; gap: 20px;">
-                
-                <!-- Le fichier de l'autre personne (L'aperçu) -->
-                <div class="card card-green" style="width: 100%;">
-                    <div class="card-title">
-                        <div class="icon icon-green">🎧</div>
-                        <h3>Piste proposée par l'autre DJ</h3>
-                    </div>
-                    
-                    <div v-if="sonFichier">
-                        <p style="color: white; font-weight: bold; margin-bottom: 15px; word-break: break-all;">{{ sonFichier }}</p>
-                        
-                        <!-- Lecteur Audio Simulé -->
-                        <div style="background: rgba(0,0,0,0.3); padding: 15px; border-radius: 8px; display: flex; align-items: center; gap: 15px; margin-bottom: 20px;">
-                            <button style="background: #50E380; border: none; width: 40px; height: 40px; border-radius: 50%; display: flex; justify-content: center; align-items: center; cursor: pointer; font-size: 1.2rem;">▶️</button>
-                            <div style="flex: 1; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px;">
-                                <div style="width: 0%; height: 100%; background: #50E380; border-radius: 3px;"></div>
-                            </div>
-                            <span style="color: #a3a8a5; font-size: 0.85rem;">0:00 / 0:20</span>
-                        </div>
+        <main class="dashboard" v-else>
+            <div class="card card-yellow" style="width: 100%; max-width: 800px; margin: 0 auto;">
+                <div class="card-title" style="justify-content: center; margin-bottom: 30px;">
+                    <div class="icon icon-yellow">🤝</div>
+                    <h2>Échange Sécurisé</h2>
+                </div>
 
-                        <!-- Boutons d'action -->
-                        <div v-if="statut === 'fichiers_charges'" style="display: flex; gap: 10px;">
-                            <button @click="validerEchange" :disabled="maValidation" :class="maValidation ? 'btn' : 'btn btn-green'" :style="maValidation ? 'flex: 1; background: rgba(80, 227, 128, 0.2) !important; color: #50E380 !important; cursor: not-allowed;' : 'flex: 1;'">
-                                {{ maValidation ? '✅ Validé (En attente de sa réponse)' : '✅ Confirmer cette piste' }}
-                            </button>
-                            <button v-if="!maValidation" @click="refuserEchange" class="btn" style="background: transparent !important; border: 1px solid #E35050 !important; color: #E35050 !important; padding: 10px 20px;">Refuser</button>
-                        </div>
-                        
-                        <!-- Téléchargement si terminé -->
-                        <button v-if="statut === 'termine'" class="btn btn-green" style="width: 100%;">⬇️ Télécharger le fichier complet</button>
+                <!-- ZONE 1 : LES PARTICIPANTS -->
+                <div style="display: flex; justify-content: space-around; align-items: center; background: rgba(0,0,0,0.2); padding: 20px; border-radius: 12px; margin-bottom: 30px; flex-wrap: wrap; gap: 20px;">
+                    <div style="text-align: center; flex: 1; min-width: 150px;">
+                        <div style="font-size: 3rem; margin-bottom: 10px;">👑</div>
+                        <h3 style="color: white; margin-bottom: 5px; font-size: 1.2rem;">{{ echange ? echange.createur_pseudo : 'Chargement...' }}</h3>
+                        <span style="color: #F4C457; font-size: 0.8rem; border: 1px solid rgba(244, 196, 87, 0.3); padding: 3px 8px; border-radius: 12px;">Créateur</span>
                     </div>
-                    
-                    <div v-else style="text-align: center; padding: 30px 0;">
-                        <div class="loader" style="width: 30px; height: 30px; border: 3px solid rgba(80, 227, 128, 0.2); border-top: 3px solid #50E380; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 15px auto;"></div>
-                        <p style="color: #a3a8a5; margin: 0;">L'autre personne prépare son fichier...</p>
+
+                    <div style="font-weight: 900; font-size: 1.5rem; color: #a3a8a5; background: rgba(255,255,255,0.05); width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; border-radius: 50%;">
+                        VS
+                    </div>
+
+                    <div style="text-align: center; flex: 1; min-width: 150px;">
+                        <div style="font-size: 3rem; margin-bottom: 10px;">👤</div>
+                        <h3 style="color: white; margin-bottom: 5px; font-size: 1.2rem;">{{ (echange && echange.invite_pseudo) ? echange.invite_pseudo : 'En attente...' }}</h3>
+                        <span v-if="echange && echange.invite_pseudo" style="color: #50E380; font-size: 0.8rem; border: 1px solid rgba(80, 227, 128, 0.3); padding: 3px 8px; border-radius: 12px;">Connecté</span>
+                        <span v-else style="color: #a3a8a5; font-size: 0.8rem; border: 1px dashed rgba(163, 168, 165, 0.3); padding: 3px 8px; border-radius: 12px;">En attente d'un DJ...</span>
                     </div>
                 </div>
 
-                <!-- Mon propre fichier -->
-                <div class="card card-yellow" style="width: 100%;">
-                    <div class="card-title">
-                        <div class="icon icon-yellow">📤</div>
-                        <h3>Ma piste</h3>
-                    </div>
-                    <p style="color: white; font-weight: bold; margin: 0; word-break: break-all;">{{ monFichier }}</p>
+                <!-- ZONE 2 : L'ÉCHANGE EST TERMINÉ -->
+                <div v-if="echange?.statut === 'termine'" style="text-align: center; padding: 30px; background: rgba(80, 227, 128, 0.1); border: 1px solid rgba(80, 227, 128, 0.3); border-radius: 12px; margin-bottom: 30px;">
+                    <div style="font-size: 3rem; margin-bottom: 15px;">🎉</div>
+                    <h3 style="color: #50E380; margin-bottom: 10px;">Échange réussi !</h3>
+                    <p style="color: white; margin-bottom: 25px;">Vous pouvez maintenant télécharger l'exclusivité de {{ echange.mon_role === 'createur' ? echange.invite_pseudo : echange.createur_pseudo }}.</p>
+                    <button @click="telechargerExclu" class="btn btn-green" style="font-size: 1.1rem; padding: 12px 25px;">
+                        ⬇️ Télécharger la piste
+                    </button>
                 </div>
+
+                <!-- ZONE 3 : DÉPÔT DES MUSIQUES (S'affiche si l'échange n'est pas terminé) -->
+                <div v-else style="display: flex; gap: 20px; flex-wrap: wrap;">
+                    
+                    <!-- Boîte Créateur -->
+                    <div style="flex: 1; min-width: 250px; border: 1px dashed rgba(244, 196, 87, 0.4); border-radius: 8px; padding: 20px; text-align: center; position: relative;">
+                        <div v-if="echange?.validation_createur" style="position: absolute; top: 10px; right: 10px; font-size: 1.2rem;">🔒</div>
+                        <h4 style="color: #F4C457; margin-bottom: 15px;">Musique de {{ echange ? echange.createur_pseudo : 'Créateur' }}</h4>
+                        
+                        <div v-if="echange?.piste_createur_nom" style="background: rgba(244, 196, 87, 0.1); padding: 15px; border-radius: 8px;">
+                            <div style="font-size: 1.5rem; margin-bottom: 10px;">🎵</div>
+                            <p style="color: white; word-break: break-word;">{{ echange.piste_createur_nom }}</p>
+                            <span v-if="echange?.validation_createur" style="color: #F4C457; font-size: 0.8rem; display: block; margin-top: 10px;">Vérouillé</span>
+                            <span v-else style="color: #50E380; font-size: 0.8rem; display: block; margin-top: 10px;">Prêt ✓</span>
+                        </div>
+                        <div v-else>
+                            <select v-if="echange?.mon_role === 'createur'" @change="envoyerChoixPiste" class="input-field yellow-focus" style="width: 100%; cursor: pointer; padding: 10px; background-color: #2a2d2a; color: white;">
+                                <option value="">+ Choisir une piste de la bibliothèque</option>
+                                <option v-for="piste in mesPistes" :key="piste.id" :value="piste.id">{{ piste.nom_fichier }}</option>
+                            </select>
+                            <button v-else class="btn btn-yellow" disabled style="opacity: 0.5;">En attente de piste...</button>
+                        </div>
+                    </div>
+
+                    <!-- Boîte Invité -->
+                    <div style="flex: 1; min-width: 250px; border: 1px dashed rgba(80, 227, 128, 0.4); border-radius: 8px; padding: 20px; text-align: center; position: relative;">
+                        <div v-if="echange?.validation_invite" style="position: absolute; top: 10px; right: 10px; font-size: 1.2rem;">🔒</div>
+                        <h4 style="color: #50E380; margin-bottom: 15px;">Musique de {{ (echange && echange.invite_pseudo) ? echange.invite_pseudo : 'Invité' }}</h4>
+                        
+                        <div v-if="echange?.piste_invite_nom" style="background: rgba(80, 227, 128, 0.1); padding: 15px; border-radius: 8px;">
+                            <div style="font-size: 1.5rem; margin-bottom: 10px;">🎵</div>
+                            <p style="color: white; word-break: break-word;">{{ echange.piste_invite_nom }}</p>
+                            <span v-if="echange?.validation_invite" style="color: #50E380; font-size: 0.8rem; display: block; margin-top: 10px;">Vérouillé</span>
+                            <span v-else style="color: #50E380; font-size: 0.8rem; display: block; margin-top: 10px;">Prêt ✓</span>
+                        </div>
+                        <div v-else>
+                            <select v-if="echange?.mon_role === 'invite'" @change="envoyerChoixPiste" class="input-field green-focus" style="width: 100%; cursor: pointer; padding: 10px; background-color: #2a2d2a; color: white;">
+                                <option value="">+ Choisir une piste de la bibliothèque</option>
+                                <option v-for="piste in mesPistes" :key="piste.id" :value="piste.id">{{ piste.nom_fichier }}</option>
+                            </select>
+                            <button v-else class="btn btn-green" disabled style="opacity: 0.5;">En attente de piste...</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ZONE 4 : BOUTON DE VALIDATION GLOBALE -->
+                <div v-if="echange?.statut !== 'termine'" style="text-align: center; margin-top: 30px;">
+                    
+                    <!-- Bouton Actif pour le Créateur -->
+                    <button v-if="echange?.mon_role === 'createur' && echange?.piste_createur_nom && !echange?.validation_createur" 
+                            @click="validerEchange" class="btn btn-yellow" style="width: 100%; max-width: 300px;">
+                        Verrouiller mon choix 🔒
+                    </button>
+                    
+                    <!-- Bouton Actif pour l'Invité -->
+                    <button v-else-if="echange?.mon_role === 'invite' && echange?.piste_invite_nom && !echange?.validation_invite" 
+                            @click="validerEchange" class="btn btn-green" style="width: 100%; max-width: 300px;">
+                        Verrouiller mon choix 🔒
+                    </button>
+                    
+                    <!-- Message d'attente si j'ai validé mais pas l'autre -->
+                    <div v-else-if="(echange?.mon_role === 'createur' && echange?.validation_createur) || (echange?.mon_role === 'invite' && echange?.validation_invite)" 
+                         style="color: #a3a8a5; font-style: italic;">
+                        En attente de la validation de l'autre DJ... ⏳
+                    </div>
+
+                    <!-- Bouton Désactivé par défaut -->
+                    <button v-else class="btn btn-yellow" style="width: 100%; max-width: 300px; opacity: 0.5; cursor: not-allowed;" disabled>
+                        Verrouiller mon choix 🔒
+                    </button>
+
+                </div>
+
             </div>
-            
         </main>
     </div>
-    
 </template>
-
-<style scoped>
-    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-</style>
