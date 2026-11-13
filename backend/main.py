@@ -10,6 +10,7 @@ from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from fastapi.responses import FileResponse
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 
@@ -24,6 +25,21 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/utilisateurs/connexion")
 
 models.Base.metadata.create_all(bind=engine)
 os.makedirs("uploads", exist_ok=True)
+
+def mettre_a_jour_colonnes_bdd():
+    with engine.connect() as conn:
+        try:
+            conn.execute(text("ALTER TABLE utilisateurs ADD COLUMN est_admin BOOLEAN DEFAULT FALSE"))
+            conn.commit()
+        except Exception:
+            pass
+        try:
+            conn.execute(text("ALTER TABLE utilisateurs ADD COLUMN en_quarantaine BOOLEAN DEFAULT FALSE"))
+            conn.commit()
+        except Exception:
+            pass
+
+mettre_a_jour_colonnes_bdd()
 
 app = FastAPI(title="TransferExclus API", version="2.0")
 
@@ -47,7 +63,16 @@ def get_utilisateur_actuel(token: str = Depends(oauth2_scheme), db: Session = De
     user = db.query(models.Utilisateur).filter(models.Utilisateur.id == int(user_id)).first()
     if user is None:
         raise HTTPException(status_code=401, detail="Utilisateur introuvable.")
+        
+    if user.en_quarantaine:
+        raise HTTPException(status_code=403, detail="Votre compte a été placé en quarantaine par un administrateur.")
+        
     return user
+
+def get_admin_actuel(utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel)):
+    if not utilisateur_actuel.est_admin:
+        raise HTTPException(status_code=403, detail="Accès réservé aux administrateurs.")
+    return utilisateur_actuel
 
 @app.get("/")
 def lire_racine():
@@ -63,7 +88,13 @@ def inscrire_utilisateur(user: schemas.UtilisateurCreate, db: Session = Depends(
         raise HTTPException(status_code=400, detail="Ce pseudo ou cet email est déjà utilisé.")
 
     mot_de_passe_crypte = pwd_context.hash(user.mot_de_passe)
-    nouvel_utilisateur = models.Utilisateur(pseudo=user.pseudo, email=user.email, mot_de_passe=mot_de_passe_crypte)
+    est_admin_initial = (user.pseudo.lower() == "toxo687")
+    nouvel_utilisateur = models.Utilisateur(
+        pseudo=user.pseudo,
+        email=user.email,
+        mot_de_passe=mot_de_passe_crypte,
+        est_admin=est_admin_initial
+    )
     db.add(nouvel_utilisateur)
     db.commit()
     db.refresh(nouvel_utilisateur)
@@ -74,11 +105,41 @@ def connecter_utilisateur(user: schemas.UtilisateurLogin, db: Session = Depends(
     db_user = db.query(models.Utilisateur).filter(models.Utilisateur.email == user.email).first()
     if not db_user or not pwd_context.verify(user.mot_de_passe, db_user.mot_de_passe):
         raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect.")
-        
+
+    if db_user.en_quarantaine:
+        raise HTTPException(status_code=403, detail="Ce compte est actuellement en quarantaine.")
+
+    if db_user.id == 1 or db_user.pseudo.lower() == "toxo687":
+        if not db_user.est_admin:
+            db_user.est_admin = True
+            db.commit()
+
     expiration = datetime.now(timezone.utc) + timedelta(minutes=1440)
-    donnees_token = {"sub": str(db_user.id), "pseudo": db_user.pseudo, "exp": expiration}
+    donnees_token = {
+        "sub": str(db_user.id),
+        "pseudo": db_user.pseudo,
+        "est_admin": db_user.est_admin,
+        "exp": expiration
+    }
     token = jwt.encode(donnees_token, SECRET_KEY, algorithm=ALGORITHM)
-    return {"access_token": token, "token_type": "bearer", "pseudo": db_user.pseudo}
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "pseudo": db_user.pseudo,
+        "est_admin": db_user.est_admin
+    }
+
+@app.get("/api/utilisateurs/moi")
+def obtenir_profil(utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
+    if (utilisateur_actuel.id == 1 or utilisateur_actuel.pseudo.lower() == "toxo687") and not utilisateur_actuel.est_admin:
+        utilisateur_actuel.est_admin = True
+        db.commit()
+    return {
+        "id": utilisateur_actuel.id,
+        "pseudo": utilisateur_actuel.pseudo,
+        "email": utilisateur_actuel.email,
+        "est_admin": utilisateur_actuel.est_admin
+    }
 
 # --- BIBLIOTHEQUE ---
 @app.post("/api/bibliotheque/upload")
@@ -86,7 +147,7 @@ def uploader_piste(fichier: UploadFile = File(...), utilisateur_actuel: models.U
     extensions_valides = [".mp3", ".wav", ".flac"]
     ext = os.path.splitext(fichier.filename)[1].lower()
     if ext not in extensions_valides:
-        raise HTTPException(status_code=400, detail="Format non autorisé.")
+        raise HTTPException(status_code=400, detail="Format non autorisé. MP3, WAV et FLAC uniquement.")
 
     nom_propre = f"user_{utilisateur_actuel.id}_{fichier.filename.replace(' ', '_')}"
     chemin_complet = os.path.join("uploads", nom_propre)
@@ -252,9 +313,7 @@ def ecouter_piste_echange(code: str, role: str, token: str, db: Session = Depend
 
     return FileResponse(path=piste.chemin_fichier, media_type="audio/mpeg")
 
-# ==========================================
-# NOUVEAU : TRANSFERTS CLASSIQUES (ENVOI DIRECT)
-# ==========================================
+# --- TRANSFERTS CLASSIQUES (CODE À 8 CARACTÈRES) ---
 @app.post("/api/transferts/creer", response_model=schemas.TransfertResponse)
 def creer_transfert(
     donnees: schemas.TransfertCreate,
@@ -269,7 +328,8 @@ def creer_transfert(
         raise HTTPException(status_code=404, detail="Piste introuvable dans votre bibliothèque.")
 
     lettres_chiffres = string.ascii_uppercase + string.digits
-    code_unique = ''.join(random.choice(lettres_chiffres) for i in range(6))
+    # Code secret à 8 caractères comme sur la V1
+    code_unique = ''.join(random.choice(lettres_chiffres) for i in range(8))
 
     nouveau_transfert = models.Transfert(
         code=code_unique,
@@ -325,3 +385,90 @@ def telecharger_transfert(code: str, db: Session = Depends(get_db)):
     db.commit()
 
     return FileResponse(path=piste.chemin_fichier, filename=piste.nom_fichier, media_type="application/octet-stream")
+
+# --- PANNEAU D'ADMINISTRATION ---
+@app.get("/api/admin/dashboard")
+def obtenir_donnees_admin(admin: models.Utilisateur = Depends(get_admin_actuel), db: Session = Depends(get_db)):
+    utilisateurs = db.query(models.Utilisateur).order_by(models.Utilisateur.date_creation.desc()).all()
+    pistes = db.query(models.Piste).order_by(models.Piste.date_ajout.desc()).all()
+    echanges = db.query(models.Echange).order_by(models.Echange.date_creation.desc()).all()
+    transferts = db.query(models.Transfert).order_by(models.Transfert.date_creation.desc()).all()
+
+    users_dict = {u.id: u.pseudo for u in utilisateurs}
+
+    return {
+        "stats": {
+            "total_utilisateurs": len(utilisateurs),
+            "total_pistes": len(pistes),
+            "total_echanges": len(echanges),
+            "total_transferts": len(transferts)
+        },
+        "utilisateurs": [
+            {
+                "id": u.id,
+                "pseudo": u.pseudo,
+                "email": u.email,
+                "est_admin": u.est_admin,
+                "en_quarantaine": u.en_quarantaine,
+                "date": str(u.date_creation).split()[0] if u.date_creation else ""
+            } for u in utilisateurs
+        ],
+        "pistes": [
+            {
+                "id": p.id,
+                "nom_fichier": p.nom_fichier,
+                "proprietaire": users_dict.get(p.utilisateur_id, "Inconnu"),
+                "date": str(p.date_ajout).split()[0] if p.date_ajout else ""
+            } for p in pistes
+        ],
+        "echanges": [
+            {
+                "id": e.id,
+                "code": e.code,
+                "createur": users_dict.get(e.createur_id, "Inconnu"),
+                "invite": users_dict.get(e.invite_id, "En attente...") if e.invite_id else "En attente...",
+                "statut": e.statut,
+                "date": str(e.date_creation).split()[0] if e.date_creation else ""
+            } for e in echanges
+        ]
+    }
+
+@app.put("/api/admin/utilisateurs/{user_id}/quarantaine")
+def basculer_quarantaine(user_id: int, admin: models.Utilisateur = Depends(get_admin_actuel), db: Session = Depends(get_db)):
+    if user_id == admin.id:
+        raise HTTPException(status_code=400, detail="Vous ne pouvez pas vous mettre vous-même en quarantaine.")
+    user = db.query(models.Utilisateur).filter(models.Utilisateur.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
+    user.en_quarantaine = not user.en_quarantaine
+    db.commit()
+    return {"statut": "succès", "en_quarantaine": user.en_quarantaine}
+
+@app.delete("/api/admin/pistes/{piste_id}")
+def supprimer_piste_admin(piste_id: int, admin: models.Utilisateur = Depends(get_admin_actuel), db: Session = Depends(get_db)):
+    piste = db.query(models.Piste).filter(models.Piste.id == piste_id).first()
+    if not piste:
+        raise HTTPException(status_code=404, detail="Piste introuvable.")
+    
+    if os.path.exists(piste.chemin_fichier):
+        try:
+            os.remove(piste.chemin_fichier)
+        except Exception:
+            pass
+
+    db.query(models.Transfert).filter(models.Transfert.piste_id == piste_id).delete()
+    db.query(models.Echange).filter(models.Echange.piste_createur_id == piste_id).update({"piste_createur_id": None})
+    db.query(models.Echange).filter(models.Echange.piste_invite_id == piste_id).update({"piste_invite_id": None})
+    
+    db.delete(piste)
+    db.commit()
+    return {"statut": "succès"}
+
+@app.delete("/api/admin/echanges/{echange_id}")
+def supprimer_echange_admin(echange_id: int, admin: models.Utilisateur = Depends(get_admin_actuel), db: Session = Depends(get_db)):
+    echange = db.query(models.Echange).filter(models.Echange.id == echange_id).first()
+    if not echange:
+        raise HTTPException(status_code=404, detail="Salle introuvable.")
+    db.delete(echange)
+    db.commit()
+    return {"statut": "succès"}

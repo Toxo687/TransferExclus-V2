@@ -6,6 +6,8 @@ import BibliothequeView from '../views/BibliothequeView.vue'
 import HistoriqueView from '../views/HistoriqueView.vue'
 import SalleEchangeView from '../views/SalleEchangeView.vue'
 import TransfertView from '../views/TransfertView.vue'
+import TransfertSimpleView from '../views/TransfertSimpleView.vue'
+import AdminView from '../views/AdminView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -41,9 +43,19 @@ const router = createRouter({
       component: SalleEchangeView,
     },
     {
+      path: '/transfert-simple',
+      name: 'transfert-simple',
+      component: TransfertSimpleView,
+    },
+    {
       path: '/t/:code',
       name: 'transfert',
       component: TransfertView,
+    },
+    {
+      path: '/admin',
+      name: 'admin',
+      component: AdminView,
     }
   ],
 })
