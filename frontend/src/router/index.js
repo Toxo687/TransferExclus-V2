@@ -8,6 +8,8 @@ import SalleEchangeView from '../views/SalleEchangeView.vue'
 import TransfertView from '../views/TransfertView.vue'
 import TransfertSimpleView from '../views/TransfertSimpleView.vue'
 import AdminView from '../views/AdminView.vue'
+import ParametresCompteView from '../views/ParametresCompteView.vue'
+import MotDePasseOublieView from '../views/MotDePasseOublieView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -26,6 +28,16 @@ const router = createRouter({
       path: '/connexion',
       name: 'connexion',
       component: ConnexionView,
+    },
+    {
+      path: '/mot-de-passe-oublie',
+      name: 'mot-de-passe-oublie',
+      component: MotDePasseOublieView,
+    },
+    {
+      path: '/parametres',
+      name: 'parametres',
+      component: ParametresCompteView,
     },
     {
       path: '/bibliotheque',

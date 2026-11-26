@@ -10,7 +10,11 @@ class Utilisateur(Base):
     email = Column(String(100), unique=True, index=True, nullable=False)
     mot_de_passe = Column(String(255), nullable=False)
     est_admin = Column(Boolean, default=False)
+    est_invite = Column(Boolean, default=False)
     en_quarantaine = Column(Boolean, default=False)
+    code_reset_hash = Column(String(255), nullable=True)
+    expiration_reset = Column(DateTime(timezone=True), nullable=True)
+    cle_secours_hash = Column(String(255), nullable=True)
     date_creation = Column(DateTime(timezone=True), server_default=func.now())
 
 class Piste(Base):
@@ -27,13 +31,14 @@ class Echange(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     code = Column(String(10), unique=True, index=True, nullable=False)
+    nom = Column(String(150), nullable=True)
     createur_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=False)
     invite_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True)
     piste_createur_id = Column(Integer, ForeignKey("pistes.id"), nullable=True)
     piste_invite_id = Column(Integer, ForeignKey("pistes.id"), nullable=True)
     validation_createur = Column(Boolean, default=False)
     validation_invite = Column(Boolean, default=False)
-    statut = Column(String(50), default="en_attente") 
+    statut = Column(String(50), default="en_attente")
     date_creation = Column(DateTime(timezone=True), server_default=func.now())
 
 class Transfert(Base):
@@ -44,4 +49,6 @@ class Transfert(Base):
     createur_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=False)
     piste_id = Column(Integer, ForeignKey("pistes.id"), nullable=False)
     telechargements = Column(Integer, default=0)
+    date_expiration = Column(DateTime(timezone=True), nullable=True)
+    max_telechargements = Column(Integer, nullable=True)
     date_creation = Column(DateTime(timezone=True), server_default=func.now())

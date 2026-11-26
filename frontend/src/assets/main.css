@@ -1,4 +1,3 @@
-/* Import d'une police moderne et épurée (Inter) */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
 
 /* --- RESET DE BASE --- */
@@ -8,53 +7,152 @@
     box-sizing: border-box;
 }
 
-/* --- THEME GLOBAL --- */
-body.base44-theme {
-    background-color: #111312; /* Noir très profond et élégant */
-    font-family: 'Inter', sans-serif;
-    color: #a3a8a5; /* Gris texte lisible */
-    display: flex;
-    flex-direction: column;
-    align-items: center; /* Centre le contenu horizontalement */
-    min-height: 100vh;
-    padding: 60px 20px;
+html {
+    -webkit-text-size-adjust: 100%;
 }
 
-/* --- CONTENEURS GLOBAUX (Pour forcer le centrage) --- */
-.main-header, .dashboard, .steps-container {
+/* --- THEME GLOBAL --- */
+body.base44-theme {
+    background-color: #111312;
+    font-family: 'Inter', sans-serif;
+    color: #a3a8a5;
+    min-height: 100vh;
+    overflow-x: hidden;
+}
+
+#app {
+    width: 100%;
+    min-height: 100vh;
+}
+
+.home-wrapper {
+    min-height: 100vh;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 24px 20px 30px 20px;
+}
+
+.page-shell {
+    min-height: 100vh;
+    width: 100%;
+    padding: 28px 20px 45px 20px;
+}
+
+.top-nav-row {
+    width: 100%;
+    max-width: 950px;
+    margin: 0 auto 22px auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+/* --- CONTENEURS GLOBAUX --- */
+.main-header,
+.dashboard,
+.steps-container {
     width: 100%;
     max-width: 950px;
     margin-left: auto;
     margin-right: auto;
 }
 
+/* --- BARRE DE PROFIL / NAVIGATION --- */
+.header-profile {
+    width: 100%;
+    max-width: 1120px;
+    margin: 0 auto 32px auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.profile-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    padding: 9px 18px;
+    border-radius: 30px;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.88rem;
+    transition: background 0.2s, border-color 0.2s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.profile-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.profile-btn-admin {
+    background: rgba(227, 80, 80, 0.12);
+    border-color: #E35050;
+    color: #E35050;
+}
+
+.profile-btn-signup {
+    background: #F4C457;
+    color: #111312;
+    border-color: #F4C457;
+}
+
+.profile-btn-signup:hover {
+    background: #f6ce6f;
+}
+
+.logout-btn {
+    background: rgba(227, 80, 80, 0.08);
+    border: 1px solid rgba(227, 80, 80, 0.35);
+    color: #E35050;
+    padding: 9px 16px;
+    border-radius: 30px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.85rem;
+    font-family: inherit;
+    transition: background 0.2s;
+}
+
+.logout-btn:hover {
+    background: rgba(227, 80, 80, 0.18);
+}
+
 /* --- EN-TETE --- */
 .main-header {
     text-align: center;
-    margin-bottom: 50px;
+    margin-bottom: 45px;
 }
 
 .main-header h1 {
-    font-size: 3.2rem;
+    font-size: 3rem;
     color: #ffffff;
     font-weight: 800;
-    line-height: 1.1;
+    line-height: 1.12;
     letter-spacing: -1px;
     margin-bottom: 15px;
 }
 
 .main-header .highlight {
-    color: #F4C457; /* Jaune moutarde précis */
+    color: #F4C457;
 }
 
 .main-header p {
-    font-size: 1.1rem;
+    font-size: 1.05rem;
     max-width: 700px;
     margin: 0 auto;
     line-height: 1.6;
 }
 
-/* --- TABLEAU DE BORD (Cartes Créer / Rejoindre) --- */
+/* --- TABLEAU DE BORD & CARTES --- */
 .dashboard {
     display: flex;
     gap: 24px;
@@ -64,9 +162,10 @@ body.base44-theme {
     background-color: #181A19;
     border: 1px solid rgba(255, 255, 255, 0.06);
     border-radius: 16px;
-    padding: 35px;
+    padding: 32px;
     flex: 1;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+    min-width: 0;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.22);
     transition: transform 0.2s ease, border-color 0.2s ease;
 }
 
@@ -87,13 +186,14 @@ body.base44-theme {
 .card-title {
     display: flex;
     align-items: center;
-    gap: 15px;
+    gap: 14px;
     margin-bottom: 15px;
 }
 
-.card-title h2 {
+.card-title h2,
+.card-title h3 {
     color: #ffffff;
-    font-size: 1.4rem;
+    font-size: 1.35rem;
     font-weight: 600;
 }
 
@@ -105,6 +205,7 @@ body.base44-theme {
     align-items: center;
     justify-content: center;
     font-size: 1.2rem;
+    flex-shrink: 0;
 }
 
 .icon-yellow {
@@ -117,68 +218,108 @@ body.base44-theme {
     color: #50E380;
 }
 
-/* --- FORMULAIRES ET BOUTONS --- */
+/* --- FORMULAIRES, CHAMPS (16PX ANTI-ZOOM IPHONE) ET BOUTONS --- */
 .exchange-form {
-    margin-top: 30px;
+    margin-top: 26px;
     display: flex;
     flex-direction: column;
-    gap: 15px;
+    gap: 14px;
+}
+
+input,
+select,
+textarea,
+.input-field,
+.custom-select {
+    font-size: 16px !important; /* Empêche le zoom automatique sur iPhone/iOS */
+    font-family: 'Inter', sans-serif;
 }
 
 .input-field {
     background-color: #0d0f0e !important;
-    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
     border-radius: 8px;
-    color: white;
-    font-size: 1rem;
-    padding: 16px !important;
+    color: #ffffff;
+    padding: 15px 16px !important;
+    width: 100%;
     outline: none;
     transition: border-color 0.2s;
 }
 
 .input-field::placeholder {
-    color: #555;
+    color: #5d6360;
 }
 
 .yellow-focus:focus { border-color: #F4C457 !important; }
 .green-focus:focus { border-color: #50E380 !important; }
 
 .btn {
-    padding: 16px !important;
+    padding: 15px 18px !important;
     border-radius: 8px !important;
     color: #111312 !important;
     font-weight: 800 !important;
     font-size: 0.95rem !important;
+    font-family: inherit;
     border: none !important;
     cursor: pointer;
-    transition: opacity 0.2s;
+    transition: opacity 0.2s, transform 0.1s;
 }
 
-.btn:hover {
-    opacity: 0.9;
+.btn:hover:not(:disabled) {
+    opacity: 0.92;
 }
 
 .btn-yellow { background: #F4C457 !important; }
 .btn-green { background: #50E380 !important; }
 
-/* --- SECTION DES ETAPES --- */
+/* --- MENU DÉROULANT PERSONNALISÉ --- */
+.custom-select {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    width: 100%;
+    padding: 13px 40px 13px 15px;
+    background-color: #0d0f0e;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    color: #ffffff;
+    cursor: pointer;
+    transition: border-color 0.2s, background-color 0.2s;
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F4C457' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    background-size: 16px;
+}
+
+.custom-select:focus {
+    outline: none;
+    border-color: #F4C457;
+}
+
+.custom-select option {
+    background-color: #181A19;
+    color: #ffffff;
+    padding: 10px;
+}
+
+/* --- SECTION DES 4 ETAPES --- */
 .steps-container {
-    display: flex;
-    gap: 20px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
     margin-top: 60px;
 }
 
 .step {
-    background-color: transparent;
+    background-color: rgba(24, 26, 25, 0.45);
     border: 1px solid rgba(255, 255, 255, 0.06);
     border-radius: 12px;
-    padding: 24px;
-    flex: 1;
+    padding: 22px;
 }
 
 .step-icon {
     font-size: 1.4rem;
-    margin-bottom: 15px;
+    margin-bottom: 14px;
     background-color: #181A19;
     width: 45px;
     height: 45px;
@@ -200,123 +341,304 @@ body.base44-theme {
     line-height: 1.5;
 }
 
-/* =========================================
-   --- PAGE SALLE D'ECHANGE ---
-   ========================================= */
-
-.exchange-topbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    width: 100%;
-    max-width: 950px;
-    margin-bottom: 20px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
+/* --- LIENS RETOUR & BANDEAU CODE/QR --- */
 .back-link {
     color: #a3a8a5;
     text-decoration: none;
     font-weight: 600;
+    font-size: 0.95rem;
     transition: color 0.2s;
 }
 
-.back-link:hover { color: #ffffff; }
-
-.code-display {
-    font-size: 1.1rem;
-    font-weight: 800;
+.back-link:hover {
     color: #ffffff;
+}
+
+.share-banner-box {
     display: flex;
     align-items: center;
-    gap: 12px;
+    justify-content: center;
+    gap: 22px;
+    background: rgba(0, 0, 0, 0.28);
+    padding: 16px 24px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    max-width: 100%;
 }
 
-.highlight-code {
-    color: #F4C457;
-    background: rgba(244, 196, 87, 0.1);
-    padding: 6px 12px;
-    border-radius: 8px;
-    letter-spacing: 2px;
-    border: 1px solid rgba(244, 196, 87, 0.2);
-}
-
-.copy-btn {
-    background: none !important;
-    border: none !important;
-    font-size: 1.2rem;
-    cursor: pointer;
-    padding: 0 !important;
-    opacity: 0.7;
-    transition: opacity 0.2s;
-}
-
-.copy-btn:hover { opacity: 1; }
-
-.status-badge {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    padding: 6px 16px;
-    border-radius: 20px;
-    font-size: 0.9rem;
-    color: #a3a8a5;
-    font-weight: 600;
-}
-
-.info-banner {
-    background: rgba(244, 196, 87, 0.05);
-    border: 1px solid rgba(244, 196, 87, 0.2);
-    color: #F4C457;
-    padding: 16px;
-    border-radius: 12px;
-    margin-bottom: 30px;
-    max-width: 950px;
-    width: 100%;
+.share-code-col {
     text-align: center;
-    font-size: 0.95rem;
+}
+
+.share-divider {
+    width: 1px;
+    height: 64px;
+    background: rgba(255, 255, 255, 0.1);
+    flex-shrink: 0;
+}
+
+/* --- SALLE D'ÉCHANGE : ARÈNE CRÉATEUR VS INVITÉ (TOUJOURS FACE À FACE) --- */
+.vs-arena {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+    background: rgba(0, 0, 0, 0.24);
+    padding: 20px 16px;
+    border-radius: 12px;
+    margin-bottom: 26px;
+    border: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.vs-fighter {
+    text-align: center;
+    min-width: 0;
+}
+
+.vs-avatar {
+    font-size: 2.5rem;
+    margin-bottom: 8px;
+    line-height: 1;
+}
+
+.vs-pseudo {
+    color: #ffffff;
+    font-size: 1.1rem;
+    margin-bottom: 6px;
+    overflow-wrap: anywhere;
+}
+
+.vs-role-tag {
+    display: inline-block;
+    font-size: 0.76rem;
+    padding: 3px 9px;
+    border-radius: 12px;
+}
+
+.role-yellow {
+    color: #F4C457;
+    border: 1px solid rgba(244, 196, 87, 0.35);
+}
+
+.role-green {
+    color: #50E380;
+    border: 1px solid rgba(80, 227, 128, 0.35);
+}
+
+.role-waiting {
+    color: #a3a8a5;
+    border: 1px dashed rgba(163, 168, 165, 0.35);
+}
+
+.vs-badge {
+    font-weight: 900;
+    font-size: 1.2rem;
+    color: #a3a8a5;
+    background: rgba(255, 255, 255, 0.06);
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+/* --- BOÎTES DE DÉPÔT SALLE & GRILLE D'EXPIRATION --- */
+.deposit-grid,
+.expiration-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.deposit-box {
+    border-radius: 10px;
+    padding: 20px;
+    text-align: center;
+    position: relative;
+    min-width: 0;
+}
+
+.deposit-yellow {
+    border: 1px dashed rgba(244, 196, 87, 0.42);
+}
+
+.deposit-green {
+    border: 1px dashed rgba(80, 227, 128, 0.42);
+}
+
+/* --- ZONES DE DRAG & DROP --- */
+.upload-area {
+    margin-top: 22px;
+    border: 2px dashed rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    padding: 34px 18px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    background: rgba(0, 0, 0, 0.22);
+}
+
+.upload-area:hover {
+    border-color: #50E380;
+    background: rgba(80, 227, 128, 0.04);
+}
+
+.upload-icon-large {
+    font-size: 2.4rem;
+    margin-bottom: 12px;
+}
+
+.upload-area p {
+    color: #ffffff;
+    font-weight: 600;
+    margin: 0;
     line-height: 1.5;
 }
 
-/* --- Zones de Drag & Drop --- */
-.upload-area {
-    margin-top: 25px;
-    border: 2px dashed rgba(255, 255, 255, 0.1);
-    border-radius: 12px;
-    padding: 40px 20px;
+.upload-area span {
+    color: #a3a8a5;
+    font-size: 0.83rem;
+    font-weight: normal;
+}
+
+/* --- BARRES DE PROGRESSION D'UPLOAD --- */
+.upload-progress-card {
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 22px;
+}
+
+.progress-track {
+    width: 100%;
+    height: 10px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.18s ease;
+}
+
+.fill-green {
+    background: linear-gradient(90deg, #3ac968, #50E380);
+}
+
+.fill-yellow {
+    background: linear-gradient(90deg, #e0ac38, #F4C457);
+}
+
+/* --- LIGNES BIBLIOTHÈQUE & HISTORIQUE --- */
+.biblio-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    gap: 14px;
+}
+
+.biblio-row:last-child {
+    border-bottom: none;
+}
+
+.biblio-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* --- PANNEAU ADMIN : GRILLES & TABLEAUX RESPONSIVES --- */
+.admin-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 15px;
+    margin-bottom: 28px;
+}
+
+.admin-tabs-bar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+
+.admin-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.admin-table thead tr {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    color: #a3a8a5;
+    font-size: 0.85rem;
+}
+
+.admin-table th,
+.admin-table td {
+    padding: 12px;
+    vertical-align: middle;
+}
+
+.admin-table tbody tr {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.admin-table .col-right {
+    text-align: right;
+}
+
+.admin-row-btns {
+    display: inline-flex;
+    gap: 8px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+
+/* --- POP-UP AUTHENTIFICATION --- */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.85);
+    backdrop-filter: blur(5px);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 9999;
+    padding: 20px;
+}
+
+.modal-content {
+    background: #181A19;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    padding: 36px 28px;
     text-align: center;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    background: rgba(0, 0, 0, 0.2);
+    max-width: 420px;
+    width: 100%;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
 }
 
-.dashed-yellow:hover { 
-    border-color: #F4C457; 
-    background: rgba(244, 196, 87, 0.05); 
-}
-
-.dashed-green.waiting-area { 
-    border-color: rgba(80, 227, 128, 0.2); 
-    cursor: default; 
-    opacity: 0.7;
-}
-
-.upload-icon-large { 
-    font-size: 2.5rem; 
-    margin-bottom: 15px; 
-}
-
-.upload-area p { 
-    color: #ffffff; 
-    font-weight: 600; 
-    margin: 0; 
-    line-height: 1.5; 
-}
-
-.upload-area span { 
-    color: #a3a8a5; 
-    font-size: 0.85rem; 
-    font-weight: normal; 
+.btn-guest {
+    background: transparent !important;
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    color: #a3a8a5 !important;
+    width: 100%;
 }
 
 .footer-note {
@@ -325,168 +647,170 @@ body.base44-theme {
     font-size: 0.85rem;
     text-align: center;
     max-width: 950px;
+    margin-left: auto;
+    margin-right: auto;
 }
 
-/* --- MENU DÉROULANT PERSONNALISÉ --- */
-.custom-select {
-    appearance: none; /* Désactive le style par défaut du navigateur */
-    -webkit-appearance: none;
-    -moz-appearance: none;
-    width: 100%;
-    padding: 12px 15px;
-    background-color: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    color: #ffffff;
-    font-size: 0.95rem;
-    font-family: inherit;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    
-    /* Création d'une flèche jaune personnalisée (SVG) */
-    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F4C457' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
-    background-repeat: no-repeat;
-    background-position: right 15px center;
-    background-size: 16px;
-}
-
-.custom-select:focus {
-    outline: none;
-    border-color: #F4C457;
-    background-color: rgba(244, 196, 87, 0.05);
-}
-
-/* Le fond des options une fois le menu ouvert */
-.custom-select option {
-    background-color: #1a1d1b; /* Fond sombre pour coller au thème */
-    color: #ffffff;
-    padding: 10px;
-}
-
-/* --- RESPONSIVE DESIGN (MOBILES) --- */
+/* =========================================
+   📱 RESPONSIVE TABLETTES & MOBILES (<= 768px)
+   ========================================= */
 @media (max-width: 768px) {
-    body.base44-theme {
-        padding: 30px 15px; /* Marges plus petites sur mobile pour ne pas étouffer le texte */
+    .home-wrapper,
+    .page-shell {
+        padding: 16px 14px 36px 14px;
+    }
+
+    .header-profile {
+        justify-content: center;
+        background-color: #151716;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 14px;
+        padding: 12px;
+        margin-bottom: 24px;
+        gap: 8px;
+    }
+
+    .header-profile .profile-btn,
+    .header-profile .logout-btn {
+        flex: 1 1 calc(50% - 8px);
+        text-align: center;
+        padding: 10px 12px;
+        font-size: 0.84rem;
+    }
+
+    .main-header {
+        margin-bottom: 30px;
     }
 
     .main-header h1 {
-        font-size: 2.2rem;
+        font-size: 2rem;
+    }
+
+    .main-header p {
+        font-size: 0.95rem;
     }
 
     .dashboard {
         flex-direction: column;
-        gap: 20px;
+        gap: 18px;
+    }
+
+    .card {
+        padding: 22px 18px;
     }
 
     .steps-container {
-        flex-direction: column;
-        gap: 15px;
+        grid-template-columns: 1fr;
+        gap: 14px;
         margin-top: 40px;
     }
 
-    .exchange-topbar {
-        flex-direction: column;
-        gap: 15px;
-        text-align: center;
+    .deposit-grid,
+    .expiration-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+
+    .admin-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .admin-tabs-bar .btn {
+        flex: 1 1 calc(50% - 10px);
+        padding: 11px 10px !important;
+        font-size: 0.84rem !important;
+    }
+
+    /* L'arène Créateur VS Invité reste bien face à face même sur smartphone */
+    .vs-arena {
+        padding: 14px 10px;
+        gap: 8px;
+    }
+
+    .vs-avatar {
+        font-size: 2rem;
+    }
+
+    .vs-pseudo {
+        font-size: 0.95rem;
+    }
+
+    .vs-badge {
+        width: 36px;
+        height: 36px;
+        font-size: 0.95rem;
     }
 }
 
 /* =========================================
-   📱 RESPONSIVE - ADAPTATION POUR MOBILE
+   📱 PETITS ÉCRANS & CARTES ADMIN SUR SMARTPHONE (<= 640px)
    ========================================= */
-@media (max-width: 768px) {
-    /* 1. Forcer le header à s'intégrer dans le flux et repousser le texte */
-    .header-profile {
-        position: relative !important;
-        top: auto !important;
-        right: auto !important;
-        display: flex !important;
-        flex-direction: column !important;
+@media (max-width: 640px) {
+    .share-banner-box {
+        flex-direction: column;
+        gap: 14px;
+        padding: 16px;
+        width: 100%;
+    }
+
+    .share-divider {
+        width: 100%;
+        height: 1px;
+    }
+
+    .biblio-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .biblio-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    /* Transformation fluide des tableaux Admin en cartes mobiles lisibles */
+    .admin-table thead {
+        display: none;
+    }
+
+    .admin-table,
+    .admin-table tbody,
+    .admin-table tr,
+    .admin-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .admin-table tbody tr {
+        background: rgba(0, 0, 0, 0.25);
+        border: 1px solid rgba(255, 255, 255, 0.07);
+        border-radius: 12px;
+        padding: 12px;
+        margin-bottom: 12px;
+    }
+
+    .admin-table td {
+        display: flex;
+        justify-content: space-between;
         align-items: center;
         gap: 12px;
-        padding: 15px 10px 25px 10px !important;
-        margin-bottom: 20px !important;
-        width: 100%;
-        background-color: #0d0f0e; /* Fond opaque pour la propreté */
-        border-bottom: 1px solid rgba(255,255,255,0.05);
-        box-sizing: border-box;
-    }
-    
-    .header-profile .profile-btn, 
-    .header-profile a {
-        margin: 0 !important;
-        width: 90% !important; /* Laisse une petite marge sur les côtés */
-        text-align: center;
-        box-sizing: border-box;
+        padding: 7px 4px;
+        text-align: right;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.04);
     }
 
-    /* 2. Ajustement des marges globales */
-    .dashboard {
-        padding: 15px !important;
-        gap: 20px !important;
+    .admin-table td:last-child {
+        border-bottom: none;
+        padding-top: 10px;
     }
 
-    /* 3. Les pop-ups (Modals) prennent toute la largeur dispo */
-    .modal-content {
-        width: 90% !important;
-        padding: 20px !important;
+    .admin-table td::before {
+        content: attr(data-label);
+        color: #a3a8a5;
+        font-size: 0.78rem;
+        font-weight: 600;
+        text-align: left;
+        flex-shrink: 0;
     }
 }
-
-/* --- POP-UP AUTHENTIFICATION --- */
-.modal-overlay {
-    position: fixed;
-    top: 0; left: 0; width: 100%; height: 100%;
-    background: rgba(0, 0, 0, 0.85);
-    backdrop-filter: blur(5px);
-    display: none; /* Caché par défaut */
-    justify-content: center;
-    align-items: center;
-    z-index: 9999;
-}
-.modal-content {
-    background: #181A19;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 16px;
-    padding: 40px;
-    text-align: center;
-    max-width: 400px;
-    width: 90%;
-    box-shadow: 0 20px 50px rgba(0,0,0,0.5);
-}
-.btn-google {
-    background-color: white !important;
-    color: #333 !important;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    width: 100%;
-    margin-bottom: 15px;
-    text-decoration: none;
-}
-.btn-guest {
-    background: transparent !important;
-    border: 1px solid rgba(255,255,255,0.2) !important;
-    color: #a3a8a5 !important;
-    width: 100%;
-}
-
-/* --- BOUTON PROFIL HEADER --- */
-.header-profile {
-    position: absolute;
-    top: 20px;
-    right: 20px;
-}
-.profile-btn {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: white;
-    padding: 10px 20px;
-    border-radius: 30px;
-    text-decoration: none;
-    font-weight: 600;
-    font-size: 0.9rem;
-    transition: 0.2s;
-}
-.profile-btn:hover { background: rgba(255, 255, 255, 0.1); }

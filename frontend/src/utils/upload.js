@@ -1,0 +1,77 @@
+const API_URL = 'http://localhost:8000'
+export const MAX_UPLOAD_MB = 100
+export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+
+export function validerFichierAudio(fichier) {
+    if (!fichier) {
+        return "Veuillez sélectionner un fichier audio."
+    }
+    const extensionsValides = ['.mp3', '.wav', '.flac']
+    const nomMinuscule = fichier.name.toLowerCase()
+    if (!extensionsValides.some(ext => nomMinuscule.endsWith(ext))) {
+        return "Format non autorisé. MP3, WAV et FLAC uniquement."
+    }
+    if (fichier.size > MAX_UPLOAD_BYTES) {
+        const tailleMo = (fichier.size / (1024 * 1024)).toFixed(1)
+        return `Fichier trop lourd (${tailleMo} Mo). La limite est de ${MAX_UPLOAD_MB} Mo par piste.`
+    }
+    return null
+}
+
+/**
+ * Envoie un fichier audio via XMLHttpRequest avec suivi temps réel 0 % -> 100 %.
+ * @param {File} fichier
+ * @param {string} token
+ * @param {(info: { percent: number, loadedMB: string, totalMB: string, processing: boolean }) => void} onProgress
+ */
+export function uploadAudioWithProgress(fichier, token, onProgress) {
+    return new Promise((resolve, reject) => {
+        const erreurValidation = validerFichierAudio(fichier)
+        if (erreurValidation) {
+            reject(new Error(erreurValidation))
+            return
+        }
+
+        const xhr = new XMLHttpRequest()
+        const formData = new FormData()
+        formData.append('fichier', fichier)
+
+        xhr.open('POST', `${API_URL}/api/bibliotheque/upload`, true)
+        xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+
+        xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable && onProgress) {
+                const percent = Math.min(100, Math.round((event.loaded / event.total) * 100))
+                const loadedMB = (event.loaded / (1024 * 1024)).toFixed(1)
+                const totalMB = (event.total / (1024 * 1024)).toFixed(1)
+                onProgress({
+                    percent,
+                    loadedMB,
+                    totalMB,
+                    processing: percent >= 100
+                })
+            }
+        }
+
+        xhr.onload = () => {
+            let data = {}
+            try {
+                data = JSON.parse(xhr.responseText || '{}')
+            } catch (e) {
+                data = {}
+            }
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+                resolve(data)
+            } else {
+                reject(new Error(data.detail || `Erreur serveur (${xhr.status}) lors de l'envoi.`))
+            }
+        }
+
+        xhr.onerror = () => {
+            reject(new Error("Impossible de joindre le serveur FastAPI."))
+        }
+
+        xhr.send(formData)
+    })
+}
