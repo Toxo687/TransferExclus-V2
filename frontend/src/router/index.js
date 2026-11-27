@@ -14,6 +14,7 @@ import AnnuaireView from '../views/AnnuaireView.vue'
 import RecherchesView from '../views/RecherchesView.vue'
 import EspaceArtisteView from '../views/EspaceArtisteView.vue'
 import LivraisonArtisteView from '../views/LivraisonArtisteView.vue'
+import LegalView from '../views/LegalView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -96,6 +97,21 @@ const router = createRouter({
       path: '/admin',
       name: 'admin',
       component: AdminView,
+    },
+    {
+      path: '/mentions-legales',
+      name: 'mentions-legales',
+      component: LegalView,
+    },
+    {
+      path: '/cgu',
+      name: 'cgu',
+      component: LegalView,
+    },
+    {
+      path: '/confidentialite',
+      name: 'confidentialite',
+      component: LegalView,
     }
   ],
 })

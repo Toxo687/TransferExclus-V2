@@ -7,6 +7,7 @@ class UtilisateurCreate(BaseModel):
     pseudo: str
     email: str
     mot_de_passe: str
+    accepte_cgu: bool = False
     demande_artiste: bool = False
     lien_reseau_artiste: Optional[str] = None
 
@@ -143,3 +144,22 @@ class FinaliserQueteAutoRequest(BaseModel):
     proposition_id: int
     jeton_validation: str
     piste_recompense_id: int
+
+
+class MessageEchangeCreate(BaseModel):
+    contenu: str
+
+
+class SignalementCreate(BaseModel):
+    type_source: str  # 'echange_direct' | 'recherche_auto'
+    source_id: int
+    motif: str
+    details: Optional[str] = None
+
+
+class DecisionSignalementAdmin(BaseModel):
+    note_admin: Optional[str] = None
+
+
+class SuppressionCompteRequest(BaseModel):
+    mot_de_passe: str

@@ -1,9 +1,9 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { ensureAuthOrGuestToken, isRealAccountLoggedIn } from '../utils/auth'
 import { uploadAudioWithProgress } from '../utils/upload'
-import { showToast } from '../utils/toast'
+import { showToast, askConfirm } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 
@@ -28,6 +28,7 @@ const roomUrl = `${window.location.origin}/e/${codeEchange}`
 const tokenStr = ref('')
 const aUnCompte = ref(isRealAccountLoggedIn())
 
+// Lecteurs 20s
 const audioCreateur = ref(null)
 const audioInvite = ref(null)
 const isPlayingCreateur = ref(false)
@@ -37,8 +38,47 @@ const currentTimeInvite = ref(0)
 const dureeCreateur = ref(20)
 const dureeInvite = ref(20)
 
+// Tchat éphémère (actif uniquement pendant `statut === 'en_attente'`)
+const messages = ref([])
+const nouveauMessage = ref('')
+const isSendingMsg = ref(false)
+const mobileChatOpen = ref(false)
+const dernierIdVuMobile = ref(0)
+const chatScrollDesktopRef = ref(null)
+const chatScrollMobileRef = ref(null)
+
+const tchatActif = computed(() => {
+    return !!(echange.value && echange.value.statut === 'en_attente')
+})
+
+const nbNonLusMobile = computed(() => {
+    if (mobileChatOpen.value || !tchatActif.value) return 0
+    return messages.value.filter(
+        m => m.id > dernierIdVuMobile.value && !m.est_moi && m.type_message === 'texte'
+    ).length
+})
+
 const deuxPistesDeposees = computed(() => {
     return !!(echange.value?.piste_createur_id && echange.value?.piste_invite_id)
+})
+
+const scrollerTchatEnBas = async () => {
+    await nextTick()
+    if (chatScrollDesktopRef.value) {
+        chatScrollDesktopRef.value.scrollTop = chatScrollDesktopRef.value.scrollHeight
+    }
+    if (chatScrollMobileRef.value) {
+        chatScrollMobileRef.value.scrollTop = chatScrollMobileRef.value.scrollHeight
+    }
+}
+
+watch(() => echange.value?.statut, (nouveauStatut) => {
+    if (nouveauStatut && nouveauStatut !== 'en_attente') {
+        // Disparition immédiate et totale du tchat dès validation ou annulation
+        messages.value = []
+        nouveauMessage.value = ''
+        mobileChatOpen.value = false
+    }
 })
 
 const formatTime = (secondes) => {
@@ -148,6 +188,76 @@ const copierLienSalle = () => {
     setTimeout(() => { copySuccess.value = false }, 3000)
 }
 
+const chargerMessages = async () => {
+    if (!tokenStr.value || !echange.value || echange.value.statut !== 'en_attente') {
+        messages.value = []
+        return
+    }
+
+    try {
+        const res = await fetch(`http://localhost:8000/api/echanges/${codeEchange}/messages`, {
+            headers: { 'Authorization': `Bearer ${tokenStr.value}` }
+        })
+        if (!res.ok) return
+        const data = await res.json()
+        if (!data.actif) {
+            messages.value = []
+            return
+        }
+        const ancienDernier = messages.value.length ? messages.value[messages.value.length - 1].id : 0
+        const liste = data.messages || []
+        const nouveauDernier = liste.length ? liste[liste.length - 1].id : 0
+        messages.value = liste
+
+        if (mobileChatOpen.value && nouveauDernier > dernierIdVuMobile.value) {
+            dernierIdVuMobile.value = nouveauDernier
+        }
+        if (nouveauDernier !== ancienDernier) {
+            scrollerTchatEnBas()
+        }
+    } catch (e) {
+        // Silencieux pendant le polling
+    }
+}
+
+const ouvrirTchatMobile = () => {
+    mobileChatOpen.value = true
+    if (messages.value.length > 0) {
+        dernierIdVuMobile.value = messages.value[messages.value.length - 1].id
+    }
+    scrollerTchatEnBas()
+}
+
+const envoyerMessageTchat = async () => {
+    const texte = nouveauMessage.value.trim()
+    if (!texte || !tchatActif.value || isSendingMsg.value) return
+
+    isSendingMsg.value = true
+    try {
+        const res = await fetch(`http://localhost:8000/api/echanges/${codeEchange}/messages`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${tokenStr.value}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ contenu: texte })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || "Message refusé.", 'warning', 4200)
+            return
+        }
+        nouveauMessage.value = ''
+        messages.value.push(data)
+        dernierIdVuMobile.value = data.id
+        scrollerTchatEnBas()
+    } catch (e) {
+        showToast("Impossible d'envoyer le message.", 'error')
+    } finally {
+        isSendingMsg.value = false
+    }
+}
+
 const chargerSalle = async (silencieux = false) => {
     if (!tokenStr.value) return
 
@@ -158,6 +268,11 @@ const chargerSalle = async (silencieux = false) => {
 
         if (response.ok) {
             echange.value = await response.json()
+            if (echange.value.statut === 'en_attente') {
+                await chargerMessages()
+            } else {
+                messages.value = []
+            }
         } else if (!silencieux) {
             if (response.status === 403) {
                 const err = await response.json().catch(() => ({}))
@@ -292,6 +407,29 @@ const validerEchange = async () => {
     }
 }
 
+const annulerSalleEchange = async () => {
+    const ok = await askConfirm({
+        title: 'Annuler cet échange ?',
+        message: "La salle sera définitivement clôturée sans aucun transfert de fichier et la discussion éphémère disparaîtra immédiatement.",
+        confirmText: 'Annuler l’échange',
+        danger: true
+    })
+    if (!ok) return
+
+    try {
+        const res = await fetch(`http://localhost:8000/api/echanges/${codeEchange}/annuler`, {
+            method: 'PUT',
+            headers: { 'Authorization': `Bearer ${tokenStr.value}` }
+        })
+        if (res.ok) {
+            await chargerSalle()
+            showToast("Échange annulé et salle clôturée.", 'info')
+        }
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    }
+}
+
 const telechargerExclu = async () => {
     try {
         const response = await fetch(`http://localhost:8000/api/echanges/${codeEchange}/telecharger`, {
@@ -333,9 +471,12 @@ onMounted(async () => {
 
     await chargerSalle()
     await chargerMesPistes()
+    if (messages.value.length > 0) {
+        dernierIdVuMobile.value = messages.value[messages.value.length - 1].id
+    }
 
     intervalId = setInterval(() => {
-        if (echange.value && echange.value.statut !== 'termine') {
+        if (echange.value && echange.value.statut === 'en_attente') {
             chargerSalle(true)
         }
     }, 3000)
@@ -348,14 +489,14 @@ onUnmounted(() => {
 
 <template>
     <div class="page-shell">
-        <div class="top-nav-row" style="max-width: 920px;">
+        <div class="top-nav-row" :style="tchatActif ? 'max-width: 1220px;' : 'max-width: 920px;'">
             <RouterLink to="/" class="back-link">
                 <UiIcon name="arrow-left" :size="16" />
                 <span>Quitter la salle</span>
             </RouterLink>
         </div>
 
-        <header class="main-header" style="margin-bottom: 38px; display: flex; flex-direction: column; align-items: center; gap: 18px;">
+        <header class="main-header" style="margin-bottom: 34px; display: flex; flex-direction: column; align-items: center; gap: 18px;">
             <div class="eyebrow-tag eyebrow-gold" style="margin-bottom: 0;">
                 <UiIcon name="shield" :size="14" />
                 <span>Salle d'échange privée</span>
@@ -364,7 +505,7 @@ onUnmounted(() => {
             <h1 style="margin-bottom: 0;">{{ echange?.nom ? echange.nom : "Salle d'Échange" }}</h1>
 
             <!-- BANDEAU CODE + COPIER + QR CODE -->
-            <div class="share-banner-box">
+            <div v-if="echange?.statut !== 'annule'" class="share-banner-box">
                 <div class="share-code-col">
                     <p style="margin: 0 0 8px 0; color: #98a09c; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600;">
                         Code d'invitation
@@ -413,9 +554,10 @@ onUnmounted(() => {
             Connexion à la salle sécurisée...
         </div>
 
-        <main class="dashboard" v-else>
-            <div class="card card-yellow" style="width: 100%; max-width: 920px; margin: 0 auto;">
-                <div v-if="!aUnCompte" style="text-align: center; margin-bottom: 22px; font-size: 0.84rem; color: #98a09c; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); padding: 11px 16px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 8px;">
+        <!-- MISE EN PAGE SALLE + PANNEAU TCHAT LATÉRAL SUR PC (SI EN COURS) -->
+        <div v-else class="room-workspace" :class="{ 'has-side-chat': tchatActif }">
+            <div class="card card-yellow room-main-col">
+                <div v-if="!aUnCompte && tchatActif" style="text-align: center; margin-bottom: 22px; font-size: 0.84rem; color: #98a09c; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); padding: 11px 16px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 8px;">
                     <UiIcon name="user" :size="15" />
                     <span>Session <strong style="color: #f4f6f5;">Invité</strong> — importez directement votre piste ci-dessous.</span>
                 </div>
@@ -453,20 +595,41 @@ onUnmounted(() => {
                     </div>
                 </div>
 
-                <!-- ÉCHANGE TERMINÉ -->
+                <!-- ÉCHANGE TERMINÉ (TCHAT DISPARU) -->
                 <div v-if="echange?.statut === 'termine'" style="text-align: center; padding: 38px 24px; background: rgba(80, 227, 128, 0.07); border: 1px solid rgba(80, 227, 128, 0.28); border-radius: 16px;">
                     <div class="icon icon-green" style="margin: 0 auto 16px auto; width: 52px; height: 52px;">
                         <UiIcon name="unlock" :size="24" />
                     </div>
                     <h3 style="color: #50E380; font-size: 1.3rem; margin-bottom: 10px;">Échange déverrouillé</h3>
-                    <p style="color: #f4f6f5; margin-bottom: 26px;">
+                    <p style="color: #f4f6f5; margin-bottom: 8px;">
                         Les deux confirmations sont enregistrées. Vous pouvez récupérer le master complet de
                         <strong>{{ echange.mon_role === 'createur' ? echange.invite_pseudo : echange.createur_pseudo }}</strong>.
                     </p>
-                    <button @click="telechargerExclu" class="btn btn-green" style="padding: 14px 28px !important;">
-                        <UiIcon name="download" :size="18" />
-                        <span>Télécharger la piste complète</span>
-                    </button>
+                    <p style="color: #626965; font-size: 0.82rem; margin-bottom: 24px;">
+                        La discussion temporaire de la salle a été automatiquement fermée et effacée de votre affichage.
+                    </p>
+                    <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+                        <button @click="telechargerExclu" class="btn btn-green" style="padding: 14px 28px !important;">
+                            <UiIcon name="download" :size="18" />
+                            <span>Télécharger la piste complète</span>
+                        </button>
+                        <RouterLink v-if="aUnCompte" to="/mes-echanges" class="btn btn-ghost" style="padding: 14px 20px !important;">
+                            <UiIcon name="clock" :size="16" />
+                            <span>Mon historique</span>
+                        </RouterLink>
+                    </div>
+                </div>
+
+                <!-- ÉCHANGE ANNULÉ (TCHAT DISPARU) -->
+                <div v-else-if="echange?.statut === 'annule'" style="text-align: center; padding: 38px 24px; background: rgba(227, 80, 80, 0.06); border: 1px solid rgba(227, 80, 80, 0.25); border-radius: 16px;">
+                    <div class="icon icon-yellow" style="margin: 0 auto 16px auto; width: 52px; height: 52px;">
+                        <UiIcon name="x" :size="24" />
+                    </div>
+                    <h3 style="color: #f4f6f5; font-size: 1.25rem; margin-bottom: 8px;">Échange annulé</h3>
+                    <p style="color: #98a09c; margin-bottom: 24px;">
+                        Cette salle a été clôturée sans échange de fichier et la discussion éphémère a été fermée.
+                    </p>
+                    <RouterLink to="/" class="btn btn-ghost">Retour à l'accueil</RouterLink>
                 </div>
 
                 <!-- BOÎTES DE DÉPÔT ET LECTEURS 20S -->
@@ -674,13 +837,13 @@ onUnmounted(() => {
                 </div>
 
                 <!-- ALERTE ANTI-DOUBLON SHA-256 EN SALLE -->
-                <div v-if="echange?.piste_adverse_deja_possedee && echange?.statut !== 'termine'" style="margin-top: 24px; background: rgba(244, 196, 87, 0.09); border: 1px solid rgba(244, 196, 87, 0.35); color: #F4C457; padding: 14px 18px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 0.88rem; font-weight: 600;">
+                <div v-if="echange?.piste_adverse_deja_possedee && tchatActif" style="margin-top: 24px; background: rgba(244, 196, 87, 0.09); border: 1px solid rgba(244, 196, 87, 0.35); color: #F4C457; padding: 14px 18px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 0.88rem; font-weight: 600;">
                     <UiIcon name="alert" :size="18" />
                     <span>Attention : vous possédez déjà exactement ce fichier audio (même empreinte SHA-256) dans votre bibliothèque.</span>
                 </div>
 
-                <!-- ZONE DE VERROUILLAGE -->
-                <div v-if="echange?.statut !== 'termine'" style="text-align: center; margin-top: 34px;">
+                <!-- ZONE DE VERROUILLAGE & ANNULATION -->
+                <div v-if="tchatActif" style="text-align: center; margin-top: 32px;">
                     <template v-if="(echange?.mon_role === 'createur' && echange?.validation_createur) || (echange?.mon_role === 'invite' && echange?.validation_invite)">
                         <div class="status-pill pill-green" style="padding: 8px 16px; font-size: 0.85rem; margin-bottom: 8px;">
                             <UiIcon name="lock" :size="14" />
@@ -718,8 +881,410 @@ onUnmounted(() => {
                             Les deux pistes doivent être déposées avant de pouvoir verrouiller l'échange.
                         </p>
                     </template>
+
+                    <div style="margin-top: 18px;">
+                        <button type="button" @click="annulerSalleEchange" class="cancel-exchange-btn">
+                            <UiIcon name="x" :size="14" />
+                            <span>Annuler l'échange</span>
+                        </button>
+                    </div>
                 </div>
             </div>
-        </main>
+
+            <!-- PANNEAU LATÉRAL DE TCHAT ÉPHÉMÈRE (SUR PC UNIQUEMENT, PENDANT L'ÉCHANGE) -->
+            <aside v-if="tchatActif" class="room-chat-sidebar">
+                <div class="room-chat-header">
+                    <div style="display: flex; align-items: center; gap: 9px;">
+                        <span class="chat-live-dot"></span>
+                        <strong style="color: #f4f6f5; font-size: 0.94rem;">Tchat de salle</strong>
+                    </div>
+                    <span class="status-pill pill-muted" style="font-size: 0.68rem;">Éphémère</span>
+                </div>
+
+                <div class="room-chat-security-note">
+                    <UiIcon name="shield" :size="13" style="color: #F4C457; flex-shrink: 0; margin-top: 1px;" />
+                    <span>Texte uniquement, sans liens externes. Disparaît dès la validation ou l'annulation.</span>
+                </div>
+
+                <div class="room-chat-messages" ref="chatScrollDesktopRef">
+                    <div
+                        v-for="m in messages"
+                        :key="m.id"
+                        :class="m.type_message === 'systeme' ? 'chat-msg-system' : (m.est_moi ? 'chat-msg-row is-mine' : 'chat-msg-row is-other')"
+                    >
+                        <template v-if="m.type_message === 'systeme'">
+                            <span>{{ m.contenu }}</span>
+                        </template>
+                        <template v-else>
+                            <div class="chat-bubble-meta">
+                                <span>{{ m.est_moi ? 'Vous' : m.auteur_pseudo }}</span>
+                                <span class="mono">{{ m.heure }}</span>
+                            </div>
+                            <div class="chat-bubble-text">{{ m.contenu }}</div>
+                        </template>
+                    </div>
+                </div>
+
+                <form @submit.prevent="envoyerMessageTchat" class="room-chat-form">
+                    <input
+                        v-model="nouveauMessage"
+                        type="text"
+                        maxlength="450"
+                        placeholder="Écrire un message (sans lien)..."
+                        class="chat-text-input"
+                        :disabled="isSendingMsg"
+                    >
+                    <button type="submit" class="chat-send-btn" :disabled="isSendingMsg || !nouveauMessage.trim()" aria-label="Envoyer">
+                        <UiIcon name="send" :size="15" />
+                    </button>
+                </form>
+            </aside>
+        </div>
+
+        <!-- BULLE FLOTTANTE + TIROIR DE TCHAT SUR MOBILE (UNIQUEMENT PENDANT L'ÉCHANGE) -->
+        <button
+            v-if="tchatActif && !mobileChatOpen"
+            type="button"
+            class="mobile-chat-fab"
+            @click="ouvrirTchatMobile"
+        >
+            <UiIcon name="message-square" :size="20" />
+            <span>Tchat</span>
+            <span v-if="nbNonLusMobile > 0" class="mobile-fab-badge">{{ nbNonLusMobile }}</span>
+        </button>
+
+        <div v-if="tchatActif && mobileChatOpen" class="mobile-chat-overlay" @click="mobileChatOpen = false">
+            <div class="mobile-chat-drawer" @click.stop>
+                <div class="room-chat-header">
+                    <div style="display: flex; align-items: center; gap: 9px;">
+                        <span class="chat-live-dot"></span>
+                        <strong style="color: #f4f6f5; font-size: 0.96rem;">Tchat éphémère</strong>
+                    </div>
+                    <button type="button" class="chat-close-btn" @click="mobileChatOpen = false" aria-label="Fermer le tchat">
+                        <UiIcon name="x" :size="18" />
+                    </button>
+                </div>
+
+                <div class="room-chat-security-note">
+                    <UiIcon name="shield" :size="13" style="color: #F4C457; flex-shrink: 0; margin-top: 1px;" />
+                    <span>Texte uniquement, sans liens externes. Disparaît dès la clôture de l'échange.</span>
+                </div>
+
+                <div class="room-chat-messages" ref="chatScrollMobileRef">
+                    <div
+                        v-for="m in messages"
+                        :key="m.id"
+                        :class="m.type_message === 'systeme' ? 'chat-msg-system' : (m.est_moi ? 'chat-msg-row is-mine' : 'chat-msg-row is-other')"
+                    >
+                        <template v-if="m.type_message === 'systeme'">
+                            <span>{{ m.contenu }}</span>
+                        </template>
+                        <template v-else>
+                            <div class="chat-bubble-meta">
+                                <span>{{ m.est_moi ? 'Vous' : m.auteur_pseudo }}</span>
+                                <span class="mono">{{ m.heure }}</span>
+                            </div>
+                            <div class="chat-bubble-text">{{ m.contenu }}</div>
+                        </template>
+                    </div>
+                </div>
+
+                <form @submit.prevent="envoyerMessageTchat" class="room-chat-form">
+                    <input
+                        v-model="nouveauMessage"
+                        type="text"
+                        maxlength="450"
+                        placeholder="Votre message (sans lien)..."
+                        class="chat-text-input"
+                        :disabled="isSendingMsg"
+                    >
+                    <button type="submit" class="chat-send-btn" :disabled="isSendingMsg || !nouveauMessage.trim()" aria-label="Envoyer">
+                        <UiIcon name="send" :size="15" />
+                    </button>
+                </form>
+            </div>
+        </div>
     </div>
 </template>
+
+<style scoped>
+.room-workspace {
+    max-width: 920px;
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+}
+
+.room-workspace.has-side-chat {
+    max-width: 1220px;
+}
+
+.room-main-col {
+    flex: 1;
+    min-width: 0;
+}
+
+.cancel-exchange-btn {
+    background: none;
+    border: none;
+    color: #98a09c;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-family: inherit;
+    transition: all 0.16s ease;
+}
+
+.cancel-exchange-btn:hover {
+    color: #E35050;
+    background: rgba(227, 80, 80, 0.08);
+}
+
+/* PANNEAU TCHAT LATÉRAL SUR PC */
+.room-chat-sidebar {
+    width: 345px;
+    flex-shrink: 0;
+    height: 600px;
+    position: sticky;
+    top: 24px;
+    background: #151817;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 20px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.room-chat-header {
+    padding: 15px 18px;
+    background: rgba(0, 0, 0, 0.28);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.chat-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #50E380;
+    box-shadow: 0 0 10px rgba(80, 227, 128, 0.7);
+}
+
+.room-chat-security-note {
+    padding: 9px 14px;
+    background: rgba(244, 196, 87, 0.06);
+    border-bottom: 1px solid rgba(244, 196, 87, 0.14);
+    color: #98a09c;
+    font-size: 0.73rem;
+    line-height: 1.4;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.room-chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.chat-msg-system {
+    align-self: center;
+    text-align: center;
+    font-size: 0.73rem;
+    color: #98a09c;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 5px 11px;
+    border-radius: 999px;
+    max-width: 94%;
+    line-height: 1.35;
+}
+
+.chat-msg-row {
+    display: flex;
+    flex-direction: column;
+    max-width: 86%;
+}
+
+.chat-msg-row.is-mine {
+    align-self: flex-end;
+    align-items: flex-end;
+}
+
+.chat-msg-row.is-other {
+    align-self: flex-start;
+    align-items: flex-start;
+}
+
+.chat-bubble-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.7rem;
+    color: #626965;
+    margin-bottom: 3px;
+    padding: 0 4px;
+}
+
+.chat-bubble-text {
+    padding: 9px 13px;
+    border-radius: 13px;
+    font-size: 0.86rem;
+    line-height: 1.45;
+    word-break: break-word;
+}
+
+.chat-msg-row.is-mine .chat-bubble-text {
+    background: rgba(244, 196, 87, 0.16);
+    border: 1px solid rgba(244, 196, 87, 0.34);
+    color: #f4f6f5;
+    border-bottom-right-radius: 4px;
+}
+
+.chat-msg-row.is-other .chat-bubble-text {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    color: #e8ecea;
+    border-bottom-left-radius: 4px;
+}
+
+.room-chat-form {
+    padding: 12px;
+    background: rgba(0, 0, 0, 0.3);
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    gap: 8px;
+}
+
+.chat-text-input {
+    flex: 1;
+    min-width: 0;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    padding: 10px 12px;
+    color: #f4f6f5;
+    font-family: inherit;
+    font-size: 16px;
+    outline: none;
+}
+
+.chat-text-input:focus {
+    border-color: rgba(244, 196, 87, 0.5);
+}
+
+.chat-send-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    border: none;
+    background: #F4C457;
+    color: #0e100f;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: opacity 0.15s ease;
+}
+
+.chat-send-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* BULLE FLOTTANTE MOBILE (CACHÉE SUR PC) */
+.mobile-chat-fab {
+    display: none;
+}
+
+.mobile-chat-overlay {
+    display: none;
+}
+
+.chat-close-btn {
+    background: none;
+    border: none;
+    color: #98a09c;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+}
+
+@media (max-width: 980px) {
+    .room-chat-sidebar {
+        display: none;
+    }
+
+    .mobile-chat-fab {
+        position: fixed;
+        bottom: 22px;
+        right: 20px;
+        z-index: 940;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 13px 20px;
+        border-radius: 999px;
+        border: 1px solid rgba(244, 196, 87, 0.5);
+        background: #151817;
+        color: #F4C457;
+        font-family: inherit;
+        font-weight: 800;
+        font-size: 0.9rem;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7);
+        cursor: pointer;
+    }
+
+    .mobile-fab-badge {
+        min-width: 20px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: #50E380;
+        color: #0e100f;
+        font-size: 0.72rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .mobile-chat-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 980;
+        background: rgba(0, 0, 0, 0.72);
+        backdrop-filter: blur(5px);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+    }
+
+    .mobile-chat-drawer {
+        width: 100%;
+        max-width: 560px;
+        height: 76vh;
+        background: #151817;
+        border-top: 1px solid rgba(244, 196, 87, 0.3);
+        border-radius: 22px 22px 0 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+}
+</style>

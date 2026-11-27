@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { showToast } from '../utils/toast'
+import { showToast, askConfirm } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
 
 const router = useRouter()
@@ -33,6 +33,9 @@ const isGeneratingKey = ref(false)
 
 const lienReseauDemande = ref('')
 const isSendingDemandeArtiste = ref(false)
+
+const mdpSuppression = ref('')
+const isDeletingAccount = ref(false)
 
 const chargerProfil = async () => {
     if (!token) {
@@ -184,6 +187,42 @@ const envoyerDemandeArtiste = async () => {
         showToast("Impossible de joindre le serveur.", 'error')
     } finally {
         isSendingDemandeArtiste.value = false
+    }
+}
+
+const supprimerMonCompte = async () => {
+    if (!mdpSuppression.value) return
+    const ok = await askConfirm({
+        title: 'Supprimer définitivement votre compte ?',
+        message: "Votre bibliothèque, vos liens actifs et vos données personnelles seront supprimés de façon irréversible.",
+        confirmText: 'Supprimer mon compte',
+        danger: true
+    })
+    if (!ok) return
+
+    isDeletingAccount.value = true
+    try {
+        const res = await fetch('http://localhost:8000/api/utilisateurs/supprimer-compte', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ mot_de_passe: mdpSuppression.value })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || "Suppression impossible.", 'error')
+            return
+        }
+        localStorage.removeItem('token')
+        localStorage.removeItem('pseudo')
+        showToast(data.message || "Votre compte a été supprimé.", 'info', 4500)
+        router.push('/')
+    } catch (e) {
+        showToast("Impossible de joindre le serveur.", 'error')
+    } finally {
+        isDeletingAccount.value = false
     }
 }
 
@@ -364,6 +403,33 @@ onMounted(() => {
                     <UiIcon name="refresh" :size="16" />
                     <span>{{ profil.a_cle_secours ? 'Régénérer une nouvelle clé' : 'Générer ma Clé de Secours' }}</span>
                 </button>
+            </section>
+
+            <!-- SUPPRESSION DU COMPTE & DES DONNÉES (RGPD) -->
+            <section v-if="!profil.est_admin" class="card" style="max-width: 1060px; width: 100%; margin: 28px auto 0 auto; border-color: rgba(227, 80, 80, 0.25);">
+                <div class="card-title">
+                    <div class="icon icon-yellow" style="color: #E35050; border-color: rgba(227,80,80,0.3); background: rgba(227,80,80,0.08);">
+                        <UiIcon name="trash" :size="19" />
+                    </div>
+                    <h2>Supprimer mon compte et mes données</h2>
+                </div>
+                <p style="margin-bottom: 18px;">
+                    Conformément à notre Politique de confidentialité, vous pouvez effacer votre compte, votre bibliothèque et vos liens actifs à tout moment. Les fichiers audio dont vous étiez l'unique détenteur seront également supprimés du disque serveur.
+                </p>
+                <form @submit.prevent="supprimerMonCompte" style="display: flex; gap: 12px; flex-wrap: wrap;">
+                    <input
+                        v-model="mdpSuppression"
+                        type="password"
+                        placeholder="Confirmez avec votre mot de passe actuel"
+                        class="input-field"
+                        style="flex: 1; min-width: 240px;"
+                        required
+                    >
+                    <button type="submit" class="btn btn-danger-soft" :disabled="isDeletingAccount || !mdpSuppression">
+                        <UiIcon name="trash" :size="15" />
+                        <span>{{ isDeletingAccount ? 'Suppression...' : 'Supprimer définitivement mon compte' }}</span>
+                    </button>
+                </form>
             </section>
         </template>
     </div>

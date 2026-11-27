@@ -18,13 +18,21 @@ const stats = ref({
     total_echanges: 0,
     total_transferts: 0,
     total_quetes_actives: 0,
-    demandes_artistes_attente: 0
+    demandes_artistes_attente: 0,
+    signalements_ouverts: 0
 })
 const utilisateurs = ref([])
 const pistes = ref([])
 const echanges = ref([])
 const transferts = ref([])
 const recherches = ref([])
+const signalements = ref([])
+
+// Dossier d'enquête Admin ouvert
+const dossierActif = ref(null)
+const isLoadingDossier = ref(false)
+const noteAdminDossier = ref('')
+const isProcessingDecision = ref(false)
 
 const chargerDashboard = async () => {
     if (!token) {
@@ -50,11 +58,99 @@ const chargerDashboard = async () => {
         echanges.value = data.echanges
         transferts.value = data.transferts || []
         recherches.value = data.quetes || []
+        signalements.value = data.signalements || []
     } catch (error) {
         showToast("Impossible de charger le panneau Admin.", 'error')
     } finally {
         isLoading.value = false
     }
+}
+
+const ouvrirDossierSignalement = async (sigId) => {
+    isLoadingDossier.value = true
+    dossierActif.value = null
+    noteAdminDossier.value = ''
+
+    try {
+        const res = await fetch(`http://localhost:8000/api/admin/signalements/${sigId}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        if (!res.ok) {
+            showToast("Impossible de charger ce dossier de signalement.", 'error')
+            return
+        }
+        const data = await res.json()
+        dossierActif.value = data
+        noteAdminDossier.value = data.note_admin || ''
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        isLoadingDossier.value = false
+    }
+}
+
+const appliquerSanctionArnaque = async () => {
+    if (!dossierActif.value) return
+    const accusePseudo = dossierActif.value.accuse?.pseudo || 'ce compte'
+    const ok = await askConfirm({
+        title: `Sanctionner ${accusePseudo} ?`,
+        message: `La musique issue de l'échange sera immédiatement retirée de la bibliothèque de ${accusePseudo} et son compte sera placé en quarantaine (banni).`,
+        confirmText: 'Retirer la piste & bannir',
+        danger: true
+    })
+    if (!ok) return
+
+    isProcessingDecision.value = true
+    try {
+        const res = await fetch(`http://localhost:8000/api/admin/signalements/${dossierActif.value.id}/sanctionner`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ note_admin: noteAdminDossier.value || null })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || "Erreur lors de l'application de la sanction.", 'error')
+            return
+        }
+        showToast(data.message || "Sanction appliquée.", 'success', 4500)
+        dossierActif.value = null
+        await chargerDashboard()
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        isProcessingDecision.value = false
+    }
+}
+
+const classerSansSuite = async () => {
+    if (!dossierActif.value) return
+    isProcessingDecision.value = true
+    try {
+        const res = await fetch(`http://localhost:8000/api/admin/signalements/${dossierActif.value.id}/classer`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ note_admin: noteAdminDossier.value || null })
+        })
+        if (res.ok) {
+            showToast("Dossier classé sans suite.", 'info')
+            dossierActif.value = null
+            await chargerDashboard()
+        }
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        isProcessingDecision.value = false
+    }
+}
+
+const reglerVolumeAdmin = (event) => {
+    event.target.volume = 0.2
 }
 
 const basculerQuarantaine = async (user) => {
@@ -256,10 +352,10 @@ onMounted(() => {
         <header class="main-header" style="max-width: 1060px;">
             <div class="eyebrow-tag eyebrow-gold">
                 <UiIcon name="shield" :size="14" />
-                <span>Supervision & Modération</span>
+                <span>Supervision & Modération Fantôme</span>
             </div>
             <h1>Panneau <span class="highlight">Administrateur</span></h1>
-            <p>Gérez les comptes DJs, contrôlez n'importe quel fichier audio et supervisez l'activité de la plateforme.</p>
+            <p>Gérez les comptes, certifiez les artistes et instruisez les signalements d'échanges en toute invisibilité.</p>
         </header>
 
         <div v-if="isLoading" style="text-align: center; color: #98a09c; padding: 52px;">
@@ -285,9 +381,28 @@ onMounted(() => {
                     <div style="color: #98a09c; font-size: 0.85rem; margin-top: 6px;">Salles en Direct</div>
                 </div>
                 <div class="card card-green" style="padding: 24px; text-align: center;">
-                    <div style="font-size: 2rem; font-weight: 800; color: #50E380;">{{ stats.total_transferts }}</div>
-                    <div style="color: #98a09c; font-size: 0.85rem; margin-top: 6px;">Transferts Directs</div>
+                    <div style="font-size: 2rem; font-weight: 800;" :style="{ color: stats.signalements_ouverts > 0 ? '#E35050' : '#50E380' }">
+                        {{ stats.signalements_ouverts }}
+                    </div>
+                    <div style="color: #98a09c; font-size: 0.85rem; margin-top: 6px;">Signalements Ouverts</div>
                 </div>
+            </div>
+
+            <!-- BANDEAU SIGNALEMENTS OUVERTS -->
+            <div
+                v-if="stats.signalements_ouverts > 0"
+                style="background: rgba(227, 80, 80, 0.09); border: 1px solid rgba(227, 80, 80, 0.35); border-radius: 14px; padding: 14px 20px; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;"
+            >
+                <div style="display: flex; align-items: center; gap: 10px; color: #f4f6f5; font-size: 0.92rem;">
+                    <UiIcon name="flag" :size="18" style="color: #E35050;" />
+                    <span>
+                        <strong style="color: #eb7b7b;">{{ stats.signalements_ouverts }}</strong>
+                        signalement(s) d'échange en attente de vérification.
+                    </span>
+                </div>
+                <button v-if="ongletActif !== 'signalements'" @click="ongletActif = 'signalements'" class="btn btn-danger-soft" style="width: auto; padding: 8px 14px !important; font-size: 0.82rem !important;">
+                    <span>Ouvrir les dossiers</span>
+                </button>
             </div>
 
             <!-- BANDEAU DEMANDES ARTISTES EN ATTENTE -->
@@ -312,6 +427,10 @@ onMounted(() => {
                     <UiIcon name="users" :size="15" />
                     <span>Utilisateurs ({{ utilisateurs.length }})</span>
                 </button>
+                <button @click="ongletActif = 'signalements'" class="btn" :class="ongletActif === 'signalements' ? 'btn-yellow' : 'btn-ghost'">
+                    <UiIcon name="flag" :size="15" />
+                    <span>Signalements ({{ signalements.length }})</span>
+                </button>
                 <button @click="ongletActif = 'pistes'" class="btn" :class="ongletActif === 'pistes' ? 'btn-green' : 'btn-ghost'">
                     <UiIcon name="disc" :size="15" />
                     <span>Pistes ({{ pistes.length }})</span>
@@ -328,6 +447,59 @@ onMounted(() => {
                     <UiIcon name="upload" :size="15" />
                     <span>Transferts ({{ transferts.length }})</span>
                 </button>
+            </div>
+
+            <!-- ONGLET SIGNALEMENTS D'ÉCHANGES -->
+            <div v-if="ongletActif === 'signalements'" class="card card-yellow" style="width: 100%;">
+                <h3 style="color: #f4f6f5; margin-bottom: 8px;">Dossiers de Signalements (Échanges uniquement)</h3>
+                <p style="font-size: 0.85rem; margin-bottom: 20px;">
+                    Ouvrez un dossier pour écouter les pistes intégrales en mode 100 % invisible et consulter l'archive du tchat.
+                </p>
+
+                <div v-if="signalements.length === 0" style="padding: 36px 20px; text-align: center; color: #626965;">
+                    Aucun signalement enregistré sur la plateforme.
+                </div>
+
+                <div v-else class="admin-table-wrap">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Origine</th>
+                                <th>Plaignant vs Mis en cause</th>
+                                <th>Motif</th>
+                                <th>Statut</th>
+                                <th class="col-right">Enquête</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="s in signalements" :key="s.id">
+                                <td data-label="Origine">
+                                    <span class="mono" style="color: #F4C457; font-weight: 700;">{{ s.reference }}</span>
+                                    <span style="display: block; font-size: 0.75rem; color: #626965;">{{ s.date }}</span>
+                                </td>
+                                <td data-label="Participants" style="color: #f4f6f5;">
+                                    <strong style="color: #50E380;">{{ s.plaignant }}</strong>
+                                    <span style="color: #626965;"> signale </span>
+                                    <strong style="color: #eb7b7b;">{{ s.accuse }}</strong>
+                                </td>
+                                <td data-label="Motif" style="color: #d6dcd9; font-size: 0.86rem;">
+                                    {{ s.motif_libelle }}
+                                </td>
+                                <td data-label="Statut">
+                                    <span v-if="s.statut === 'ouvert'" class="status-pill pill-danger">Ouvert</span>
+                                    <span v-else-if="s.statut === 'sanctionne'" class="status-pill pill-green">Sanctionné</span>
+                                    <span v-else class="status-pill pill-muted">Classé</span>
+                                </td>
+                                <td data-label="Enquête" class="col-right">
+                                    <button @click="ouvrirDossierSignalement(s.id)" class="btn btn-yellow" style="padding: 7px 14px !important; font-size: 0.8rem !important;">
+                                        <UiIcon name="eye" :size="14" />
+                                        <span>Inspecter</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
             <!-- ONGLET 1 : UTILISATEURS -->
@@ -543,6 +715,7 @@ onMounted(() => {
                                 <td data-label="Participants" style="color: #f4f6f5;">{{ e.createur }} <span style="color: #626965;">vs</span> {{ e.invite }}</td>
                                 <td data-label="Statut">
                                     <span v-if="e.statut === 'termine'" class="status-pill pill-green">Terminé</span>
+                                    <span v-else-if="e.statut === 'annule'" class="status-pill pill-muted">Annulé</span>
                                     <span v-else class="status-pill pill-gold">En cours</span>
                                 </td>
                                 <td data-label="Actions" class="col-right">
@@ -602,5 +775,197 @@ onMounted(() => {
                 </div>
             </div>
         </main>
+
+        <!-- MODALE D'ENQUÊTE INVISIBLE & SANCTION 1 CLIC -->
+        <div v-if="isLoadingDossier || dossierActif" class="modal-overlay" style="display: flex;" @click="dossierActif = null">
+            <div class="card card-yellow" style="max-width: 760px; width: 100%; max-height: 92vh; overflow-y: auto;" @click.stop>
+                <div v-if="isLoadingDossier" style="text-align: center; padding: 40px; color: #98a09c;">
+                    Ouverture du dossier sécurisé...
+                </div>
+
+                <template v-else-if="dossierActif">
+                    <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px;">
+                        <div>
+                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
+                                <span class="status-pill pill-gold">Dossier #{{ dossierActif.id }}</span>
+                                <span v-if="dossierActif.statut === 'ouvert'" class="status-pill pill-danger">En attente de décision</span>
+                                <span v-else-if="dossierActif.statut === 'sanctionne'" class="status-pill pill-green">Sanctionné</span>
+                                <span v-else class="status-pill pill-muted">Classé sans suite</span>
+                                <span class="mono" style="font-size: 0.76rem; color: #626965;">{{ dossierActif.date }}</span>
+                            </div>
+                            <h2 style="color: #f4f6f5; font-size: 1.3rem; margin: 0;">
+                                {{ dossierActif.motif_libelle }}
+                            </h2>
+                        </div>
+                        <button type="button" @click="dossierActif = null" style="background: none; border: none; color: #98a09c; cursor: pointer;">
+                            <UiIcon name="x" :size="20" />
+                        </button>
+                    </div>
+
+                    <!-- PLAIGNANT VS ACCUSÉ -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-bottom: 18px;">
+                        <div style="background: rgba(80,227,128,0.06); border: 1px solid rgba(80,227,128,0.24); border-radius: 12px; padding: 14px;">
+                            <div style="font-size: 0.75rem; color: #98a09c; text-transform: uppercase; font-weight: 700;">Plaignant (Victime déclarée)</div>
+                            <div style="color: #50E380; font-weight: 800; font-size: 1.05rem; margin-top: 4px;">{{ dossierActif.plaignant.pseudo }}</div>
+                            <div style="color: #98a09c; font-size: 0.78rem;">{{ dossierActif.plaignant.email }}</div>
+                        </div>
+
+                        <div style="background: rgba(227,80,80,0.07); border: 1px solid rgba(227,80,80,0.28); border-radius: 12px; padding: 14px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between;">
+                                <span style="font-size: 0.75rem; color: #98a09c; text-transform: uppercase; font-weight: 700;">Mis en cause</span>
+                                <span v-if="dossierActif.accuse.en_quarantaine" class="status-pill pill-danger">Déjà banni</span>
+                            </div>
+                            <div style="color: #eb7b7b; font-weight: 800; font-size: 1.05rem; margin-top: 4px;">{{ dossierActif.accuse.pseudo }}</div>
+                            <div style="color: #98a09c; font-size: 0.78rem;">{{ dossierActif.accuse.email }}</div>
+                        </div>
+                    </div>
+
+                    <div v-if="dossierActif.details" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 14px 16px; margin-bottom: 18px;">
+                        <div style="font-size: 0.76rem; color: #F4C457; font-weight: 700; margin-bottom: 4px;">Déclaration du plaignant :</div>
+                        <p style="color: #e6eae8; font-size: 0.88rem; margin: 0; white-space: pre-line;">{{ dossierActif.details }}</p>
+                    </div>
+
+                    <!-- ÉCOUTE COMPLÈTE 100 % INVISIBLE DES DEUX PISTES -->
+                    <div style="margin-bottom: 20px;">
+                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
+                            <UiIcon name="waveform" :size="16" style="color: #50E380;" />
+                            <strong style="color: #f4f6f5; font-size: 0.94rem;">Écoute intégrale Admin (100 % fantôme — zéro impact stats)</strong>
+                        </div>
+
+                        <div style="display: flex; flex-direction: column; gap: 12px;">
+                            <div style="background: rgba(11,13,12,0.6); border: 1px solid rgba(227,80,80,0.28); border-radius: 12px; padding: 14px 16px;">
+                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                                    <span style="font-size: 0.8rem; color: #eb7b7b; font-weight: 700;">
+                                        1. Fichier suspect envoyé par {{ dossierActif.accuse.pseudo }} :
+                                    </span>
+                                    <CertifiedStamp v-if="dossierActif.piste_suspecte_recue?.artiste_certifie_pseudo" :artiste="dossierActif.piste_suspecte_recue.artiste_certifie_pseudo" compact />
+                                </div>
+                                <template v-if="dossierActif.piste_suspecte_recue && dossierActif.piste_suspecte_recue.disponible">
+                                    <div style="color: #f4f6f5; font-weight: 600; font-size: 0.9rem; margin-bottom: 8px;">
+                                        {{ dossierActif.piste_suspecte_recue.nom_fichier }} ({{ dossierActif.piste_suspecte_recue.taille_mo }} Mo)
+                                    </div>
+                                    <audio
+                                        controls
+                                        controlslist="nodownload"
+                                        :src="`http://localhost:8000/api/admin/pistes/${dossierActif.piste_suspecte_recue.id}/ecouter-complet?token=${token}`"
+                                        @loadedmetadata="reglerVolumeAdmin"
+                                        style="width: 100%; height: 38px;"
+                                    ></audio>
+                                </template>
+                                <div v-else style="color: #626965; font-size: 0.84rem;">Aucune piste déposée ou fichier purgé.</div>
+                            </div>
+
+                            <div style="background: rgba(11,13,12,0.6); border: 1px solid rgba(80,227,128,0.24); border-radius: 12px; padding: 14px 16px;">
+                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                                    <span style="font-size: 0.8rem; color: #50E380; font-weight: 700;">
+                                        2. Fichier de {{ dossierActif.plaignant.pseudo }} récupéré par {{ dossierActif.accuse.pseudo }} :
+                                    </span>
+                                    <span v-if="dossierActif.piste_victime_obtenue?.encore_dans_biblio_accuse" class="status-pill pill-gold">
+                                        Présent dans la biblio de {{ dossierActif.accuse.pseudo }}
+                                    </span>
+                                    <span v-else class="status-pill pill-muted">Retiré de sa bibliothèque</span>
+                                </div>
+                                <template v-if="dossierActif.piste_victime_obtenue && dossierActif.piste_victime_obtenue.disponible">
+                                    <div style="color: #f4f6f5; font-weight: 600; font-size: 0.9rem; margin-bottom: 8px;">
+                                        {{ dossierActif.piste_victime_obtenue.nom_fichier }} ({{ dossierActif.piste_victime_obtenue.taille_mo }} Mo)
+                                    </div>
+                                    <audio
+                                        controls
+                                        controlslist="nodownload"
+                                        :src="`http://localhost:8000/api/admin/pistes/${dossierActif.piste_victime_obtenue.id}/ecouter-complet?token=${token}`"
+                                        @loadedmetadata="reglerVolumeAdmin"
+                                        style="width: 100%; height: 38px;"
+                                    ></audio>
+                                </template>
+                                <div v-else style="color: #626965; font-size: 0.84rem;">Aucun fichier transmis.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ARCHIVE DU TCHAT DE LA SALLE (OU CONTEXTE RECHERCHE) -->
+                    <div style="margin-bottom: 20px;">
+                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
+                            <UiIcon name="message-square" :size="16" style="color: #F4C457;" />
+                            <strong style="color: #f4f6f5; font-size: 0.94rem;">
+                                {{ dossierActif.type_source === 'echange_direct'
+                                    ? `Archive confidentielle du tchat (Salle #${dossierActif.contexte?.code || '?'})`
+                                    : `Contexte de la Recherche « ${dossierActif.contexte?.quete_titre || ''} »`
+                                }}
+                            </strong>
+                        </div>
+
+                        <div
+                            v-if="dossierActif.type_source === 'echange_direct'"
+                            style="max-height: 240px; overflow-y: auto; background: #0e100f; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;"
+                        >
+                            <div v-if="dossierActif.messages_archives.length === 0" style="color: #626965; font-size: 0.84rem; text-align: center; padding: 16px;">
+                                Aucun message archivé pour cette salle.
+                            </div>
+                            <div
+                                v-for="m in dossierActif.messages_archives"
+                                :key="m.id"
+                                style="font-size: 0.83rem; padding: 7px 10px; border-radius: 8px;"
+                                :style="m.type_message === 'systeme'
+                                    ? 'background: rgba(255,255,255,0.03); color: #98a09c;'
+                                    : (m.est_accuse
+                                        ? 'background: rgba(227,80,80,0.1); border-left: 3px solid #E35050; color: #f4f6f5;'
+                                        : 'background: rgba(80,227,128,0.08); border-left: 3px solid #50E380; color: #f4f6f5;')"
+                            >
+                                <div style="display: flex; justify-content: space-between; font-size: 0.72rem; opacity: 0.75; margin-bottom: 2px;">
+                                    <strong>{{ m.auteur_pseudo }}</strong>
+                                    <span class="mono">{{ m.horodatage }}</span>
+                                </div>
+                                <div>{{ m.contenu }}</div>
+                            </div>
+                        </div>
+
+                        <div v-else style="background: #0e100f; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 14px 16px; font-size: 0.85rem; color: #98a09c;">
+                            Mode : <strong style="color: #f4f6f5;">{{ dossierActif.contexte?.verification_auto ? `Reconnaissance TikTok (${dossierActif.contexte.score_confiance} %)` : 'Validation manuelle 20s' }}</strong>
+                            <div v-if="dossierActif.contexte?.lien_tiktok" style="margin-top: 6px;">
+                                Lien TikTok de référence :
+                                <a :href="dossierActif.contexte.lien_tiktok" target="_blank" rel="noopener noreferrer" style="color: #F4C457;">
+                                    {{ dossierActif.contexte.lien_tiktok }}
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- NOTE ADMIN & ACTIONS DE SANCTION EN 1 CLIC -->
+                    <div style="padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.08);">
+                        <input
+                            v-model="noteAdminDossier"
+                            type="text"
+                            maxlength="400"
+                            placeholder="Note interne d'administration (optionnel)"
+                            class="input-field yellow-focus"
+                            style="margin-bottom: 14px;"
+                        >
+
+                        <div style="display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
+                            <button
+                                v-if="dossierActif.statut !== 'classe'"
+                                type="button"
+                                @click="classerSansSuite"
+                                class="btn btn-ghost"
+                                :disabled="isProcessingDecision"
+                            >
+                                <span>Classer sans suite</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                @click="appliquerSanctionArnaque"
+                                class="btn btn-yellow"
+                                style="background: #E35050 !important; color: #ffffff !important;"
+                                :disabled="isProcessingDecision"
+                            >
+                                <UiIcon name="shield" :size="16" />
+                                <span>Retirer la piste volée & bannir {{ dossierActif.accuse.pseudo }}</span>
+                            </button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
     </div>
 </template>

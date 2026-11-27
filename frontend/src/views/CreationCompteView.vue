@@ -13,6 +13,7 @@ const motDePasse = ref('')
 const confirmation = ref('')
 const demandeArtiste = ref(false)
 const lienReseauArtiste = ref('')
+const accepteCgu = ref(false)
 
 const errorMessage = ref('')
 const isSubmitting = ref(false)
@@ -34,6 +35,12 @@ const inscrireUtilisateur = async () => {
         return
     }
 
+    if (!accepteCgu.value) {
+        errorMessage.value = "Vous devez accepter les CGU et la Politique de confidentialité."
+        showToast(errorMessage.value, 'warning')
+        return
+    }
+
     isSubmitting.value = true
 
     try {
@@ -44,6 +51,7 @@ const inscrireUtilisateur = async () => {
                 pseudo: pseudo.value,
                 email: email.value,
                 mot_de_passe: motDePasse.value,
+                accepte_cgu: accepteCgu.value,
                 demande_artiste: demandeArtiste.value,
                 lien_reseau_artiste: demandeArtiste.value ? lienReseauArtiste.value : null
             })
@@ -130,7 +138,23 @@ const inscrireUtilisateur = async () => {
                     </div>
                 </div>
 
-                <button type="submit" class="btn btn-yellow" :disabled="isSubmitting">
+                <!-- CASE OBLIGATOIRE : ACCEPTATION CGU & CONFIDENTIALITÉ -->
+                <label class="cgu-check-row">
+                    <input
+                        v-model="accepteCgu"
+                        type="checkbox"
+                        style="width: 18px; height: 18px; accent-color: #50E380; cursor: pointer; flex-shrink: 0; margin-top: 2px;"
+                        required
+                    >
+                    <span style="font-size: 0.84rem; color: #c2c8c5; line-height: 1.45;">
+                        J'accepte les
+                        <RouterLink to="/cgu" target="_blank" style="color: #F4C457; font-weight: 700; text-decoration: underline;">CGU</RouterLink>
+                        et la
+                        <RouterLink to="/confidentialite" target="_blank" style="color: #50E380; font-weight: 700; text-decoration: underline;">Politique de confidentialité</RouterLink>
+                    </span>
+                </label>
+
+                <button type="submit" class="btn btn-yellow" :disabled="isSubmitting || !accepteCgu">
                     <span>{{ isSubmitting ? 'Création en cours...' : 'Rejoindre TransferExclus' }}</span>
                     <UiIcon name="arrow-right" :size="16" />
                 </button>
@@ -196,5 +220,14 @@ const inscrireUtilisateur = async () => {
 .artist-signup-box.is-checked .artist-check-visual {
     background: #F4C457;
     border-color: #F4C457;
+}
+
+.cgu-check-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 4px 2px;
+    cursor: pointer;
+    user-select: none;
 }
 </style>

@@ -27,6 +27,7 @@ class Utilisateur(Base):
     code_reset_hash = Column(String(255), nullable=True)
     expiration_reset = Column(DateTime(timezone=True), nullable=True)
     cle_secours_hash = Column(String(255), nullable=True)
+    date_acceptation_cgu = Column(DateTime(timezone=True), nullable=True)
     date_creation = Column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -169,3 +170,53 @@ class Notification(Base):
     lien = Column(String(200), nullable=True)
     est_lue = Column(Boolean, default=False)
     date_creation = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class MessageEchange(Base):
+    """
+    Tchat éphémère en salle d'échange :
+    - Visible par les deux participants UNIQUEMENT tant que `echange.statut == 'en_attente'`.
+    - Conservé en coulisses pour l'Admin uniquement en cas de signalement sur cet échange,
+      et purgé automatiquement après 30 jours s'il n'y a aucun signalement.
+    """
+    __tablename__ = "messages_echange"
+
+    id = Column(Integer, primary_key=True, index=True)
+    echange_id = Column(Integer, ForeignKey("echanges.id"), nullable=False, index=True)
+    auteur_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True)
+    auteur_pseudo = Column(String(60), nullable=False)
+    # 'texte' | 'systeme'
+    type_message = Column(String(20), default="texte", nullable=False)
+    contenu = Column(String(600), nullable=False)
+    date_creation = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class Signalement(Base):
+    """
+    Dossier de signalement strictement réservé aux échanges (Salle en direct ou Recherche musicale).
+    Jamais applicable aux Transferts Directs.
+    """
+    __tablename__ = "signalements"
+
+    id = Column(Integer, primary_key=True, index=True)
+    # 'echange_direct' | 'recherche_auto'
+    type_source = Column(String(25), nullable=False, index=True)
+    echange_id = Column(Integer, ForeignKey("echanges.id"), nullable=True, index=True)
+    proposition_quete_id = Column(Integer, ForeignKey("propositions_quetes.id"), nullable=True, index=True)
+
+    plaignant_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=False, index=True)
+    accuse_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=False, index=True)
+
+    # Piste suspecte reçue par la victime (envoyée par l'accusé)
+    fichier_recu_par_plaignant_id = Column(Integer, ForeignKey("fichiers_audio.id"), nullable=True)
+    # Piste légitime volée par l'accusé (envoyée par la victime — retirée en 1 clic en cas de sanction)
+    fichier_obtenu_par_accuse_id = Column(Integer, ForeignKey("fichiers_audio.id"), nullable=True)
+
+    # 'fichier_coupe_piege' | 'enregistrement_ecran' | 'mauvais_morceau' | 'comportement_abusif'
+    motif = Column(String(50), nullable=False)
+    details = Column(Text, nullable=True)
+    # 'ouvert' | 'sanctionne' | 'classe'
+    statut = Column(String(30), default="ouvert", nullable=False, index=True)
+    note_admin = Column(String(400), nullable=True)
+    date_creation = Column(DateTime(timezone=True), server_default=func.now())
+    date_traitement = Column(DateTime(timezone=True), nullable=True)
