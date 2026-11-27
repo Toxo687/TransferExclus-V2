@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue'
 import { RouterLink, useRouter, useRoute } from 'vue-router'
 import { ensureAuthOrGuestToken } from '../utils/auth'
 import { showToast } from '../utils/toast'
+import UiIcon from '../components/UiIcon.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -12,9 +13,6 @@ const codeTransfert = ref('')
 const nomEchange = ref('')
 
 const isLoggedIn = ref(false)
-const pseudo = ref('')
-const isAdmin = ref(false)
-
 const errorMessage = ref('')
 const showModal = ref(false)
 
@@ -68,54 +66,26 @@ const continuerInvite = async () => {
     }
 }
 
-const deconnexion = () => {
-    localStorage.removeItem('token')
-    localStorage.removeItem('pseudo')
-
-    isLoggedIn.value = false
-    isAdmin.value = false
-    pseudo.value = ''
-
-    showToast("Vous avez été déconnecté.", 'info')
-    router.push('/')
-}
-
-onMounted(async () => {
+onMounted(() => {
     const token = localStorage.getItem('token')
     const pseudoSauvegarde = localStorage.getItem('pseudo')
 
     if (token && pseudoSauvegarde) {
         isLoggedIn.value = true
-        pseudo.value = pseudoSauvegarde
-        if (pseudoSauvegarde.toLowerCase() === "toxo687") {
-            isAdmin.value = true
-        }
-        // Vérification silencieuse du statut Admin réel auprès de l'API
-        try {
-            const res = await fetch('http://localhost:8000/api/utilisateurs/moi', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            })
-            if (res.ok) {
-                const me = await res.json()
-                isAdmin.value = !!me.est_admin
-            }
-        } catch (e) {
-            // Serveur hors ligne
-        }
     }
 
     if (route.query.erreur) {
         const erreur = route.query.erreur
         if (erreur === 'echange_invalide') {
-            errorMessage.value = "🚨 Erreur : Ce code d'échange n'existe pas."
+            errorMessage.value = "Ce code d'échange n'existe pas."
         } else if (erreur === 'salle_pleine') {
-            errorMessage.value = "🚨 Erreur : Cette salle d'échange affiche déjà complet (2 participants maximum)."
+            errorMessage.value = "Cette salle d'échange affiche déjà complet (2 participants maximum)."
         } else if (erreur === 'transfert_invalide') {
-            errorMessage.value = "🚨 Erreur : Ce code de téléchargement est invalide ou introuvable."
+            errorMessage.value = "Ce code de téléchargement est invalide ou introuvable."
         } else if (erreur === 'transfert_expire') {
-            errorMessage.value = "⏳ Ce lien de transfert a expiré ou a atteint sa limite de téléchargements."
+            errorMessage.value = "Ce lien de transfert a expiré ou a atteint sa limite de téléchargements."
         } else if (erreur === 'quarantaine') {
-            errorMessage.value = "🚨 Erreur : Votre compte est actuellement placé en quarantaine."
+            errorMessage.value = "Votre compte est actuellement placé en quarantaine."
         }
         if (errorMessage.value) {
             showToast(errorMessage.value, 'error', 5000)
@@ -133,125 +103,165 @@ onMounted(async () => {
 <template>
     <div class="base44-theme home-wrapper">
 
-        <!-- BARRE DE NAVIGATION RESPONSIVE -->
-        <nav class="header-profile">
-            <template v-if="isLoggedIn">
-                <RouterLink v-if="isAdmin" to="/admin" class="profile-btn profile-btn-admin">🛡️ Admin</RouterLink>
-                <RouterLink to="/bibliotheque" class="profile-btn">🎧 Profil ({{ pseudo }})</RouterLink>
-                <RouterLink to="/mes-echanges" class="profile-btn">⏱️ Historique</RouterLink>
-                <RouterLink to="/parametres" class="profile-btn">⚙️ Paramètres</RouterLink>
-                <button @click="deconnexion" class="logout-btn">Déconnexion</button>
-            </template>
+        <header class="main-header" style="margin-top: 24px;">
+            <div class="eyebrow-tag eyebrow-gold">
+                <UiIcon name="shield" :size="14" />
+                <span>Tiers de confiance audio pour DJs</span>
+            </div>
 
-            <template v-else>
-                <RouterLink to="/connexion" class="profile-btn">👤 Se connecter</RouterLink>
-                <RouterLink to="/creation-compte" class="profile-btn profile-btn-signup">S'inscrire</RouterLink>
-            </template>
-        </nav>
-
-        <header class="main-header">
             <h1>Échangez vos musiques,<br><span class="highlight">en toute sécurité et équitablement.</span></h1>
             <p>Les deux parties importent un morceau. Aucun fichier ne se déverrouille tant que chaque personne n'a pas confirmé que c'est la bonne musique. Un extrait sécurisé de 20 secondes vous est proposé en attendant.</p>
 
-            <div v-if="errorMessage" style="background-color: rgba(227, 80, 80, 0.08); border: 1px solid #E35050; color: #E35050; text-align: center; padding: 15px; font-weight: bold; border-radius: 8px; max-width: 950px; margin: 20px auto 0 auto;">
-                {{ errorMessage }}
+            <div v-if="errorMessage" style="background: rgba(227, 80, 80, 0.08); border: 1px solid rgba(227, 80, 80, 0.35); color: #E35050; text-align: center; padding: 14px 20px; font-weight: 600; border-radius: 12px; max-width: 680px; margin: 28px auto 0 auto; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                <UiIcon name="alert" :size="18" />
+                <span>{{ errorMessage }}</span>
             </div>
         </header>
 
-        <!-- SECTION 1 : L'ÉCHANGE SÉCURISÉ -->
+        <!-- SECTION 1 : L'ÉCHANGE SÉCURISÉ EN DIRECT -->
         <main class="dashboard">
             <div class="card card-yellow">
                 <div class="card-title">
-                    <div class="icon icon-yellow">➔</div>
+                    <div class="icon icon-yellow">
+                        <UiIcon name="exchange" :size="20" />
+                    </div>
                     <h2>Démarrer un échange</h2>
                 </div>
-                <p>Importez votre fichier, puis partagez le code.</p>
+                <p>Créez une salle privée, déposez votre exclusivité et partagez le code à 6 caractères.</p>
 
                 <form @submit.prevent="creerEchange" class="exchange-form">
                     <input type="text" v-model="nomEchange" placeholder="Donnez-lui un nom (optionnel)" class="input-field yellow-focus">
-                    <button type="submit" class="btn btn-yellow">➔ Créer l'échange</button>
+                    <button type="submit" class="btn btn-yellow">
+                        <span>Créer l'échange</span>
+                        <UiIcon name="arrow-right" :size="17" />
+                    </button>
                 </form>
             </div>
 
             <div class="card card-green">
                 <div class="card-title">
-                    <div class="icon icon-green">⎘</div>
+                    <div class="icon icon-green">
+                        <UiIcon name="lock" :size="20" />
+                    </div>
                     <h2>Rejoindre un échange</h2>
                 </div>
-                <p>Entrez le code que quelqu'un a partagé avec vous.</p>
+                <p>Saisissez le code d'invitation reçu pour accéder à la salle et pré-écouter l'extrait.</p>
 
                 <form @submit.prevent="rejoindreEchange" class="exchange-form">
-                    <input type="text" v-model="codeEchange" placeholder="Ex. : C5TAHD" class="input-field green-focus" maxlength="6" style="text-transform: uppercase;" required>
-                    <button type="submit" class="btn btn-green">Rejoindre l'échange</button>
+                    <input type="text" v-model="codeEchange" placeholder="Code à 6 caractères (ex. C5TAHD)" class="input-field green-focus mono" maxlength="6" style="text-transform: uppercase;" required>
+                    <button type="submit" class="btn btn-green">
+                        <span>Rejoindre la salle</span>
+                        <UiIcon name="arrow-right" :size="17" />
+                    </button>
                 </form>
             </div>
         </main>
 
         <!-- SECTION 2 : LE TRANSFERT DIRECT -->
-        <h2 style="text-align: center; margin-top: 55px; margin-bottom: 20px; color: white;">Transfert Simple (Direct)</h2>
+        <div class="section-heading">
+            <h2>Transfert Simple (Direct)</h2>
+        </div>
 
         <main class="dashboard">
             <div class="card card-yellow" style="display: flex; flex-direction: column; justify-content: space-between;">
                 <div>
                     <div class="card-title">
-                        <div class="icon icon-yellow">📤</div>
+                        <div class="icon icon-yellow">
+                            <UiIcon name="upload" :size="20" />
+                        </div>
                         <h3>Offrir une piste</h3>
                     </div>
-                    <p>Génère un lien de téléchargement direct temporaire pour partager un morceau sans rien demander en retour.</p>
+                    <p>Générez un lien de téléchargement direct temporaire avec pré-écoute de 20 secondes, sans contrepartie.</p>
                 </div>
-                <RouterLink to="/transfert-simple" class="btn btn-yellow" style="display: block; text-align: center; text-decoration: none; margin-top: 20px;">Créer un lien de transfert</RouterLink>
+                <RouterLink to="/transfert-simple" class="btn btn-yellow" style="width: 100%; margin-top: 28px;">
+                    <span>Créer un lien de transfert</span>
+                    <UiIcon name="arrow-right" :size="17" />
+                </RouterLink>
             </div>
 
             <div class="card card-green">
                 <div class="card-title">
-                    <div class="icon icon-green">📥</div>
+                    <div class="icon icon-green">
+                        <UiIcon name="download" :size="20" />
+                    </div>
                     <h3>Télécharger une piste</h3>
                 </div>
-                <p>Tu as reçu un code secret à 8 caractères ? Rentre-le ici pour récupérer l'exclusivité.</p>
+                <p>Entrez un code secret à 8 caractères pour écouter l'aperçu et récupérer le fichier complet.</p>
 
                 <form @submit.prevent="chercherTransfert" class="exchange-form">
-                    <input type="text" v-model="codeTransfert" placeholder="Ex. : A1B2C3D4" class="input-field green-focus" maxlength="8" style="text-transform: uppercase;" required>
-                    <button type="submit" class="btn btn-green">Rechercher la piste</button>
+                    <input type="text" v-model="codeTransfert" placeholder="Code à 8 caractères (ex. A1B2C3D4)" class="input-field green-focus mono" maxlength="8" style="text-transform: uppercase;" required>
+                    <button type="submit" class="btn btn-green">
+                        <span>Accéder au fichier</span>
+                        <UiIcon name="arrow-right" :size="17" />
+                    </button>
                 </form>
             </div>
         </main>
 
-        <!-- SECTION 3 : EXPLICATIONS -->
+        <!-- SECTION 3 : FONCTIONNEMENT EN 4 ÉTAPES -->
         <section class="steps-container">
             <div class="step">
-                <div class="step-icon">📁</div>
-                <h3>Étape 1 : Import</h3>
-                <p>Chaque partie importe le fichier audio qu'elle souhaite échanger.</p>
+                <div class="step-top">
+                    <span class="step-number">01</span>
+                    <div class="step-icon">
+                        <UiIcon name="folder" :size="18" />
+                    </div>
+                </div>
+                <h3>Dépôt des pistes</h3>
+                <p>Chaque participant sélectionne ou importe le fichier audio qu'il souhaite échanger.</p>
             </div>
+
             <div class="step">
-                <div class="step-icon">🎧</div>
-                <h3>Étape 2 : Aperçu</h3>
-                <p>Écoutez un extrait serveur tronqué de 20 secondes de la piste adverse.</p>
+                <div class="step-top">
+                    <span class="step-number">02</span>
+                    <div class="step-icon">
+                        <UiIcon name="waveform" :size="18" />
+                    </div>
+                </div>
+                <h3>Aperçu de 20s</h3>
+                <p>Écoutez un extrait tronqué côté serveur pour vérifier la qualité et la version du morceau.</p>
             </div>
+
             <div class="step">
-                <div class="step-icon">✅</div>
-                <h3>Étape 3 : Confirmation</h3>
-                <p>Confirmez que la piste est la bonne. Les téléchargements restent bloqués jusque-là.</p>
+                <div class="step-top">
+                    <span class="step-number">03</span>
+                    <div class="step-icon">
+                        <UiIcon name="check" :size="18" />
+                    </div>
+                </div>
+                <h3>Double validation</h3>
+                <p>Chaque DJ verrouille son accord. Les masters complets restent protégés jusque-là.</p>
             </div>
+
             <div class="step">
-                <div class="step-icon">🔓</div>
-                <h3>Étape 4 : Échange</h3>
-                <p>Une fois les deux confirmations validées, les fichiers complets se déverrouillent.</p>
+                <div class="step-top">
+                    <span class="step-number">04</span>
+                    <div class="step-icon">
+                        <UiIcon name="unlock" :size="18" />
+                    </div>
+                </div>
+                <h3>Déblocage simultané</h3>
+                <p>Dès les deux confirmations enregistrées, le téléchargement croisé est déverrouillé.</p>
             </div>
         </section>
 
-        <!-- POP-UP D'ACCUEIL -->
+        <!-- MODALE D'ACCUEIL -->
         <div v-if="showModal" class="modal-overlay" style="display: flex;">
             <div class="modal-content">
-                <h2 style="color: white; margin-bottom: 10px;">Passez au niveau supérieur</h2>
-                <p style="margin-bottom: 30px; font-size: 0.9rem; color: #a3a8a5;">Connectez-vous pour débloquer votre Bibliothèque Personnelle et envoyer vos exclusivités en 1 clic.</p>
+                <div class="icon icon-yellow" style="margin: 0 auto 18px auto; width: 48px; height: 48px;">
+                    <UiIcon name="disc" :size="22" />
+                </div>
+                <h2 style="color: #f4f6f5; margin-bottom: 10px; font-size: 1.4rem;">Bienvenue sur TransferExclus</h2>
+                <p style="margin-bottom: 28px; font-size: 0.92rem; color: #98a09c; line-height: 1.6;">
+                    Connectez-vous pour débloquer votre Bibliothèque Personnelle, publier vos recherches musicales et échanger vos exclusivités en 1 clic.
+                </p>
 
-                <RouterLink to="/creation-compte" class="btn btn-yellow" style="display: block; text-decoration: none; margin-bottom: 15px; text-align: center;">
+                <RouterLink to="/creation-compte" class="btn btn-yellow" style="width: 100%; margin-bottom: 12px;">
                     Créer un compte
                 </RouterLink>
 
-                <RouterLink to="/connexion" style="display: block; color: white; margin-bottom: 25px; text-decoration: none; font-size: 0.9rem; text-align: center;">
-                    Déjà un compte ? Se connecter
+                <RouterLink to="/connexion" class="btn btn-ghost" style="width: 100%; margin-bottom: 16px;">
+                    Se connecter
                 </RouterLink>
 
                 <button @click="continuerInvite" class="btn btn-guest">Continuer en tant qu'invité</button>
@@ -259,13 +269,14 @@ onMounted(async () => {
         </div>
 
         <!-- PIED DE PAGE -->
-        <footer class="footer-note" style="width: 100%; margin-top: auto; padding: 40px 20px 20px 20px; display: flex; flex-direction: column; align-items: center; gap: 8px;">
+        <footer class="footer-note" style="width: 100%; margin-top: auto; padding: 64px 20px 16px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px;">
             <div style="display: flex; align-items: center; gap: 10px;">
-                <div class="icon-yellow" style="width: 24px; height: 24px; font-size: 0.8rem; border-radius: 6px; display: flex; align-items: center; justify-content: center;">🔒</div>
-                <span style="color: #a3a8a5; font-weight: 600;">TransferExclus</span>
+                <span style="width: 26px; height: 26px; border-radius: 7px; background: rgba(244, 196, 87, 0.12); border: 1px solid rgba(244, 196, 87, 0.25); color: #F4C457; display: flex; align-items: center; justify-content: center;">
+                    <UiIcon name="logo" :size="14" />
+                </span>
+                <span style="color: #f4f6f5; font-weight: 700; font-size: 0.92rem;">TransferExclus</span>
             </div>
             <p style="margin: 0;">&copy; 2026 TransferExclus. Tous droits réservés.</p>
-            <p style="margin: 0; font-size: 0.75rem; color: #555;">Toute reproduction du design ou du code source est strictement interdite.</p>
         </footer>
     </div>
 </template>

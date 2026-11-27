@@ -19,12 +19,15 @@ export function validerFichierAudio(fichier) {
 }
 
 /**
- * Envoie un fichier audio via XMLHttpRequest avec suivi temps réel 0 % -> 100 %.
- * @param {File} fichier
- * @param {string} token
- * @param {(info: { percent: number, loadedMB: string, totalMB: string, processing: boolean }) => void} onProgress
+ * Envoie un fichier audio vers une URL FastAPI via XMLHttpRequest avec suivi temps réel 0 % -> 100 %.
  */
-export function uploadAudioWithProgress(fichier, token, onProgress) {
+export function uploadAudioCustomEndpoint({
+    url,
+    fichier,
+    token,
+    extraFields = {},
+    onProgress
+}) {
     return new Promise((resolve, reject) => {
         const erreurValidation = validerFichierAudio(fichier)
         if (erreurValidation) {
@@ -35,8 +38,13 @@ export function uploadAudioWithProgress(fichier, token, onProgress) {
         const xhr = new XMLHttpRequest()
         const formData = new FormData()
         formData.append('fichier', fichier)
+        Object.entries(extraFields).forEach(([key, val]) => {
+            if (val !== undefined && val !== null) {
+                formData.append(key, String(val))
+            }
+        })
 
-        xhr.open('POST', `${API_URL}/api/bibliotheque/upload`, true)
+        xhr.open('POST', url, true)
         xhr.setRequestHeader('Authorization', `Bearer ${token}`)
 
         xhr.upload.onprogress = (event) => {
@@ -73,5 +81,15 @@ export function uploadAudioWithProgress(fichier, token, onProgress) {
         }
 
         xhr.send(formData)
+    })
+}
+
+export function uploadAudioWithProgress(fichier, token, onProgress, extraFields = {}) {
+    return uploadAudioCustomEndpoint({
+        url: `${API_URL}/api/bibliotheque/upload`,
+        fichier,
+        token,
+        extraFields,
+        onProgress
     })
 }

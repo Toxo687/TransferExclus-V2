@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRouter, RouterLink } from 'vue-router'
 import { showToast } from '../utils/toast'
+import UiIcon from '../components/UiIcon.vue'
 
 const router = useRouter()
 
@@ -35,7 +36,7 @@ const seConnecter = async () => {
             sessionStorage.removeItem('guest_token')
             sessionStorage.removeItem('guest_pseudo')
 
-            showToast(`Bon retour, ${data.pseudo} !`, 'success')
+            showToast(`Bienvenue, ${data.pseudo}.`, 'success')
             router.push('/bibliotheque')
         }
     } catch (error) {
@@ -50,12 +51,14 @@ const seConnecter = async () => {
 <template>
     <div class="page-shell" style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
         <div class="card card-green" style="max-width: 450px; width: 100%;">
-            <div class="card-title" style="justify-content: center; margin-bottom: 20px;">
-                <div class="icon icon-green">🔐</div>
+            <div class="card-title" style="justify-content: center; margin-bottom: 22px;">
+                <div class="icon icon-green">
+                    <UiIcon name="lock" :size="20" />
+                </div>
                 <h2>Connexion</h2>
             </div>
 
-            <div v-if="errorMessage" style="color: #E35050; background: rgba(227, 80, 80, 0.1); padding: 12px; border: 1px solid #E35050; border-radius: 8px; margin-bottom: 20px; text-align: center; font-weight: bold;">
+            <div v-if="errorMessage" style="color: #E35050; background: rgba(227, 80, 80, 0.08); padding: 12px 14px; border: 1px solid rgba(227, 80, 80, 0.32); border-radius: 10px; margin-bottom: 20px; text-align: center; font-weight: 600; font-size: 0.88rem;">
                 {{ errorMessage }}
             </div>
 
@@ -63,20 +66,28 @@ const seConnecter = async () => {
                 <input v-model="email" type="email" placeholder="Adresse email" class="input-field green-focus" required>
                 <input v-model="motDePasse" type="password" placeholder="Mot de passe" class="input-field green-focus" required>
 
-                <div style="text-align: right; margin-top: -6px;">
-                    <RouterLink to="/mot-de-passe-oublie" style="color: #F4C457; text-decoration: none; font-size: 0.85rem;">
+                <div style="text-align: right; margin-top: -4px;">
+                    <RouterLink to="/mot-de-passe-oublie" style="color: #F4C457; text-decoration: none; font-size: 0.84rem; font-weight: 600;">
                         Mot de passe oublié ?
                     </RouterLink>
                 </div>
 
-                <button type="submit" class="btn btn-green" :disabled="isSubmitting" :style="isSubmitting ? 'opacity: 0.7; cursor: wait;' : ''">
-                    {{ isSubmitting ? 'Vérification...' : 'Accéder à mon espace' }}
+                <button type="submit" class="btn btn-green" :disabled="isSubmitting">
+                    <span>{{ isSubmitting ? 'Vérification...' : 'Accéder à mon espace' }}</span>
+                    <UiIcon name="arrow-right" :size="16" />
                 </button>
             </form>
 
-            <div style="text-align: center; margin-top: 25px; display: flex; flex-direction: column; gap: 10px;">
-                <RouterLink to="/creation-compte" style="color: white; text-decoration: none; font-size: 0.9rem;">Pas encore de compte ? <span style="color: #50E380; font-weight: bold;">S'inscrire</span></RouterLink>
-                <RouterLink to="/" style="color: #a3a8a5; text-decoration: none; font-size: 0.9rem;">⬅️ Retour à l'accueil</RouterLink>
+            <div style="text-align: center; margin-top: 28px; display: flex; flex-direction: column; gap: 12px;">
+                <RouterLink to="/creation-compte" style="color: #98a09c; text-decoration: none; font-size: 0.9rem;">
+                    Pas encore de compte ? <span style="color: #50E380; font-weight: 700;">S'inscrire</span>
+                </RouterLink>
+                <div>
+                    <RouterLink to="/" class="back-link" style="font-size: 0.86rem;">
+                        <UiIcon name="arrow-left" :size="15" />
+                        <span>Retour à l'accueil</span>
+                    </RouterLink>
+                </div>
             </div>
         </div>
     </div>

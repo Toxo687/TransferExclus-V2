@@ -1,7 +1,8 @@
 <script setup>
 import { ref, onMounted } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { showToast, askConfirm } from '../utils/toast'
+import UiIcon from '../components/UiIcon.vue'
 
 const router = useRouter()
 const token = localStorage.getItem('token')
@@ -9,11 +10,19 @@ const token = localStorage.getItem('token')
 const isLoading = ref(true)
 const ongletActif = ref('utilisateurs')
 
-const stats = ref({ total_utilisateurs: 0, total_pistes: 0, total_echanges: 0, total_transferts: 0 })
+const stats = ref({
+    total_utilisateurs: 0,
+    total_pistes: 0,
+    espace_total_mo: 0,
+    total_echanges: 0,
+    total_transferts: 0,
+    total_quetes_actives: 0
+})
 const utilisateurs = ref([])
 const pistes = ref([])
 const echanges = ref([])
 const transferts = ref([])
+const recherches = ref([])
 
 const chargerDashboard = async () => {
     if (!token) {
@@ -38,6 +47,7 @@ const chargerDashboard = async () => {
         pistes.value = data.pistes
         echanges.value = data.echanges
         transferts.value = data.transferts || []
+        recherches.value = data.quetes || []
     } catch (error) {
         showToast("Impossible de charger le panneau Admin.", 'error')
     } finally {
@@ -67,7 +77,25 @@ const basculerQuarantaine = async (user) => {
     }
 }
 
-// NOUVEAU : Téléchargement Admin de n'importe quelle musique pour contrôle de sécurité
+const basculerPremium = async (user) => {
+    try {
+        const response = await fetch(`http://localhost:8000/api/admin/utilisateurs/${user.id}/premium`, {
+            method: 'PUT',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        if (response.ok) {
+            const resData = await response.json()
+            showToast(
+                resData.est_premium ? `${user.pseudo} est désormais Premium.` : `${user.pseudo} est repassé en compte Gratuit.`,
+                'info'
+            )
+            await chargerDashboard()
+        }
+    } catch (error) {
+        showToast("Erreur réseau.", 'error')
+    }
+}
+
 const telechargerPisteAdmin = async (piste) => {
     try {
         const response = await fetch(`http://localhost:8000/api/admin/pistes/${piste.id}/telecharger`, {
@@ -84,13 +112,13 @@ const telechargerPisteAdmin = async (piste) => {
         const url = window.URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
-        a.download = `[AUDIT_ADMIN]_${piste.nom_fichier}`
+        a.download = piste.nom_fichier
         document.body.appendChild(a)
         a.click()
         window.URL.revokeObjectURL(url)
         a.remove()
 
-        showToast(`Téléchargement de contrôle lancé : ${piste.nom_fichier}`, 'success')
+        showToast(`Téléchargement lancé : ${piste.nom_fichier}`, 'success')
     } catch (error) {
         showToast("Impossible de télécharger ce fichier.", 'error')
     }
@@ -98,9 +126,9 @@ const telechargerPisteAdmin = async (piste) => {
 
 const supprimerPiste = async (piste) => {
     const confirme = await askConfirm({
-        title: 'Supprimer cette piste du serveur ?',
-        message: `Le fichier « ${piste.nom_fichier} » (propriétaire : ${piste.proprietaire}) ainsi que son extrait 20s seront définitivement supprimés.`,
-        confirmText: 'Supprimer du serveur',
+        title: 'Supprimer ce fichier pour tous les DJs ?',
+        message: `Le fichier maître « ${piste.nom_fichier} » (${piste.nb_possesseurs} possesseur(s) : ${piste.possesseurs}) sera supprimé physiquement du serveur pour tout le monde.`,
+        confirmText: 'Supprimer définitivement',
         danger: true
     })
     if (!confirme) return
@@ -111,7 +139,7 @@ const supprimerPiste = async (piste) => {
             headers: { 'Authorization': `Bearer ${token}` }
         })
         if (response.ok) {
-            showToast("Piste supprimée définitivement.", 'success')
+            showToast("Piste supprimée.", 'success')
             await chargerDashboard()
         }
     } catch (error) {
@@ -122,7 +150,7 @@ const supprimerPiste = async (piste) => {
 const supprimerEchange = async (echange) => {
     const confirme = await askConfirm({
         title: 'Fermer cette salle d’échange ?',
-        message: `La salle ${echange.code}${echange.nom ? ` (${echange.nom})` : ''} sera définitivement fermée et supprimée.`,
+        message: `La salle ${echange.code}${echange.nom ? ` (${echange.nom})` : ''} sera définitivement fermée.`,
         confirmText: 'Fermer la salle',
         danger: true
     })
@@ -134,7 +162,7 @@ const supprimerEchange = async (echange) => {
             headers: { 'Authorization': `Bearer ${token}` }
         })
         if (response.ok) {
-            showToast("Salle d'échange supprimée.", 'success')
+            showToast("Salle supprimée.", 'success')
             await chargerDashboard()
         }
     } catch (error) {
@@ -144,9 +172,9 @@ const supprimerEchange = async (echange) => {
 
 const supprimerTransfert = async (transfert) => {
     const confirme = await askConfirm({
-        title: 'Supprimer ce lien de transfert ?',
-        message: `Le code direct ${transfert.code} (${transfert.nom_fichier}) sera immédiatement révoqué.`,
-        confirmText: 'Révoquer le lien',
+        title: 'Révoquer ce lien de transfert ?',
+        message: `Le code direct ${transfert.code} (${transfert.nom_fichier}) sera désactivé.`,
+        confirmText: 'Révoquer',
         danger: true
     })
     if (!confirme) return
@@ -157,11 +185,34 @@ const supprimerTransfert = async (transfert) => {
             headers: { 'Authorization': `Bearer ${token}` }
         })
         if (response.ok) {
-            showToast("Lien de transfert révoqué.", 'success')
+            showToast("Lien révoqué.", 'success')
             await chargerDashboard()
         }
     } catch (error) {
         showToast("Erreur lors de la révocation.", 'error')
+    }
+}
+
+const supprimerRechercheAdmin = async (item) => {
+    const confirme = await askConfirm({
+        title: 'Supprimer cette recherche ?',
+        message: `L'annonce « ${item.titre_recherche} » publiée par ${item.createur} sera retirée.`,
+        confirmText: 'Supprimer',
+        danger: true
+    })
+    if (!confirme) return
+
+    try {
+        const response = await fetch(`http://localhost:8000/api/quetes/${item.id}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        if (response.ok) {
+            showToast("Recherche supprimée.", 'success')
+            await chargerDashboard()
+        }
+    } catch (error) {
+        showToast("Erreur réseau.", 'error')
     }
 }
 
@@ -172,59 +223,69 @@ onMounted(() => {
 
 <template>
     <div class="page-shell">
-        <div class="top-nav-row" style="max-width: 1000px;">
-            <RouterLink to="/" class="back-link">⬅️ Retour à l'accueil</RouterLink>
-        </div>
-
-        <header class="main-header" style="margin-bottom: 30px; max-width: 1000px;">
-            <h1>Tour de Contrôle <span class="highlight">Admin</span></h1>
-            <p>Gérez les DJs, téléchargez/modérez n'importe quel fichier audio et supervisez les salles et transferts.</p>
+        <header class="main-header" style="max-width: 1060px;">
+            <div class="eyebrow-tag eyebrow-gold">
+                <UiIcon name="shield" :size="14" />
+                <span>Supervision & Modération</span>
+            </div>
+            <h1>Panneau <span class="highlight">Administrateur</span></h1>
+            <p>Gérez les comptes DJs, contrôlez n'importe quel fichier audio et supervisez l'activité de la plateforme.</p>
         </header>
 
-        <div v-if="isLoading" style="text-align: center; color: #a3a8a5; padding: 40px;">
-            Chargement du panneau d'administration... ⏳
+        <div v-if="isLoading" style="text-align: center; color: #98a09c; padding: 52px;">
+            Chargement des données d'administration...
         </div>
 
-        <main v-else style="max-width: 1000px; width: 100%; margin: 0 auto;">
-            <!-- CARTES STATISTIQUES -->
+        <main v-else style="max-width: 1060px; width: 100%; margin: 0 auto;">
             <div class="admin-stats-grid">
-                <div class="card card-green" style="padding: 20px; text-align: center;">
+                <div class="card card-green" style="padding: 24px; text-align: center;">
                     <div style="font-size: 2rem; font-weight: 800; color: #50E380;">{{ stats.total_utilisateurs }}</div>
-                    <div style="color: #a3a8a5; font-size: 0.9rem; margin-top: 5px;">DJs Inscrits</div>
+                    <div style="color: #98a09c; font-size: 0.85rem; margin-top: 6px;">DJs Inscrits</div>
                 </div>
-                <div class="card card-yellow" style="padding: 20px; text-align: center;">
+                <div class="card card-yellow" style="padding: 24px; text-align: center;">
                     <div style="font-size: 2rem; font-weight: 800; color: #F4C457;">{{ stats.total_pistes }}</div>
-                    <div style="color: #a3a8a5; font-size: 0.9rem; margin-top: 5px;">Pistes Stockées</div>
+                    <div style="color: #98a09c; font-size: 0.85rem; margin-top: 6px;">Fichiers uniques ({{ stats.espace_total_mo || 0 }} Mo)</div>
                 </div>
-                <div class="card card-green" style="padding: 20px; text-align: center;">
-                    <div style="font-size: 2rem; font-weight: 800; color: #50E380;">{{ stats.total_echanges }}</div>
-                    <div style="color: #a3a8a5; font-size: 0.9rem; margin-top: 5px;">Salles d'Échange</div>
+                <div class="card card-green" style="padding: 24px; text-align: center;">
+                    <div style="font-size: 2rem; font-weight: 800; color: #50E380;">{{ stats.total_quetes_actives }}</div>
+                    <div style="color: #98a09c; font-size: 0.85rem; margin-top: 6px;">Recherches Actives</div>
                 </div>
-                <div class="card card-yellow" style="padding: 20px; text-align: center;">
-                    <div style="font-size: 2rem; font-weight: 800; color: #F4C457;">{{ stats.total_transferts }}</div>
-                    <div style="color: #a3a8a5; font-size: 0.9rem; margin-top: 5px;">Transferts Directs</div>
+                <div class="card card-yellow" style="padding: 24px; text-align: center;">
+                    <div style="font-size: 2rem; font-weight: 800; color: #F4C457;">{{ stats.total_echanges }}</div>
+                    <div style="color: #98a09c; font-size: 0.85rem; margin-top: 6px;">Salles en Direct</div>
+                </div>
+                <div class="card card-green" style="padding: 24px; text-align: center;">
+                    <div style="font-size: 2rem; font-weight: 800; color: #50E380;">{{ stats.total_transferts }}</div>
+                    <div style="color: #98a09c; font-size: 0.85rem; margin-top: 6px;">Transferts Directs</div>
                 </div>
             </div>
 
-            <!-- NAVIGATION ONGLETS -->
             <div class="admin-tabs-bar">
-                <button @click="ongletActif = 'utilisateurs'" class="btn" :class="ongletActif === 'utilisateurs' ? 'btn-yellow' : ''" :style="ongletActif !== 'utilisateurs' ? 'background: rgba(255,255,255,0.08) !important; color: white !important;' : ''">
-                    👥 Utilisateurs ({{ utilisateurs.length }})
+                <button @click="ongletActif = 'utilisateurs'" class="btn" :class="ongletActif === 'utilisateurs' ? 'btn-yellow' : 'btn-ghost'">
+                    <UiIcon name="users" :size="15" />
+                    <span>Utilisateurs ({{ utilisateurs.length }})</span>
                 </button>
-                <button @click="ongletActif = 'pistes'" class="btn" :class="ongletActif === 'pistes' ? 'btn-green' : ''" :style="ongletActif !== 'pistes' ? 'background: rgba(255,255,255,0.08) !important; color: white !important;' : ''">
-                    🎵 Pistes Audio ({{ pistes.length }})
+                <button @click="ongletActif = 'pistes'" class="btn" :class="ongletActif === 'pistes' ? 'btn-green' : 'btn-ghost'">
+                    <UiIcon name="disc" :size="15" />
+                    <span>Pistes ({{ pistes.length }})</span>
                 </button>
-                <button @click="ongletActif = 'echanges'" class="btn" :class="ongletActif === 'echanges' ? 'btn-yellow' : ''" :style="ongletActif !== 'echanges' ? 'background: rgba(255,255,255,0.08) !important; color: white !important;' : ''">
-                    🤝 Salles d'Échange ({{ echanges.length }})
+                <button @click="ongletActif = 'recherches'" class="btn" :class="ongletActif === 'recherches' ? 'btn-yellow' : 'btn-ghost'">
+                    <UiIcon name="radar" :size="15" />
+                    <span>Recherches ({{ recherches.length }})</span>
                 </button>
-                <button @click="ongletActif = 'transferts'" class="btn" :class="ongletActif === 'transferts' ? 'btn-green' : ''" :style="ongletActif !== 'transferts' ? 'background: rgba(255,255,255,0.08) !important; color: white !important;' : ''">
-                    📤 Transferts Directs ({{ transferts.length }})
+                <button @click="ongletActif = 'echanges'" class="btn" :class="ongletActif === 'echanges' ? 'btn-green' : 'btn-ghost'">
+                    <UiIcon name="exchange" :size="15" />
+                    <span>Salles ({{ echanges.length }})</span>
+                </button>
+                <button @click="ongletActif = 'transferts'" class="btn" :class="ongletActif === 'transferts' ? 'btn-yellow' : 'btn-ghost'">
+                    <UiIcon name="upload" :size="15" />
+                    <span>Transferts ({{ transferts.length }})</span>
                 </button>
             </div>
 
             <!-- ONGLET 1 : UTILISATEURS -->
             <div v-if="ongletActif === 'utilisateurs'" class="card card-yellow" style="width: 100%;">
-                <h3 style="color: white; margin-bottom: 20px;">Gestion des Comptes</h3>
+                <h3 style="color: #f4f6f5; margin-bottom: 20px;">Gestion des Comptes</h3>
                 <div class="admin-table-wrap">
                     <table class="admin-table">
                         <thead>
@@ -232,57 +293,41 @@ onMounted(() => {
                                 <th>Pseudo</th>
                                 <th>Email</th>
                                 <th>Statut</th>
-                                <th class="col-right">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="u in utilisateurs" :key="u.id">
-                                <td data-label="Pseudo" style="color: white; font-weight: bold;">
-                                    {{ u.pseudo }}
-                                    <span v-if="u.est_admin" style="color: #F4C457; font-size: 0.72rem; margin-left: 6px; border: 1px solid #F4C457; padding: 2px 6px; border-radius: 8px;">ADMIN</span>
-                                    <span v-else-if="u.est_invite" style="color: #a3a8a5; font-size: 0.72rem; margin-left: 6px; border: 1px solid rgba(255,255,255,0.2); padding: 2px 6px; border-radius: 8px;">INVITÉ</span>
-                                </td>
-                                <td data-label="Email" style="color: #a3a8a5; word-break: break-all;">{{ u.est_invite ? 'Session temporaire' : u.email }}</td>
-                                <td data-label="Statut">
-                                    <span v-if="u.en_quarantaine" style="color: #E35050; font-weight: bold;">🚫 En quarantaine</span>
-                                    <span v-else style="color: #50E380;">✅ Actif</span>
-                                </td>
-                                <td data-label="Action" class="col-right">
-                                    <button v-if="!u.est_admin" @click="basculerQuarantaine(u)" class="btn" :style="u.en_quarantaine ? 'background: #50E380 !important; color: #121312 !important; padding: 7px 12px !important; font-size: 0.8rem !important;' : 'background: #E35050 !important; color: white !important; padding: 7px 12px !important; font-size: 0.8rem !important;'">
-                                        {{ u.en_quarantaine ? 'Réhabiliter' : 'Quarantaine 🚫' }}
-                                    </button>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- ONGLET 2 : PISTES AUDIO (AVEC TÉLÉCHARGEMENT DE CONTRÔLE ADMIN) -->
-            <div v-if="ongletActif === 'pistes'" class="card card-green" style="width: 100%;">
-                <h3 style="color: white; margin-bottom: 20px;">Audit & Modération des Fichiers Audio</h3>
-                <div class="admin-table-wrap">
-                    <table class="admin-table">
-                        <thead>
-                            <tr>
-                                <th>Fichier</th>
-                                <th>Propriétaire</th>
-                                <th>Date</th>
                                 <th class="col-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="p in pistes" :key="p.id">
-                                <td data-label="Fichier" style="color: white; word-break: break-word; font-weight: 600;">🎵 {{ p.nom_fichier }}</td>
-                                <td data-label="Propriétaire" style="color: #50E380; font-weight: bold;">{{ p.proprietaire }}</td>
-                                <td data-label="Date" style="color: #a3a8a5;">{{ p.date }}</td>
+                            <tr v-for="u in utilisateurs" :key="u.id">
+                                <td data-label="Pseudo" style="color: #f4f6f5; font-weight: 700;">
+                                    {{ u.pseudo }}
+                                    <span v-if="u.est_admin" class="status-pill pill-gold" style="margin-left: 6px;">Admin</span>
+                                    <span v-else-if="u.est_invite" class="status-pill pill-muted" style="margin-left: 6px;">Invité</span>
+                                    <span v-if="u.est_premium && !u.est_invite" class="status-pill pill-green" style="margin-left: 6px;">Premium</span>
+                                </td>
+                                <td data-label="Email" style="color: #98a09c; word-break: break-all;">{{ u.est_invite ? 'Session temporaire' : u.email }}</td>
+                                <td data-label="Statut">
+                                    <span v-if="u.en_quarantaine" class="status-pill pill-danger">Quarantaine</span>
+                                    <span v-else class="status-pill pill-green">Actif</span>
+                                </td>
                                 <td data-label="Actions" class="col-right">
                                     <div class="admin-row-btns">
-                                        <button @click="telechargerPisteAdmin(p)" class="btn btn-green" style="padding: 7px 12px !important; font-size: 0.8rem !important;" title="Télécharger la musique complète pour contrôle de sécurité">
-                                            ⬇️ Télécharger
+                                        <button
+                                            v-if="!u.est_invite && !u.est_admin"
+                                            @click="basculerPremium(u)"
+                                            class="btn"
+                                            :class="u.est_premium ? 'btn-ghost' : 'btn-yellow'"
+                                            style="padding: 7px 12px !important; font-size: 0.78rem !important;"
+                                        >
+                                            <span>{{ u.est_premium ? 'Passer Gratuit' : 'Activer Premium' }}</span>
                                         </button>
-                                        <button @click="supprimerPiste(p)" class="btn" style="background: #E35050 !important; color: white !important; padding: 7px 12px !important; font-size: 0.8rem !important;" title="Supprimer définitivement du serveur">
-                                            🗑️ Supprimer
+                                        <button
+                                            v-if="!u.est_admin"
+                                            @click="basculerQuarantaine(u)"
+                                            class="btn"
+                                            :class="u.en_quarantaine ? 'btn-green' : 'btn-danger-soft'"
+                                            style="padding: 7px 12px !important; font-size: 0.78rem !important;"
+                                        >
+                                            <span>{{ u.en_quarantaine ? 'Réhabiliter' : 'Quarantaine' }}</span>
                                         </button>
                                     </div>
                                 </td>
@@ -292,9 +337,89 @@ onMounted(() => {
                 </div>
             </div>
 
-            <!-- ONGLET 3 : SALLES D'ÉCHANGE -->
-            <div v-if="ongletActif === 'echanges'" class="card card-yellow" style="width: 100%;">
-                <h3 style="color: white; margin-bottom: 20px;">Supervision des Salles</h3>
+            <!-- ONGLET 2 : COFFRE-FORT FICHIERS AUDIO DÉDUPLIQUÉS -->
+            <div v-if="ongletActif === 'pistes'" class="card card-green" style="width: 100%;">
+                <h3 style="color: #f4f6f5; margin-bottom: 20px;">Coffre-fort Audio Dédupliqué (SHA-256)</h3>
+                <div class="admin-table-wrap">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Fichier d'origine</th>
+                                <th>1er Uploadeur</th>
+                                <th>Possesseurs</th>
+                                <th class="col-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="p in pistes" :key="p.id">
+                                <td data-label="Fichier" style="color: #f4f6f5; word-break: break-word; font-weight: 600;">
+                                    <div>{{ p.nom_fichier }}</div>
+                                    <div class="mono" style="color: #626965; font-size: 0.73rem; margin-top: 3px;">
+                                        SHA-256: {{ p.hash_court }}... • {{ p.taille_mo }} Mo
+                                    </div>
+                                </td>
+                                <td data-label="1er Uploadeur" style="color: #50E380; font-weight: 600;">{{ p.proprietaire }}</td>
+                                <td data-label="Possesseurs" style="color: #98a09c; font-size: 0.84rem;">
+                                    <strong style="color: #f4f6f5;">{{ p.nb_possesseurs }}</strong> DJ(s)
+                                    <span style="display: block; font-size: 0.76rem; color: #626965;">{{ p.possesseurs }}</span>
+                                </td>
+                                <td data-label="Actions" class="col-right">
+                                    <div class="admin-row-btns">
+                                        <button @click="telechargerPisteAdmin(p)" class="btn btn-green" style="padding: 7px 12px !important; font-size: 0.8rem !important;">
+                                            <UiIcon name="download" :size="14" />
+                                            <span>Télécharger</span>
+                                        </button>
+                                        <button @click="supprimerPiste(p)" class="btn btn-danger-soft" style="padding: 7px 11px !important; font-size: 0.8rem !important;" title="Supprimer physiquement pour tous les DJs">
+                                            <UiIcon name="trash" :size="14" />
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ONGLET 3 : RECHERCHES -->
+            <div v-if="ongletActif === 'recherches'" class="card card-yellow" style="width: 100%;">
+                <h3 style="color: #f4f6f5; margin-bottom: 20px;">Supervision des Recherches Musicales</h3>
+                <div class="admin-table-wrap">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Titre recherché</th>
+                                <th>Demandeur</th>
+                                <th>Mode</th>
+                                <th>Statut</th>
+                                <th class="col-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="r in recherches" :key="r.id">
+                                <td data-label="Titre" style="color: #f4f6f5; font-weight: 600;">{{ r.titre_recherche }}</td>
+                                <td data-label="Demandeur" style="color: #F4C457;">{{ r.createur }}</td>
+                                <td data-label="Mode">
+                                    <span v-if="r.verification_auto" class="status-pill pill-green">Auto TikTok</span>
+                                    <span v-else class="status-pill pill-muted">Manuel 20s</span>
+                                </td>
+                                <td data-label="Statut">
+                                    <span v-if="r.statut === 'terminee'" class="status-pill pill-green">Terminée</span>
+                                    <span v-else class="status-pill pill-gold">Active</span>
+                                </td>
+                                <td data-label="Action" class="col-right">
+                                    <button @click="supprimerRechercheAdmin(r)" class="btn btn-danger-soft" style="padding: 7px 11px !important;">
+                                        <UiIcon name="trash" :size="14" />
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ONGLET 4 : SALLES D'ÉCHANGE -->
+            <div v-if="ongletActif === 'echanges'" class="card card-green" style="width: 100%;">
+                <h3 style="color: #f4f6f5; margin-bottom: 20px;">Supervision des Salles en Direct</h3>
                 <div class="admin-table-wrap">
                     <table class="admin-table">
                         <thead>
@@ -308,21 +433,21 @@ onMounted(() => {
                         <tbody>
                             <tr v-for="e in echanges" :key="e.id">
                                 <td data-label="Salle / Code">
-                                    <div v-if="e.nom" style="color: white; font-weight: 600; margin-bottom: 2px;">{{ e.nom }}</div>
-                                    <span style="color: #F4C457; font-family: monospace; font-weight: bold; font-size: 1rem;">{{ e.code }}</span>
+                                    <div v-if="e.nom" style="color: #f4f6f5; font-weight: 600; margin-bottom: 2px;">{{ e.nom }}</div>
+                                    <span class="mono" style="color: #F4C457; font-weight: 700;">{{ e.code }}</span>
                                 </td>
-                                <td data-label="Participants" style="color: white;">{{ e.createur }} <span style="color: #a3a8a5;">vs</span> {{ e.invite }}</td>
+                                <td data-label="Participants" style="color: #f4f6f5;">{{ e.createur }} <span style="color: #626965;">vs</span> {{ e.invite }}</td>
                                 <td data-label="Statut">
-                                    <span v-if="e.statut === 'termine'" style="color: #50E380;">✅ Terminé</span>
-                                    <span v-else style="color: #F4C457;">⏳ En cours</span>
+                                    <span v-if="e.statut === 'termine'" class="status-pill pill-green">Terminé</span>
+                                    <span v-else class="status-pill pill-gold">En cours</span>
                                 </td>
                                 <td data-label="Actions" class="col-right">
                                     <div class="admin-row-btns">
-                                        <button @click="router.push(`/e/${e.code}`)" class="btn btn-yellow" style="padding: 7px 12px !important; font-size: 0.8rem !important;">
+                                        <button @click="router.push(`/e/${e.code}`)" class="btn btn-ghost" style="padding: 7px 12px !important; font-size: 0.8rem !important;">
                                             Ouvrir
                                         </button>
-                                        <button @click="supprimerEchange(e)" class="btn" style="background: #E35050 !important; color: white !important; padding: 7px 12px !important; font-size: 0.8rem !important;">
-                                            🗑️
+                                        <button @click="supprimerEchange(e)" class="btn btn-danger-soft" style="padding: 7px 11px !important;">
+                                            <UiIcon name="trash" :size="14" />
                                         </button>
                                     </div>
                                 </td>
@@ -332,9 +457,9 @@ onMounted(() => {
                 </div>
             </div>
 
-            <!-- ONGLET 4 : TRANSFERTS DIRECTS -->
-            <div v-if="ongletActif === 'transferts'" class="card card-green" style="width: 100%;">
-                <h3 style="color: white; margin-bottom: 20px;">Liens de Transferts Directs</h3>
+            <!-- ONGLET 5 : TRANSFERTS DIRECTS -->
+            <div v-if="ongletActif === 'transferts'" class="card card-yellow" style="width: 100%;">
+                <h3 style="color: #f4f6f5; margin-bottom: 20px;">Liens de Transferts Directs</h3>
                 <div class="admin-table-wrap">
                     <table class="admin-table">
                         <thead>
@@ -349,21 +474,21 @@ onMounted(() => {
                         <tbody>
                             <tr v-for="t in transferts" :key="t.id">
                                 <td data-label="Code">
-                                    <span style="color: #50E380; font-family: monospace; font-weight: bold;">{{ t.code }}</span>
-                                    <span v-if="t.est_expire" style="color: #E35050; font-size: 0.72rem; margin-left: 6px; border: 1px solid #E35050; padding: 1px 5px; border-radius: 6px;">EXPIRÉ</span>
+                                    <span class="mono" style="color: #50E380; font-weight: 700;">{{ t.code }}</span>
+                                    <span v-if="t.est_expire" class="status-pill pill-danger" style="margin-left: 6px;">Expiré</span>
                                 </td>
-                                <td data-label="Fichier" style="color: white; word-break: break-word;">🎵 {{ t.nom_fichier }}</td>
-                                <td data-label="Créateur" style="color: #a3a8a5;">{{ t.createur }}</td>
-                                <td data-label="Téléchargements" style="color: white; font-weight: bold;">
-                                    ⬇️ {{ t.telechargements }}<template v-if="t.max_telechargements"> / {{ t.max_telechargements }}</template>
+                                <td data-label="Fichier" style="color: #f4f6f5; word-break: break-word;">{{ t.nom_fichier }}</td>
+                                <td data-label="Créateur" style="color: #98a09c;">{{ t.createur }}</td>
+                                <td data-label="Téléchargements" style="color: #f4f6f5; font-weight: 700;">
+                                    {{ t.telechargements }}<template v-if="t.max_telechargements"> / {{ t.max_telechargements }}</template>
                                 </td>
                                 <td data-label="Actions" class="col-right">
                                     <div class="admin-row-btns">
-                                        <button @click="router.push(`/t/${t.code}`)" class="btn btn-green" style="padding: 7px 12px !important; font-size: 0.8rem !important;">
+                                        <button @click="router.push(`/t/${t.code}`)" class="btn btn-ghost" style="padding: 7px 12px !important; font-size: 0.8rem !important;">
                                             Ouvrir
                                         </button>
-                                        <button @click="supprimerTransfert(t)" class="btn" style="background: #E35050 !important; color: white !important; padding: 7px 12px !important; font-size: 0.8rem !important;">
-                                            🗑️
+                                        <button @click="supprimerTransfert(t)" class="btn btn-danger-soft" style="padding: 7px 11px !important;">
+                                            <UiIcon name="trash" :size="14" />
                                         </button>
                                     </div>
                                 </td>

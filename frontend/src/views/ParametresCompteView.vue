@@ -1,7 +1,8 @@
 <script setup>
 import { ref, onMounted } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { showToast } from '../utils/toast'
+import UiIcon from '../components/UiIcon.vue'
 
 const router = useRouter()
 const token = localStorage.getItem('token')
@@ -9,18 +10,15 @@ const token = localStorage.getItem('token')
 const isLoading = ref(true)
 const profil = ref({ pseudo: '', email: '', date_creation: '', est_admin: false, a_cle_secours: false })
 
-// Formulaire Email
 const nouvelEmail = ref('')
 const mdpPourEmail = ref('')
 const isSavingEmail = ref(false)
 
-// Formulaire Mot de passe
 const mdpActuel = ref('')
 const nouveauMdp = ref('')
 const confirmMdp = ref('')
 const isSavingMdp = ref(false)
 
-// Clé de secours DJ
 const cleSecoursGeneree = ref('')
 const isGeneratingKey = ref(false)
 
@@ -72,7 +70,7 @@ const enregistrerEmail = async () => {
         } else {
             profil.value.email = data.email
             mdpPourEmail.value = ''
-            showToast("Adresse email mise à jour avec succès !", 'success')
+            showToast("Adresse email mise à jour.", 'success')
         }
     } catch (e) {
         showToast("Impossible de joindre le serveur.", 'error')
@@ -111,7 +109,7 @@ const enregistrerMotDePasse = async () => {
             mdpActuel.value = ''
             nouveauMdp.value = ''
             confirmMdp.value = ''
-            showToast("Mot de passe modifié avec succès !", 'success')
+            showToast("Mot de passe modifié avec succès.", 'success')
         }
     } catch (e) {
         showToast("Impossible de joindre le serveur.", 'error')
@@ -133,7 +131,7 @@ const genererCleSecours = async () => {
         } else {
             cleSecoursGeneree.value = data.cle_secours
             profil.value.a_cle_secours = true
-            showToast("Nouvelle Clé de Secours DJ générée ! Notez-la précieusement.", 'success', 5000)
+            showToast("Nouvelle Clé de Secours générée. Conservez-la précieusement.", 'success', 5000)
         }
     } catch (e) {
         showToast("Impossible de joindre le serveur.", 'error')
@@ -145,7 +143,7 @@ const genererCleSecours = async () => {
 const copierCleSecours = () => {
     if (!cleSecoursGeneree.value) return
     navigator.clipboard.writeText(cleSecoursGeneree.value)
-    showToast("Clé de Secours copiée dans le presse-papiers !", 'success')
+    showToast("Clé de Secours copiée.", 'success')
 }
 
 onMounted(() => {
@@ -155,48 +153,50 @@ onMounted(() => {
 
 <template>
     <div class="page-shell">
-        <div class="top-nav-row">
-            <RouterLink to="/" class="back-link">⬅️ Retour à l'accueil</RouterLink>
-            <RouterLink to="/bibliotheque" class="back-link">🎧 Ma Bibliothèque</RouterLink>
-        </div>
-
-        <header class="main-header" style="margin-bottom: 35px;">
+        <header class="main-header">
+            <div class="eyebrow-tag eyebrow-gold">
+                <UiIcon name="settings" :size="14" />
+                <span>Sécurité & Identifiants</span>
+            </div>
             <h1>Paramètres de <span class="highlight">{{ profil.pseudo || 'mon compte' }}</span></h1>
-            <p>Gérez vos identifiants de connexion et votre clé de récupération de secours.</p>
+            <p>Mettez à jour votre adresse email, votre mot de passe et votre clé personnelle de récupération.</p>
         </header>
 
-        <div v-if="isLoading" style="text-align: center; color: #a3a8a5; padding: 40px;">
-            Chargement de votre profil... ⏳
+        <div v-if="isLoading" style="text-align: center; color: #98a09c; padding: 52px;">
+            Chargement de votre profil...
         </div>
 
         <template v-else>
-            <main class="dashboard" style="margin-bottom: 24px;">
-                <!-- CARTE 1 : MODIFIER EMAIL -->
+            <main class="dashboard" style="margin-bottom: 28px;">
                 <div class="card card-yellow">
                     <div class="card-title">
-                        <div class="icon icon-yellow">✉️</div>
+                        <div class="icon icon-yellow">
+                            <UiIcon name="mail" :size="20" />
+                        </div>
                         <h2>Adresse Email</h2>
                     </div>
-                    <p style="margin-bottom: 20px; font-size: 0.9rem;">
-                        Email actuel : <strong style="color: white;">{{ profil.email }}</strong>
+                    <p style="margin-bottom: 22px;">
+                        Email actuel : <strong style="color: #f4f6f5;">{{ profil.email }}</strong>
                     </p>
 
                     <form @submit.prevent="enregistrerEmail" style="display: flex; flex-direction: column; gap: 14px;">
                         <input v-model="nouvelEmail" type="email" placeholder="Nouvelle adresse email" class="input-field yellow-focus" required>
                         <input v-model="mdpPourEmail" type="password" placeholder="Confirmez avec votre mot de passe actuel" class="input-field yellow-focus" required>
                         <button type="submit" class="btn btn-yellow" :disabled="isSavingEmail">
-                            {{ isSavingEmail ? 'Mise à jour...' : 'Mettre à jour mon email' }}
+                            <UiIcon name="check" :size="16" />
+                            <span>{{ isSavingEmail ? 'Mise à jour...' : 'Enregistrer le nouvel email' }}</span>
                         </button>
                     </form>
                 </div>
 
-                <!-- CARTE 2 : CHANGER MOT DE PASSE -->
                 <div class="card card-green">
                     <div class="card-title">
-                        <div class="icon icon-green">🔐</div>
+                        <div class="icon icon-green">
+                            <UiIcon name="lock" :size="20" />
+                        </div>
                         <h2>Mot de passe</h2>
                     </div>
-                    <p style="margin-bottom: 20px; font-size: 0.9rem;">
+                    <p style="margin-bottom: 22px;">
                         Choisissez un mot de passe robuste d'au moins 6 caractères.
                     </p>
 
@@ -205,44 +205,50 @@ onMounted(() => {
                         <input v-model="nouveauMdp" type="password" placeholder="Nouveau mot de passe" class="input-field green-focus" required>
                         <input v-model="confirmMdp" type="password" placeholder="Confirmez le nouveau mot de passe" class="input-field green-focus" required>
                         <button type="submit" class="btn btn-green" :disabled="isSavingMdp">
-                            {{ isSavingMdp ? 'Enregistrement...' : 'Changer mon mot de passe' }}
+                            <UiIcon name="check" :size="16" />
+                            <span>{{ isSavingMdp ? 'Enregistrement...' : 'Changer mon mot de passe' }}</span>
                         </button>
                     </form>
                 </div>
             </main>
 
-            <!-- CARTE 3 : CLÉ DE SECOURS DJ (POUR MOT DE PASSE OUBLIÉ AUTONOME) -->
-            <section class="card card-yellow" style="max-width: 950px; width: 100%; margin: 0 auto;">
+            <section class="card card-yellow" style="max-width: 1060px; width: 100%; margin: 0 auto;">
                 <div class="card-title">
-                    <div class="icon icon-yellow">🛡️</div>
-                    <h2>Clé de Secours DJ (Mot de passe oublié)</h2>
+                    <div class="icon icon-yellow">
+                        <UiIcon name="key" :size="20" />
+                    </div>
+                    <h2>Clé de Secours DJ</h2>
                 </div>
-                <p style="line-height: 1.6; margin-bottom: 18px;">
-                    Générez une clé personnelle unique (format <code style="color: #F4C457;">DJ-XXXX-XXXX</code>) à conserver en lieu sûr.
-                    En cas d'oubli de votre mot de passe, elle vous permet de débloquer instantanément votre compte sur la page « Mot de passe oublié ».
+                <p style="margin-bottom: 18px;">
+                    Générez une clé unique (format <code style="color: #F4C457;">DJ-XXXX-XXXX</code>) à conserver en lieu sûr.
+                    En cas d'oubli de votre mot de passe, elle vous permet de débloquer instantanément votre compte.
                 </p>
 
-                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 15px;">
-                    <span v-if="profil.a_cle_secours" style="color: #50E380; font-size: 0.9rem; font-weight: 600;">
-                        ✅ Une Clé de Secours est active sur votre compte
+                <div style="margin-bottom: 18px;">
+                    <span v-if="profil.a_cle_secours" class="status-pill pill-green">
+                        <UiIcon name="check" :size="13" />
+                        <span>Clé de Secours active sur votre compte</span>
                     </span>
-                    <span v-else style="color: #F4C457; font-size: 0.9rem;">
-                        ⚠️ Aucune Clé de Secours configurée pour le moment
+                    <span v-else class="status-pill pill-gold">
+                        <UiIcon name="alert" :size="13" />
+                        <span>Aucune Clé de Secours configurée</span>
                     </span>
                 </div>
 
-                <div v-if="cleSecoursGeneree" style="background: rgba(80, 227, 128, 0.1); border: 1px dashed #50E380; border-radius: 10px; padding: 18px; margin-bottom: 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+                <div v-if="cleSecoursGeneree" style="background: rgba(80, 227, 128, 0.08); border: 1px solid rgba(80, 227, 128, 0.3); border-radius: 12px; padding: 18px 20px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
                     <div>
-                        <div style="font-size: 0.8rem; color: #a3a8a5; margin-bottom: 4px;">Votre nouvelle Clé de Secours (affichée une seule fois) :</div>
-                        <strong style="font-family: monospace; font-size: 1.4rem; color: #50E380; letter-spacing: 2px;">{{ cleSecoursGeneree }}</strong>
+                        <div style="font-size: 0.78rem; color: #98a09c; margin-bottom: 4px;">Nouvelle Clé de Secours (affichée une seule fois) :</div>
+                        <strong class="mono" style="font-size: 1.35rem; color: #50E380; letter-spacing: 0.1em;">{{ cleSecoursGeneree }}</strong>
                     </div>
                     <button type="button" @click="copierCleSecours" class="btn btn-green" style="padding: 10px 16px !important;">
-                        🔗 Copier la clé
+                        <UiIcon name="copy" :size="15" />
+                        <span>Copier</span>
                     </button>
                 </div>
 
-                <button type="button" @click="genererCleSecours" class="btn btn-yellow" :disabled="isGeneratingKey">
-                    {{ profil.a_cle_secours ? '🔄 Régénérer une nouvelle Clé de Secours' : '🔑 Générer ma Clé de Secours DJ' }}
+                <button type="button" @click="genererCleSecours" class="btn btn-ghost" :disabled="isGeneratingKey">
+                    <UiIcon name="refresh" :size="16" />
+                    <span>{{ profil.a_cle_secours ? 'Régénérer une nouvelle clé' : 'Générer ma Clé de Secours' }}</span>
                 </button>
             </section>
         </template>

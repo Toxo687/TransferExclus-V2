@@ -10,6 +10,8 @@ import TransfertSimpleView from '../views/TransfertSimpleView.vue'
 import AdminView from '../views/AdminView.vue'
 import ParametresCompteView from '../views/ParametresCompteView.vue'
 import MotDePasseOublieView from '../views/MotDePasseOublieView.vue'
+import AnnuaireView from '../views/AnnuaireView.vue'
+import RecherchesView from '../views/RecherchesView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -18,6 +20,20 @@ const router = createRouter({
       path: '/',
       name: 'home',
       component: HomeView,
+    },
+    {
+      path: '/recherches',
+      name: 'recherches',
+      component: RecherchesView,
+    },
+    {
+      path: '/quetes',
+      redirect: '/recherches',
+    },
+    {
+      path: '/annuaire',
+      name: 'annuaire',
+      component: AnnuaireView,
     },
     {
       path: '/creation-compte',
