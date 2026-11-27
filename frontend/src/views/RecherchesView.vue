@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { uploadAudioCustomEndpoint, validerFichierAudio, MAX_UPLOAD_MB } from '../utils/upload'
 import { showToast, askConfirm } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
+import CertifiedStamp from '../components/CertifiedStamp.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -470,9 +471,10 @@ onMounted(() => {
                                 <div style="font-size: 0.78rem; color: #F4C457; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">
                                     Recherche : {{ prop.quete_titre }}
                                 </div>
-                                <div style="color: #f4f6f5; font-weight: 700; margin-top: 5px;">
-                                    Proposé par <span style="color: #50E380;">{{ prop.repondant_pseudo }}</span> — {{ prop.nom_fichier_propose }}
-                                    <span v-if="prop.deja_possede" class="status-pill pill-gold" style="margin-left: 8px;">Déjà dans votre bibliothèque</span>
+                                <div style="color: #f4f6f5; font-weight: 700; margin-top: 5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <span>Proposé par <span style="color: #50E380;">{{ prop.repondant_pseudo }}</span> — {{ prop.nom_fichier_propose }}</span>
+                                    <CertifiedStamp :artiste="prop.artiste_certifie_pseudo" compact />
+                                    <span v-if="prop.deja_possede" class="status-pill pill-gold">Déjà dans votre bibliothèque</span>
                                 </div>
                                 <div style="color: #98a09c; font-size: 0.85rem; margin-top: 4px;">
                                     Morceau demandé en échange : <strong style="color: #f4f6f5;">{{ prop.recompense_demandee }}</strong>
@@ -760,7 +762,7 @@ onMounted(() => {
                         <select v-model="recompenseChoisieId" class="custom-select">
                             <option value="">Sélectionnez un titre ({{ recompensesDispo.length }} disponibles)</option>
                             <option v-for="r in recompensesDispo" :key="r.id" :value="r.id">
-                                {{ r.nom_fichier }}{{ r.deja_possede ? ' — (Déjà dans votre bibliothèque)' : '' }}
+                                {{ r.nom_fichier }}{{ r.artiste_certifie_pseudo ? ` — Officiel (${r.artiste_certifie_pseudo})` : '' }}{{ r.deja_possede ? ' — (Déjà dans votre bibliothèque)' : '' }}
                             </option>
                         </select>
                         <div v-if="recompenseSelectionneeDejaPossedee" class="hint-box hint-gold">
@@ -836,6 +838,7 @@ onMounted(() => {
                             >
                             <UiIcon name="music" :size="15" style="color: #50E380;" />
                             <span style="color: #f4f6f5; font-size: 0.92rem; word-break: break-word; flex: 1;">{{ rec.nom_fichier }}</span>
+                            <CertifiedStamp :artiste="rec.artiste_certifie_pseudo" compact />
                             <span v-if="rec.deja_possede" class="status-pill pill-gold">Déjà possédé</span>
                         </label>
                     </div>

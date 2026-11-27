@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { showToast } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
+import CertifiedStamp from '../components/CertifiedStamp.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -10,6 +11,8 @@ const router = useRouter()
 const codeTransfert = route.params.code
 const transfert = ref(null)
 const isLoading = ref(true)
+const lienExpireOuUtilise = ref(false)
+const motifExpiration = ref('')
 const showQrModal = ref(false)
 const copySuccess = ref(false)
 
@@ -89,8 +92,12 @@ const chargerTransfert = async () => {
         const response = await fetch(`http://localhost:8000/api/transferts/${codeTransfert}`)
         if (response.ok) {
             transfert.value = await response.json()
+            lienExpireOuUtilise.value = false
         } else if (response.status === 410) {
-            router.push({ path: '/', query: { erreur: 'transfert_expire' } })
+            const errData = await response.json().catch(() => ({}))
+            lienExpireOuUtilise.value = true
+            motifExpiration.value = errData.detail || "Ce lien a déjà été utilisé ou a expiré."
+            transfert.value = null
         } else {
             router.push({ path: '/', query: { erreur: 'transfert_invalide' } })
         }
@@ -103,14 +110,25 @@ const chargerTransfert = async () => {
 
 const telechargerPiste = async () => {
     if (limiteAtteinte.value) {
-        showToast("Ce lien a atteint sa limite maximale de téléchargements.", 'warning')
+        showToast("Ce lien a déjà été utilisé.", 'warning')
         return
     }
 
     try {
-        const response = await fetch(`http://localhost:8000/api/transferts/${codeTransfert}/telecharger`)
+        const headers = {}
+        const token = localStorage.getItem('token')
+        if (token) {
+            headers['Authorization'] = `Bearer ${token}`
+        }
+
+        const response = await fetch(`http://localhost:8000/api/transferts/${codeTransfert}/telecharger`, { headers })
         if (!response.ok) {
             const err = await response.json().catch(() => ({}))
+            if (response.status === 410) {
+                lienExpireOuUtilise.value = true
+                motifExpiration.value = err.detail || "Ce lien a déjà été utilisé."
+                transfert.value = null
+            }
             showToast(err.detail || "Erreur lors du téléchargement.", 'error')
             return
         }
@@ -124,8 +142,8 @@ const telechargerPiste = async () => {
         window.URL.revokeObjectURL(url)
         a.remove()
 
-        transfert.value.telechargements += 1
         showToast("Téléchargement lancé.", 'success')
+        await chargerTransfert()
     } catch (error) {
         showToast("Erreur réseau lors du téléchargement.", 'error')
     }
@@ -202,14 +220,43 @@ onMounted(() => {
             Récupération du fichier...
         </div>
 
+        <div v-else-if="lienExpireOuUtilise" class="card card-yellow" style="max-width: 560px; margin: 0 auto; text-align: center; padding: 40px 28px;">
+            <div class="icon icon-yellow" style="margin: 0 auto 16px auto; width: 52px; height: 52px;">
+                <UiIcon name="lock" :size="24" />
+            </div>
+            <h2 style="color: #f4f6f5; margin-bottom: 10px;">Ce lien a déjà été utilisé</h2>
+            <p style="color: #98a09c; margin-bottom: 24px;">{{ motifExpiration }}</p>
+            <RouterLink to="/" class="btn btn-yellow">Retour à l'accueil</RouterLink>
+        </div>
+
         <main class="dashboard" v-else-if="transfert">
             <div class="card card-green" style="width: 100%; max-width: 720px; margin: 0 auto; text-align: center;">
                 <p style="font-size: 0.85rem; color: #98a09c; margin-bottom: 6px;">Piste partagée par</p>
-                <h2 style="color: #50E380; font-size: 1.35rem; margin-bottom: 26px;">{{ transfert.createur_pseudo }}</h2>
+                <h2 style="color: #50E380; font-size: 1.35rem; margin-bottom: 10px;">{{ transfert.createur_pseudo }}</h2>
+
+                <div v-if="transfert.createur_est_artiste" style="margin-bottom: 22px; display: flex; flex-direction: column; align-items: center; gap: 5px;">
+                    <span
+                        style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 999px; font-size: 0.76rem; font-weight: 700;"
+                        :style="transfert.createur_dedicaces_ouvertes
+                            ? 'background: rgba(80,227,128,0.12); border: 1px solid rgba(80,227,128,0.32); color: #50E380;'
+                            : 'background: rgba(227,80,80,0.1); border: 1px solid rgba(227,80,80,0.28); color: #eb7b7b;'"
+                    >
+                        <span style="width: 6px; height: 6px; border-radius: 50%; background: currentColor;"></span>
+                        <span>{{ transfert.createur_dedicaces_ouvertes ? 'Dédicaces : Ouvertes' : 'Dédicaces : Fermées' }}</span>
+                    </span>
+                    <span v-if="transfert.createur_message_dedicaces" style="font-size: 0.79rem; color: #98a09c;">
+                        {{ transfert.createur_message_dedicaces }}
+                    </span>
+                </div>
+                <div v-else style="margin-bottom: 16px;"></div>
 
                 <div style="background: rgba(11, 13, 12, 0.55); border: 1px solid rgba(80, 227, 128, 0.22); border-radius: 16px; padding: 30px 24px;">
-                    <div class="icon icon-green" style="margin: 0 auto 16px auto; width: 52px; height: 52px;">
+                    <div class="icon icon-green" style="margin: 0 auto 14px auto; width: 52px; height: 52px;">
                         <UiIcon name="disc" :size="24" />
+                    </div>
+
+                    <div v-if="transfert.artiste_certifie_pseudo" style="margin-bottom: 12px;">
+                        <CertifiedStamp :artiste="transfert.artiste_certifie_pseudo" />
                     </div>
 
                     <h3 style="color: #f4f6f5; word-break: break-word; margin-bottom: 10px; font-size: 1.25rem;">

@@ -5,6 +5,7 @@ import { ensureAuthOrGuestToken, isRealAccountLoggedIn } from '../utils/auth'
 import { uploadAudioWithProgress } from '../utils/upload'
 import { showToast } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
+import CertifiedStamp from '../components/CertifiedStamp.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -488,9 +489,10 @@ onUnmounted(() => {
                         </div>
 
                         <div v-if="echange?.piste_createur_nom" style="background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255,255,255,0.06); padding: 18px; border-radius: 12px;">
-                            <div style="display: flex; align-items: center; gap: 10px; justify-content: center; margin-bottom: 4px;">
+                            <div style="display: flex; align-items: center; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 6px;">
                                 <UiIcon name="music" :size="17" style="color: #F4C457;" />
                                 <p style="color: #f4f6f5; word-break: break-word; font-weight: 600; margin: 0;">{{ echange.piste_createur_nom }}</p>
+                                <CertifiedStamp :artiste="echange.piste_createur_artiste_certifie" compact />
                             </div>
 
                             <div class="studio-player" @contextmenu.prevent>
@@ -587,9 +589,10 @@ onUnmounted(() => {
                         </div>
 
                         <div v-if="echange?.piste_invite_nom" style="background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255,255,255,0.06); padding: 18px; border-radius: 12px;">
-                            <div style="display: flex; align-items: center; gap: 10px; justify-content: center; margin-bottom: 4px;">
+                            <div style="display: flex; align-items: center; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 6px;">
                                 <UiIcon name="music" :size="17" style="color: #50E380;" />
                                 <p style="color: #f4f6f5; word-break: break-word; font-weight: 600; margin: 0;">{{ echange.piste_invite_nom }}</p>
+                                <CertifiedStamp :artiste="echange.piste_invite_artiste_certifie" compact />
                             </div>
 
                             <div class="studio-player" @contextmenu.prevent>

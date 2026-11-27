@@ -1,18 +1,23 @@
 <script setup>
-import { ref } from 'vue'
-import { useRouter, RouterLink } from 'vue-router'
+import { ref, computed } from 'vue'
+import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { showToast } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
 
 const router = useRouter()
+const route = useRoute()
 
 const pseudo = ref('')
 const email = ref('')
 const motDePasse = ref('')
 const confirmation = ref('')
+const demandeArtiste = ref(false)
+const lienReseauArtiste = ref('')
 
 const errorMessage = ref('')
 const isSubmitting = ref(false)
+
+const codeLivraison = computed(() => (route.query.livraison ? String(route.query.livraison) : ''))
 
 const inscrireUtilisateur = async () => {
     errorMessage.value = ''
@@ -38,7 +43,9 @@ const inscrireUtilisateur = async () => {
             body: JSON.stringify({
                 pseudo: pseudo.value,
                 email: email.value,
-                mot_de_passe: motDePasse.value
+                mot_de_passe: motDePasse.value,
+                demande_artiste: demandeArtiste.value,
+                lien_reseau_artiste: demandeArtiste.value ? lienReseauArtiste.value : null
             })
         })
 
@@ -48,8 +55,17 @@ const inscrireUtilisateur = async () => {
             errorMessage.value = data.detail || "Une erreur est survenue lors de l'inscription."
             showToast(errorMessage.value, 'error')
         } else {
-            showToast("Compte créé avec succès. Connectez-vous maintenant.", 'success')
-            router.push('/connexion')
+            if (demandeArtiste.value) {
+                showToast("Compte créé. Votre demande Artiste sera vérifiée par l'administration.", 'success', 5000)
+            } else {
+                showToast("Compte créé avec succès. Connectez-vous maintenant.", 'success')
+            }
+
+            if (codeLivraison.value) {
+                router.push(`/connexion?livraison=${encodeURIComponent(codeLivraison.value)}`)
+            } else {
+                router.push('/connexion')
+            }
         }
     } catch (error) {
         errorMessage.value = "Impossible de contacter le serveur."
@@ -62,12 +78,19 @@ const inscrireUtilisateur = async () => {
 
 <template>
     <div class="page-shell" style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
-        <div class="card card-yellow" style="max-width: 450px; width: 100%;">
-            <div class="card-title" style="justify-content: center; margin-bottom: 22px;">
+        <div class="card card-yellow" style="max-width: 470px; width: 100%;">
+            <div class="card-title" style="justify-content: center; margin-bottom: 20px;">
                 <div class="icon icon-yellow">
                     <UiIcon name="user" :size="20" />
                 </div>
                 <h2>Créer un compte</h2>
+            </div>
+
+            <div
+                v-if="codeLivraison"
+                style="background: rgba(80, 227, 128, 0.08); border: 1px solid rgba(80, 227, 128, 0.3); color: #d8f8e3; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.85rem; line-height: 1.5;"
+            >
+                Après votre inscription et connexion, votre livraison certifiée sera automatiquement rangée en mode <strong>Privé</strong> dans votre bibliothèque.
             </div>
 
             <div v-if="errorMessage" style="color: #E35050; background: rgba(227, 80, 80, 0.08); padding: 12px 14px; border: 1px solid rgba(227, 80, 80, 0.32); border-radius: 10px; margin-bottom: 20px; text-align: center; font-weight: 600; font-size: 0.88rem;">
@@ -75,10 +98,37 @@ const inscrireUtilisateur = async () => {
             </div>
 
             <form @submit.prevent="inscrireUtilisateur" style="display: flex; flex-direction: column; gap: 15px;">
-                <input v-model="pseudo" type="text" placeholder="Pseudo DJ" class="input-field yellow-focus" required>
+                <input v-model="pseudo" type="text" placeholder="Pseudo DJ ou Nom d'artiste" class="input-field yellow-focus" required>
                 <input v-model="email" type="email" placeholder="Adresse email" class="input-field yellow-focus" required>
                 <input v-model="motDePasse" type="password" placeholder="Mot de passe (min. 6 caractères)" class="input-field yellow-focus" required>
                 <input v-model="confirmation" type="password" placeholder="Confirmez le mot de passe" class="input-field yellow-focus" required>
+
+                <!-- CASE « JE SUIS ARTISTE » -->
+                <div class="artist-signup-box" :class="{ 'is-checked': demandeArtiste }">
+                    <label class="artist-checkbox-row">
+                        <input v-model="demandeArtiste" type="checkbox" class="artist-native-check">
+                        <span class="artist-check-visual">
+                            <UiIcon v-if="demandeArtiste" name="check" :size="13" :stroke-width="2.6" />
+                        </span>
+                        <span style="display: flex; align-items: center; gap: 7px; font-weight: 700; color: #f4f6f5; font-size: 0.92rem;">
+                            <UiIcon name="badge-check" :size="16" style="color: #F4C457;" />
+                            <span>Je suis artiste</span>
+                        </span>
+                    </label>
+
+                    <div v-if="demandeArtiste" style="margin-top: 12px; display: flex; flex-direction: column; gap: 10px;">
+                        <input
+                            v-model="lienReseauArtiste"
+                            type="text"
+                            placeholder="Lien Instagram, TikTok ou YouTube (facultatif)"
+                            class="input-field yellow-focus"
+                            style="font-size: 16px;"
+                        >
+                        <p style="font-size: 0.78rem; color: #98a09c; margin: 0; line-height: 1.45;">
+                            Votre compte fonctionnera normalement dès maintenant. L'Espace Artiste et le Tampon Certifié s'activeront dès validation manuelle par l'administration.
+                        </p>
+                    </div>
+                </div>
 
                 <button type="submit" class="btn btn-yellow" :disabled="isSubmitting">
                     <span>{{ isSubmitting ? 'Création en cours...' : 'Rejoindre TransferExclus' }}</span>
@@ -86,8 +136,8 @@ const inscrireUtilisateur = async () => {
                 </button>
             </form>
 
-            <div style="text-align: center; margin-top: 28px; display: flex; flex-direction: column; gap: 12px;">
-                <RouterLink to="/connexion" style="color: #98a09c; text-decoration: none; font-size: 0.9rem;">
+            <div style="text-align: center; margin-top: 26px; display: flex; flex-direction: column; gap: 12px;">
+                <RouterLink :to="codeLivraison ? `/connexion?livraison=${encodeURIComponent(codeLivraison)}` : '/connexion'" style="color: #98a09c; text-decoration: none; font-size: 0.9rem;">
                     Déjà inscrit ? <span style="color: #F4C457; font-weight: 700;">Se connecter</span>
                 </RouterLink>
                 <div>
@@ -100,3 +150,51 @@ const inscrireUtilisateur = async () => {
         </div>
     </div>
 </template>
+
+<style scoped>
+.artist-signup-box {
+    padding: 13px 15px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    transition: all 0.2s ease;
+}
+
+.artist-signup-box.is-checked {
+    background: rgba(244, 196, 87, 0.06);
+    border-color: rgba(244, 196, 87, 0.35);
+}
+
+.artist-checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.artist-native-check {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.artist-check-visual {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: 1.5px solid rgba(255, 255, 255, 0.22);
+    background: rgba(0, 0, 0, 0.35);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #0e100f;
+    flex-shrink: 0;
+    transition: all 0.16s ease;
+}
+
+.artist-signup-box.is-checked .artist-check-visual {
+    background: #F4C457;
+    border-color: #F4C457;
+}
+</style>

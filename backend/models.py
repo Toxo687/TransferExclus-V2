@@ -15,6 +15,15 @@ class Utilisateur(Base):
     est_premium = Column(Boolean, default=True)
     bibliotheque_publique = Column(Boolean, default=True)
     en_quarantaine = Column(Boolean, default=False)
+
+    # Statut Artiste Vérifié & Disponibilité Dédicaces
+    est_artiste = Column(Boolean, default=False)
+    # 'aucune' | 'en_attente' | 'verifie' | 'refuse'
+    statut_demande_artiste = Column(String(30), default="aucune")
+    lien_reseau_artiste = Column(String(300), nullable=True)
+    dedicaces_ouvertes = Column(Boolean, default=False)
+    message_dedicaces = Column(String(180), nullable=True)
+
     code_reset_hash = Column(String(255), nullable=True)
     expiration_reset = Column(DateTime(timezone=True), nullable=True)
     cle_secours_hash = Column(String(255), nullable=True)
@@ -23,9 +32,9 @@ class Utilisateur(Base):
 
 class FichierAudio(Base):
     """
-    Pilier 2.1 — Le Coffre-fort physique :
-    Chaque musique unique (identifiée par son empreinte binaire SHA-256)
-    n'est stockée qu'une seule et unique fois sur le disque du serveur.
+    Coffre-fort physique dédupliqué par SHA-256.
+    Porte également le Tampon « Original Certifié » (`artiste_certifie_id`)
+    et les compteurs de propagation privés de l'artiste.
     """
     __tablename__ = "fichiers_audio"
 
@@ -36,14 +45,16 @@ class FichierAudio(Base):
     chemin_extrait_20s = Column(String(500), nullable=True)
     taille_octets = Column(BigInteger, default=0)
     premier_uploadeur_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True)
+
+    # Tampon « Original Certifié » (uniquement si déposé par le compte vérifié de l'artiste)
+    artiste_certifie_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True, index=True)
+    nb_echanges_generes = Column(Integer, default=0)
+    nb_livraisons_initiales = Column(Integer, default=0)
+
     date_creation = Column(DateTime(timezone=True), server_default=func.now())
 
 
 class EntreeBibliotheque(Base):
-    """
-    Pilier 2.2 — Les Possessions individuelles des DJs :
-    Relie un DJ à un fichier unique du coffre-fort physique avec ses propres règles de confidentialité.
-    """
     __tablename__ = "bibliotheque"
     __table_args__ = (
         UniqueConstraint("utilisateur_id", "fichier_id", name="uq_utilisateur_fichier"),
@@ -55,9 +66,37 @@ class EntreeBibliotheque(Base):
     nom_affiche = Column(String(255), nullable=False)
     est_public = Column(Boolean, default=True, nullable=False)
     echange_autorise = Column(Boolean, default=True, nullable=False)
-    # États : 'publique_echangeable' | 'visible_non_echangeable' | 'cachee'
     visibilite = Column(String(40), default="publique_echangeable", nullable=False)
     date_ajout = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class MembreCercleProche(Base):
+    """Liste d'amis / proches pré-enregistrée par un Artiste Vérifié."""
+    __tablename__ = "cercle_proche"
+    __table_args__ = (
+        UniqueConstraint("artiste_id", "membre_id", name="uq_artiste_membre_cercle"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    artiste_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=False, index=True)
+    membre_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=False)
+    date_ajout = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class LivraisonArtisteLien(Base):
+    """Lien propre généré par un Artiste Vérifié lorsqu'un client ou proche n'a pas encore de compte."""
+    __tablename__ = "livraisons_artiste"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(12), unique=True, index=True, nullable=False)
+    artiste_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=False, index=True)
+    fichier_id = Column(Integer, ForeignKey("fichiers_audio.id"), nullable=False, index=True)
+    nom_destinataire = Column(String(100), nullable=True)
+    usage_unique = Column(Boolean, default=True, nullable=False)
+    telechargements = Column(Integer, default=0, nullable=False)
+    reclame_par_utilisateur_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True)
+    est_consomme = Column(Boolean, default=False, nullable=False)
+    date_creation = Column(DateTime(timezone=True), server_default=func.now())
 
 
 class Echange(Base):
@@ -68,7 +107,6 @@ class Echange(Base):
     nom = Column(String(150), nullable=True)
     createur_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=False)
     invite_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True)
-    # Référence vers fichiers_audio.id (Coffre-fort physique)
     piste_createur_id = Column(Integer, ForeignKey("fichiers_audio.id"), nullable=True)
     piste_invite_id = Column(Integer, ForeignKey("fichiers_audio.id"), nullable=True)
     validation_createur = Column(Boolean, default=False)
@@ -83,7 +121,6 @@ class Transfert(Base):
     id = Column(Integer, primary_key=True, index=True)
     code = Column(String(10), unique=True, index=True, nullable=False)
     createur_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=False)
-    # Référence vers fichiers_audio.id (Coffre-fort physique)
     piste_id = Column(Integer, ForeignKey("fichiers_audio.id"), nullable=False)
     telechargements = Column(Integer, default=0)
     date_expiration = Column(DateTime(timezone=True), nullable=True)
@@ -115,7 +152,6 @@ class PropositionQuete(Base):
     fichier_propose_id = Column(Integer, ForeignKey("fichiers_audio.id"), nullable=True)
     nom_fichier_propose = Column(String(255), nullable=False)
     chemin_fichier_propose = Column(String(500), nullable=True)
-    # Référence vers bibliotheque.id ou fichiers_audio.id du créateur
     piste_recompense_id = Column(Integer, ForeignKey("fichiers_audio.id"), nullable=True)
     score_confiance = Column(Float, default=0.0)
     jeton_validation = Column(String(100), nullable=True)

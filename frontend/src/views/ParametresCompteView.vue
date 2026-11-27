@@ -8,7 +8,16 @@ const router = useRouter()
 const token = localStorage.getItem('token')
 
 const isLoading = ref(true)
-const profil = ref({ pseudo: '', email: '', date_creation: '', est_admin: false, a_cle_secours: false })
+const profil = ref({
+    pseudo: '',
+    email: '',
+    date_creation: '',
+    est_admin: false,
+    est_artiste: false,
+    statut_demande_artiste: 'aucune',
+    lien_reseau_artiste: '',
+    a_cle_secours: false
+})
 
 const nouvelEmail = ref('')
 const mdpPourEmail = ref('')
@@ -21,6 +30,9 @@ const isSavingMdp = ref(false)
 
 const cleSecoursGeneree = ref('')
 const isGeneratingKey = ref(false)
+
+const lienReseauDemande = ref('')
+const isSendingDemandeArtiste = ref(false)
 
 const chargerProfil = async () => {
     if (!token) {
@@ -42,6 +54,7 @@ const chargerProfil = async () => {
         }
         profil.value = data
         nouvelEmail.value = data.email
+        lienReseauDemande.value = data.lien_reseau_artiste || ''
     } catch (e) {
         showToast("Impossible de charger vos paramètres.", 'error')
     } finally {
@@ -146,6 +159,34 @@ const copierCleSecours = () => {
     showToast("Clé de Secours copiée.", 'success')
 }
 
+const envoyerDemandeArtiste = async () => {
+    isSendingDemandeArtiste.value = true
+    try {
+        const res = await fetch('http://localhost:8000/api/utilisateurs/demander-statut-artiste', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                lien_reseau_artiste: lienReseauDemande.value
+            })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || "Impossible d'envoyer la demande.", 'error')
+        } else {
+            profil.value.statut_demande_artiste = data.statut_demande_artiste
+            profil.value.lien_reseau_artiste = data.lien_reseau_artiste || ''
+            showToast(data.message || "Demande transmise à l'administration.", 'success')
+        }
+    } catch (e) {
+        showToast("Impossible de joindre le serveur.", 'error')
+    } finally {
+        isSendingDemandeArtiste.value = false
+    }
+}
+
 onMounted(() => {
     chargerProfil()
 })
@@ -211,6 +252,79 @@ onMounted(() => {
                     </form>
                 </div>
             </main>
+
+            <!-- STATUT ARTISTE VÉRIFIÉ -->
+            <section class="card card-green" style="max-width: 1060px; width: 100%; margin: 0 auto 28px auto;">
+                <div class="card-title">
+                    <div class="icon icon-green">
+                        <UiIcon name="badge-check" :size="20" />
+                    </div>
+                    <h2>Statut Artiste Vérifié</h2>
+                </div>
+
+                <template v-if="profil.est_artiste">
+                    <p style="margin-bottom: 18px;">
+                        Votre compte est officiellement vérifié. Tous les morceaux que vous déposez reçoivent automatiquement le tampon
+                        <strong style="color: #F4C457;">Officiel — {{ profil.pseudo }}</strong> et votre accès Premium est inclus.
+                    </p>
+                    <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+                        <span class="status-pill pill-green">
+                            <UiIcon name="badge-check" :size="14" />
+                            <span>Compte Artiste Vérifié actif</span>
+                        </span>
+                        <button type="button" @click="router.push('/espace-artiste')" class="btn btn-yellow" style="width: auto; padding: 11px 20px;">
+                            <UiIcon name="badge-check" :size="16" />
+                            <span>Ouvrir mon Espace Artiste</span>
+                        </button>
+                    </div>
+                </template>
+
+                <template v-else-if="profil.statut_demande_artiste === 'en_attente'">
+                    <p style="margin-bottom: 16px;">
+                        Votre demande de certification Artiste est en cours d'examen manuel par l'administration. Votre compte fonctionne normalement en attendant.
+                    </p>
+                    <div style="margin-bottom: 18px;">
+                        <span class="status-pill pill-gold">
+                            <UiIcon name="clock" :size="13" />
+                            <span>Vérification manuelle en attente</span>
+                        </span>
+                    </div>
+                    <form @submit.prevent="envoyerDemandeArtiste" style="display: flex; gap: 12px; flex-wrap: wrap;">
+                        <input
+                            v-model="lienReseauDemande"
+                            type="text"
+                            placeholder="Lien vers votre profil Instagram, TikTok ou YouTube"
+                            class="input-field green-focus"
+                            style="flex: 1; min-width: 240px;"
+                        >
+                        <button type="submit" class="btn btn-ghost" style="width: auto;" :disabled="isSendingDemandeArtiste">
+                            <span>Mettre à jour mon lien</span>
+                        </button>
+                    </form>
+                </template>
+
+                <template v-else>
+                    <p style="margin-bottom: 18px;">
+                        Vous produisez vos propres morceaux ou dédicaces ? Demandez la certification Artiste Vérifié pour débloquer l'Espace Artiste, le tampon d'authenticité SHA-256, les livraisons privées en 1 clic et vos statistiques de propagation.
+                    </p>
+                    <div v-if="profil.statut_demande_artiste === 'refuse'" style="margin-bottom: 14px;">
+                        <span class="status-pill pill-danger">Demande précédente non retenue — précisez votre profil officiel ci-dessous</span>
+                    </div>
+                    <form @submit.prevent="envoyerDemandeArtiste" style="display: flex; gap: 12px; flex-wrap: wrap;">
+                        <input
+                            v-model="lienReseauDemande"
+                            type="text"
+                            placeholder="Lien officiel Instagram, TikTok ou YouTube (recommandé)"
+                            class="input-field green-focus"
+                            style="flex: 1; min-width: 240px;"
+                        >
+                        <button type="submit" class="btn btn-green" style="width: auto;" :disabled="isSendingDemandeArtiste">
+                            <UiIcon name="badge-check" :size="16" />
+                            <span>{{ isSendingDemandeArtiste ? 'Envoi...' : 'Demander le statut Artiste' }}</span>
+                        </button>
+                    </form>
+                </template>
+            </section>
 
             <section class="card card-yellow" style="max-width: 1060px; width: 100%; margin: 0 auto;">
                 <div class="card-title">

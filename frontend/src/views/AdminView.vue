@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, askConfirm } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
+import CertifiedStamp from '../components/CertifiedStamp.vue'
 
 const router = useRouter()
 const token = localStorage.getItem('token')
@@ -16,7 +17,8 @@ const stats = ref({
     espace_total_mo: 0,
     total_echanges: 0,
     total_transferts: 0,
-    total_quetes_actives: 0
+    total_quetes_actives: 0,
+    demandes_artistes_attente: 0
 })
 const utilisateurs = ref([])
 const pistes = ref([])
@@ -90,6 +92,34 @@ const basculerPremium = async (user) => {
                 'info'
             )
             await chargerDashboard()
+        }
+    } catch (error) {
+        showToast("Erreur réseau.", 'error')
+    }
+}
+
+const gererArtiste = async (user, action) => {
+    try {
+        const response = await fetch(`http://localhost:8000/api/admin/utilisateurs/${user.id}/artiste`, {
+            method: 'PUT',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ action })
+        })
+        const resData = await response.json().catch(() => ({}))
+        if (response.ok) {
+            if (action === 'valider') {
+                showToast(`${user.pseudo} est désormais Artiste Vérifié (avec statut Premium actif).`, 'success')
+            } else if (action === 'refuser') {
+                showToast(`Demande Artiste de ${user.pseudo} refusée.`, 'info')
+            } else {
+                showToast(`Statut Artiste retiré pour ${user.pseudo}.`, 'warning')
+            }
+            await chargerDashboard()
+        } else {
+            showToast(resData.detail || "Action impossible.", 'error')
         }
     } catch (error) {
         showToast("Erreur réseau.", 'error')
@@ -260,6 +290,23 @@ onMounted(() => {
                 </div>
             </div>
 
+            <!-- BANDEAU DEMANDES ARTISTES EN ATTENTE -->
+            <div
+                v-if="stats.demandes_artistes_attente > 0"
+                style="background: rgba(244, 196, 87, 0.09); border: 1px solid rgba(244, 196, 87, 0.35); border-radius: 14px; padding: 14px 20px; margin-bottom: 22px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;"
+            >
+                <div style="display: flex; align-items: center; gap: 10px; color: #f4f6f5; font-size: 0.92rem;">
+                    <UiIcon name="badge-check" :size="18" style="color: #F4C457;" />
+                    <span>
+                        <strong style="color: #F4C457;">{{ stats.demandes_artistes_attente }}</strong>
+                        demande(s) de certification Artiste en attente de validation manuelle.
+                    </span>
+                </div>
+                <button v-if="ongletActif !== 'utilisateurs'" @click="ongletActif = 'utilisateurs'" class="btn btn-yellow" style="width: auto; padding: 8px 14px !important; font-size: 0.82rem !important;">
+                    <span>Examiner</span>
+                </button>
+            </div>
+
             <div class="admin-tabs-bar">
                 <button @click="ongletActif = 'utilisateurs'" class="btn" :class="ongletActif === 'utilisateurs' ? 'btn-yellow' : 'btn-ghost'">
                     <UiIcon name="users" :size="15" />
@@ -299,10 +346,30 @@ onMounted(() => {
                         <tbody>
                             <tr v-for="u in utilisateurs" :key="u.id">
                                 <td data-label="Pseudo" style="color: #f4f6f5; font-weight: 700;">
-                                    {{ u.pseudo }}
-                                    <span v-if="u.est_admin" class="status-pill pill-gold" style="margin-left: 6px;">Admin</span>
-                                    <span v-else-if="u.est_invite" class="status-pill pill-muted" style="margin-left: 6px;">Invité</span>
-                                    <span v-if="u.est_premium && !u.est_invite" class="status-pill pill-green" style="margin-left: 6px;">Premium</span>
+                                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                        <span>{{ u.pseudo }}</span>
+                                        <span v-if="u.est_admin" class="status-pill pill-gold">Admin</span>
+                                        <span v-else-if="u.est_invite" class="status-pill pill-muted">Invité</span>
+                                        <span v-if="u.est_artiste" class="status-pill pill-gold">
+                                            <UiIcon name="badge-check" :size="12" />
+                                            <span>Artiste</span>
+                                        </span>
+                                        <span v-else-if="u.statut_demande_artiste === 'en_attente'" class="status-pill pill-gold">
+                                            <UiIcon name="clock" :size="12" />
+                                            <span>Demande Artiste</span>
+                                        </span>
+                                        <span v-if="u.est_premium && !u.est_invite" class="status-pill pill-green">Premium</span>
+                                    </div>
+                                    <div v-if="u.lien_reseau_artiste" style="margin-top: 5px; font-weight: 500; font-size: 0.78rem;">
+                                        <a
+                                            :href="u.lien_reseau_artiste.startsWith('http') ? u.lien_reseau_artiste : `https://${u.lien_reseau_artiste}`"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            style="color: #F4C457; text-decoration: underline;"
+                                        >
+                                            Profil réseau déclaré : {{ u.lien_reseau_artiste }}
+                                        </a>
+                                    </div>
                                 </td>
                                 <td data-label="Email" style="color: #98a09c; word-break: break-all;">{{ u.est_invite ? 'Session temporaire' : u.email }}</td>
                                 <td data-label="Statut">
@@ -311,6 +378,40 @@ onMounted(() => {
                                 </td>
                                 <td data-label="Actions" class="col-right">
                                     <div class="admin-row-btns">
+                                        <template v-if="!u.est_invite && u.statut_demande_artiste === 'en_attente' && !u.est_artiste">
+                                            <button
+                                                @click="gererArtiste(u, 'valider')"
+                                                class="btn btn-green"
+                                                style="padding: 7px 12px !important; font-size: 0.78rem !important;"
+                                            >
+                                                <UiIcon name="badge-check" :size="13" />
+                                                <span>Valider Artiste</span>
+                                            </button>
+                                            <button
+                                                @click="gererArtiste(u, 'refuser')"
+                                                class="btn btn-danger-soft"
+                                                style="padding: 7px 12px !important; font-size: 0.78rem !important;"
+                                            >
+                                                <span>Refuser</span>
+                                            </button>
+                                        </template>
+                                        <button
+                                            v-else-if="!u.est_invite && u.est_artiste"
+                                            @click="gererArtiste(u, 'retirer')"
+                                            class="btn btn-ghost"
+                                            style="padding: 7px 12px !important; font-size: 0.78rem !important;"
+                                        >
+                                            <span>Retirer Artiste</span>
+                                        </button>
+                                        <button
+                                            v-else-if="!u.est_invite"
+                                            @click="gererArtiste(u, 'valider')"
+                                            class="btn btn-ghost"
+                                            style="padding: 7px 12px !important; font-size: 0.78rem !important;"
+                                        >
+                                            <UiIcon name="badge-check" :size="13" />
+                                            <span>Certifier Artiste</span>
+                                        </button>
                                         <button
                                             v-if="!u.est_invite && !u.est_admin"
                                             @click="basculerPremium(u)"
@@ -353,7 +454,10 @@ onMounted(() => {
                         <tbody>
                             <tr v-for="p in pistes" :key="p.id">
                                 <td data-label="Fichier" style="color: #f4f6f5; word-break: break-word; font-weight: 600;">
-                                    <div>{{ p.nom_fichier }}</div>
+                                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                        <span>{{ p.nom_fichier }}</span>
+                                        <CertifiedStamp :artiste="p.artiste_certifie_pseudo" compact />
+                                    </div>
                                     <div class="mono" style="color: #626965; font-size: 0.73rem; margin-top: 3px;">
                                         SHA-256: {{ p.hash_court }}... • {{ p.taille_mo }} Mo
                                     </div>

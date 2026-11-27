@@ -1,15 +1,18 @@
 <script setup>
-import { ref } from 'vue'
-import { useRouter, RouterLink } from 'vue-router'
+import { ref, computed } from 'vue'
+import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { showToast } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
 
 const router = useRouter()
+const route = useRoute()
 
 const email = ref('')
 const motDePasse = ref('')
 const errorMessage = ref('')
 const isSubmitting = ref(false)
+
+const codeLivraison = computed(() => (route.query.livraison ? String(route.query.livraison) : ''))
 
 const seConnecter = async () => {
     errorMessage.value = ''
@@ -36,8 +39,27 @@ const seConnecter = async () => {
             sessionStorage.removeItem('guest_token')
             sessionStorage.removeItem('guest_pseudo')
 
+            if (codeLivraison.value) {
+                try {
+                    const resClaim = await fetch(`http://localhost:8000/api/livraisons/${encodeURIComponent(codeLivraison.value)}/reclamer`, {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${data.access_token}` }
+                    })
+                    const claimData = await resClaim.json().catch(() => ({}))
+                    if (resClaim.ok) {
+                        showToast(claimData.message || "Livraison rangée en mode Privé dans votre bibliothèque.", 'success', 5000)
+                    } else if (claimData.detail) {
+                        showToast(claimData.detail, 'warning')
+                    }
+                } catch (e) {
+                    // Redirection vers bibliothèque dans tous les cas
+                }
+                router.push('/bibliotheque')
+                return
+            }
+
             showToast(`Bienvenue, ${data.pseudo}.`, 'success')
-            router.push('/bibliotheque')
+            router.push(data.est_artiste ? '/espace-artiste' : '/bibliotheque')
         }
     } catch (error) {
         errorMessage.value = "Impossible de contacter le serveur."
@@ -56,6 +78,13 @@ const seConnecter = async () => {
                     <UiIcon name="lock" :size="20" />
                 </div>
                 <h2>Connexion</h2>
+            </div>
+
+            <div
+                v-if="codeLivraison"
+                style="background: rgba(80, 227, 128, 0.08); border: 1px solid rgba(80, 227, 128, 0.3); color: #d8f8e3; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.85rem; line-height: 1.5;"
+            >
+                Connectez-vous pour ranger automatiquement cette livraison certifiée en mode <strong>Privé</strong> dans votre bibliothèque.
             </div>
 
             <div v-if="errorMessage" style="color: #E35050; background: rgba(227, 80, 80, 0.08); padding: 12px 14px; border: 1px solid rgba(227, 80, 80, 0.32); border-radius: 10px; margin-bottom: 20px; text-align: center; font-weight: 600; font-size: 0.88rem;">
@@ -79,7 +108,7 @@ const seConnecter = async () => {
             </form>
 
             <div style="text-align: center; margin-top: 28px; display: flex; flex-direction: column; gap: 12px;">
-                <RouterLink to="/creation-compte" style="color: #98a09c; text-decoration: none; font-size: 0.9rem;">
+                <RouterLink :to="codeLivraison ? `/creation-compte?livraison=${encodeURIComponent(codeLivraison)}` : '/creation-compte'" style="color: #98a09c; text-decoration: none; font-size: 0.9rem;">
                     Pas encore de compte ? <span style="color: #50E380; font-weight: 700;">S'inscrire</span>
                 </RouterLink>
                 <div>

@@ -17,7 +17,7 @@ from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form, Bod
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from fastapi.responses import FileResponse
-from sqlalchemy import text
+from sqlalchemy import text, func
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 
@@ -188,6 +188,14 @@ def migrer_colonnes_et_deduplication_bdd():
         "ALTER TABLE transferts ADD COLUMN max_telechargements INT NULL",
         "ALTER TABLE propositions_quetes ADD COLUMN fichier_propose_id INT NULL",
         "ALTER TABLE propositions_quetes MODIFY COLUMN chemin_fichier_propose VARCHAR(500) NULL",
+        "ALTER TABLE utilisateurs ADD COLUMN est_artiste BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE utilisateurs ADD COLUMN statut_demande_artiste VARCHAR(30) DEFAULT 'aucune'",
+        "ALTER TABLE utilisateurs ADD COLUMN lien_reseau_artiste VARCHAR(300) NULL",
+        "ALTER TABLE utilisateurs ADD COLUMN dedicaces_ouvertes BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE utilisateurs ADD COLUMN message_dedicaces VARCHAR(180) NULL",
+        "ALTER TABLE fichiers_audio ADD COLUMN artiste_certifie_id INT NULL",
+        "ALTER TABLE fichiers_audio ADD COLUMN nb_echanges_generes INT DEFAULT 0",
+        "ALTER TABLE fichiers_audio ADD COLUMN nb_livraisons_initiales INT DEFAULT 0",
     ]
     with engine.connect() as conn:
         for sql in migrations:
@@ -201,6 +209,12 @@ def migrer_colonnes_et_deduplication_bdd():
             conn.execute(text("UPDATE utilisateurs SET est_premium = FALSE WHERE est_invite = TRUE"))
             conn.execute(text("UPDATE utilisateurs SET est_premium = TRUE WHERE est_invite = FALSE AND est_premium IS NULL"))
             conn.execute(text("UPDATE utilisateurs SET bibliotheque_publique = TRUE WHERE bibliotheque_publique IS NULL"))
+            conn.execute(text("UPDATE utilisateurs SET est_artiste = FALSE WHERE est_artiste IS NULL"))
+            conn.execute(text("UPDATE utilisateurs SET statut_demande_artiste = 'aucune' WHERE statut_demande_artiste IS NULL"))
+            conn.execute(text("UPDATE utilisateurs SET dedicaces_ouvertes = FALSE WHERE dedicaces_ouvertes IS NULL"))
+            conn.execute(text("UPDATE utilisateurs SET est_premium = TRUE WHERE est_artiste = TRUE"))
+            conn.execute(text("UPDATE fichiers_audio SET nb_echanges_generes = 0 WHERE nb_echanges_generes IS NULL"))
+            conn.execute(text("UPDATE fichiers_audio SET nb_livraisons_initiales = 0 WHERE nb_livraisons_initiales IS NULL"))
             conn.commit()
         except Exception:
             pass
@@ -437,6 +451,27 @@ def recevoir_fichier_temporaire_et_hasher(request: Request, fichier: UploadFile)
     return nom_propre, chemin_temp, hasher.hexdigest(), taille_totale
 
 
+def obtenir_pseudo_artiste_certifie(
+    db: Session,
+    fichier_audio: Optional[models.FichierAudio],
+    cache_pseudos: Optional[dict] = None
+) -> Optional[str]:
+    """
+    Retourne le pseudo officiel de l'Artiste Vérifié ayant certifié ce fichier SHA-256
+    (uniquement si le compte possède toujours le statut `est_artiste == True`).
+    """
+    if not fichier_audio or not fichier_audio.artiste_certifie_id:
+        return None
+    aid = fichier_audio.artiste_certifie_id
+    if cache_pseudos is not None and aid in cache_pseudos:
+        return cache_pseudos[aid]
+    art = db.query(models.Utilisateur).filter(models.Utilisateur.id == aid).first()
+    pseudo = art.pseudo if (art and art.est_artiste) else None
+    if cache_pseudos is not None:
+        cache_pseudos[aid] = pseudo
+    return pseudo
+
+
 def enregistrer_dans_coffre_fort_sha256(
     db: Session,
     nom_premier_upload: str,
@@ -451,7 +486,12 @@ def enregistrer_dans_coffre_fort_sha256(
       (0 octet supplémentaire, pas de recalcul d'extrait 20s) et retourne `(fichier_existant, True)`.
     - Sinon : déplace vers `uploads/{sha256}{ext}`, génère l'extrait 20s `previews/{sha256}.mp3`
       et crée l'entrée unique `FichierAudio` avec le nom du premier uploadeur.
+    - Si l'uploadeur est un Artiste Vérifié (`est_artiste == True`), active automatiquement
+      le Tampon « Original Certifié » (`artiste_certifie_id`) sur l'empreinte SHA-256.
     """
+    uploadeur = db.query(models.Utilisateur).filter(models.Utilisateur.id == uploadeur_id).first()
+    id_certification = uploadeur.id if (uploadeur and uploadeur.est_artiste) else None
+
     existant = db.query(models.FichierAudio).filter(models.FichierAudio.hash_sha256 == sha256_hex).first()
 
     if existant and os.path.exists(existant.chemin_disque):
@@ -460,6 +500,9 @@ def enregistrer_dans_coffre_fort_sha256(
                 os.remove(chemin_temp)
             except Exception:
                 pass
+        if id_certification and existant.artiste_certifie_id is None:
+            existant.artiste_certifie_id = id_certification
+            db.flush()
         obtenir_ou_creer_extrait_20s(existant)
         return existant, True
 
@@ -496,6 +539,8 @@ def enregistrer_dans_coffre_fort_sha256(
         existant.chemin_disque = chemin_definitif
         existant.chemin_extrait_20s = chemin_preview
         existant.taille_octets = taille_octets
+        if id_certification and existant.artiste_certifie_id is None:
+            existant.artiste_certifie_id = id_certification
         db.flush()
         return existant, False
 
@@ -505,7 +550,8 @@ def enregistrer_dans_coffre_fort_sha256(
         chemin_disque=chemin_definitif,
         chemin_extrait_20s=chemin_preview,
         taille_octets=taille_octets,
-        premier_uploadeur_id=uploadeur_id
+        premier_uploadeur_id=uploadeur_id,
+        artiste_certifie_id=id_certification
     )
     db.add(nouveau_fichier)
     db.flush()
@@ -594,11 +640,17 @@ def compter_references_et_purger_si_orphelin(db: Session, fichier_id: int) -> bo
         (models.PropositionQuete.piste_recompense_id == fichier_id)
     ).count()
 
-    total_references = nb_biblio + nb_salles_actives + nb_transferts_actifs + nb_props_actives
+    nb_livraisons_actives = db.query(models.LivraisonArtisteLien).filter(
+        models.LivraisonArtisteLien.fichier_id == fichier_id,
+        models.LivraisonArtisteLien.est_consomme == False
+    ).count()
+
+    total_references = nb_biblio + nb_salles_actives + nb_transferts_actifs + nb_props_actives + nb_livraisons_actives
     if total_references > 0:
         return False
 
     # Compteur == 0 : détachement des archives terminées et suppression physique du disque
+    db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.fichier_id == fichier_id).delete()
     db.query(models.Echange).filter(models.Echange.piste_createur_id == fichier_id).update({"piste_createur_id": None})
     db.query(models.Echange).filter(models.Echange.piste_invite_id == fichier_id).update({"piste_invite_id": None})
     db.query(models.PropositionQuete).filter(models.PropositionQuete.fichier_propose_id == fichier_id).update({"fichier_propose_id": None})
@@ -712,6 +764,33 @@ def envoyer_email_reset_si_configure(destinataire: str, pseudo: str, code: str) 
         return False
 
 
+def obtenir_utilisateur_optionnel(
+    request: Request,
+    db: Session,
+    token_query: Optional[str] = None
+) -> Optional[models.Utilisateur]:
+    """
+    Identifie silencieusement l'appelant s'il fournit un jeton JWT (header Authorization ou query `token`).
+    Permet notamment d'appliquer l'invisibilité fantôme totale des administrateurs sur les liens publics.
+    """
+    brut = None
+    auth_header = request.headers.get("authorization") or request.headers.get("Authorization")
+    if auth_header and auth_header.lower().startswith("bearer "):
+        brut = auth_header.split(" ", 1)[1].strip()
+    elif token_query:
+        brut = token_query.strip()
+    if not brut:
+        return None
+    try:
+        payload = jwt.decode(brut, SECRET_KEY, algorithms=[ALGORITHM])
+        uid = payload.get("sub")
+        if not uid:
+            return None
+        return db.query(models.Utilisateur).filter(models.Utilisateur.id == int(uid)).first()
+    except Exception:
+        return None
+
+
 def get_utilisateur_actuel(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
@@ -736,6 +815,15 @@ def get_premium_actuel(utilisateur_actuel: models.Utilisateur = Depends(get_util
         raise HTTPException(
             status_code=403,
             detail="Cette fonctionnalité est réservée aux membres TransferExclus Premium."
+        )
+    return utilisateur_actuel
+
+
+def get_artiste_actuel(utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel)):
+    if utilisateur_actuel.est_invite or not utilisateur_actuel.est_artiste:
+        raise HTTPException(
+            status_code=403,
+            detail="Cet espace est réservé aux comptes Artistes Vérifiés."
         )
     return utilisateur_actuel
 
@@ -770,6 +858,12 @@ def inscrire_utilisateur(user: schemas.UtilisateurCreate, db: Session = Depends(
 
     mot_de_passe_crypte = pwd_context.hash(user.mot_de_passe)
     est_admin_initial = (pseudo_propre.lower() == "toxo687")
+    demande_art = bool(user.demande_artiste)
+    lien_reseau_propre = (
+        user.lien_reseau_artiste.strip()[:300]
+        if (user.lien_reseau_artiste and user.lien_reseau_artiste.strip())
+        else None
+    )
     nouvel_utilisateur = models.Utilisateur(
         pseudo=pseudo_propre,
         email=email_propre,
@@ -777,9 +871,27 @@ def inscrire_utilisateur(user: schemas.UtilisateurCreate, db: Session = Depends(
         est_admin=est_admin_initial,
         est_invite=False,
         est_premium=True,
-        bibliotheque_publique=True
+        bibliotheque_publique=True,
+        est_artiste=False,
+        statut_demande_artiste="en_attente" if demande_art else "aucune",
+        lien_reseau_artiste=lien_reseau_propre,
+        dedicaces_ouvertes=False
     )
     db.add(nouvel_utilisateur)
+    db.flush()
+
+    if demande_art:
+        admins = db.query(models.Utilisateur).filter(models.Utilisateur.est_admin == True).all()
+        for adm in admins:
+            if adm.id != nouvel_utilisateur.id:
+                creer_notification(
+                    db,
+                    adm.id,
+                    "Nouvelle demande Artiste Vérifié",
+                    f"{pseudo_propre} a coché « Je suis artiste » à l'inscription et attend votre validation.",
+                    "/admin"
+                )
+
     db.commit()
     db.refresh(nouvel_utilisateur)
     return nouvel_utilisateur
@@ -804,12 +916,17 @@ def connecter_utilisateur(user: schemas.UtilisateurLogin, db: Session = Depends(
             db_user.est_premium = True
             db.commit()
 
+    if db_user.est_artiste and not db_user.est_premium:
+        db_user.est_premium = True
+        db.commit()
+
     expiration = datetime.now(timezone.utc) + timedelta(minutes=1440)
     donnees_token = {
         "sub": str(db_user.id),
         "pseudo": db_user.pseudo,
-        "est_admin": db_user.est_admin,
+        "est_admin": bool(db_user.est_admin),
         "est_premium": bool(db_user.est_premium),
+        "est_artiste": bool(db_user.est_artiste),
         "exp": expiration
     }
     token = jwt.encode(donnees_token, SECRET_KEY, algorithm=ALGORITHM)
@@ -817,8 +934,10 @@ def connecter_utilisateur(user: schemas.UtilisateurLogin, db: Session = Depends(
         "access_token": token,
         "token_type": "bearer",
         "pseudo": db_user.pseudo,
-        "est_admin": db_user.est_admin,
-        "est_premium": bool(db_user.est_premium)
+        "est_admin": bool(db_user.est_admin),
+        "est_premium": bool(db_user.est_premium),
+        "est_artiste": bool(db_user.est_artiste),
+        "statut_demande_artiste": db_user.statut_demande_artiste or "aucune"
     }
 
 
@@ -828,6 +947,9 @@ def obtenir_profil(utilisateur_actuel: models.Utilisateur = Depends(get_utilisat
         utilisateur_actuel.est_admin = True
         utilisateur_actuel.est_premium = True
         db.commit()
+    if utilisateur_actuel.est_artiste and not utilisateur_actuel.est_premium:
+        utilisateur_actuel.est_premium = True
+        db.commit()
     return {
         "id": utilisateur_actuel.id,
         "pseudo": utilisateur_actuel.pseudo,
@@ -835,9 +957,58 @@ def obtenir_profil(utilisateur_actuel: models.Utilisateur = Depends(get_utilisat
         "est_admin": bool(utilisateur_actuel.est_admin),
         "est_invite": bool(utilisateur_actuel.est_invite),
         "est_premium": bool(utilisateur_actuel.est_premium),
+        "est_artiste": bool(utilisateur_actuel.est_artiste),
+        "statut_demande_artiste": utilisateur_actuel.statut_demande_artiste or "aucune",
+        "lien_reseau_artiste": utilisateur_actuel.lien_reseau_artiste or "",
+        "dedicaces_ouvertes": bool(utilisateur_actuel.dedicaces_ouvertes),
+        "message_dedicaces": utilisateur_actuel.message_dedicaces or "",
         "bibliotheque_publique": bool(utilisateur_actuel.bibliotheque_publique),
         "a_cle_secours": bool(utilisateur_actuel.cle_secours_hash),
         "date_creation": str(utilisateur_actuel.date_creation).split()[0] if utilisateur_actuel.date_creation else ""
+    }
+
+
+@app.post("/api/utilisateurs/demander-statut-artiste")
+def demander_statut_artiste(
+    donnees: schemas.DemandeStatutArtisteRequest,
+    utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
+    db: Session = Depends(get_db)
+):
+    if utilisateur_actuel.est_invite:
+        raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
+    if utilisateur_actuel.est_artiste:
+        return {
+            "statut": "succès",
+            "statut_demande_artiste": "verifie",
+            "message": "Votre compte possède déjà le statut Artiste Vérifié."
+        }
+
+    lien_propre = (
+        donnees.lien_reseau_artiste.strip()[:300]
+        if (donnees.lien_reseau_artiste and donnees.lien_reseau_artiste.strip())
+        else None
+    )
+    utilisateur_actuel.statut_demande_artiste = "en_attente"
+    if lien_propre is not None:
+        utilisateur_actuel.lien_reseau_artiste = lien_propre
+
+    admins = db.query(models.Utilisateur).filter(models.Utilisateur.est_admin == True).all()
+    for adm in admins:
+        if adm.id != utilisateur_actuel.id:
+            creer_notification(
+                db,
+                adm.id,
+                "Demande Artiste Vérifié",
+                f"{utilisateur_actuel.pseudo} a soumis une demande de statut Artiste Vérifié.",
+                "/admin"
+            )
+
+    db.commit()
+    return {
+        "statut": "succès",
+        "statut_demande_artiste": "en_attente",
+        "lien_reseau_artiste": utilisateur_actuel.lien_reseau_artiste or "",
+        "message": "Votre demande de certification Artiste a été transmise à l'administration."
     }
 
 
@@ -1146,6 +1317,7 @@ def uploader_piste(
 
     db.commit()
     db.refresh(entree_biblio)
+    pseudo_certif = obtenir_pseudo_artiste_certifie(db, fichier_audio)
 
     return {
         "statut": "succès",
@@ -1157,6 +1329,7 @@ def uploader_piste(
         "id_piste": entree_biblio.id,
         "fichier_id": fichier_audio.id,
         "nom_fichier": fichier_audio.nom_original,
+        "artiste_certifie_pseudo": pseudo_certif,
         "deduplique": deja_sur_serveur,
         "deja_possede": deja_possede,
         "visibilite": entree_biblio.visibilite
@@ -1172,6 +1345,7 @@ def recuperer_mes_pistes(
         models.EntreeBibliotheque.utilisateur_id == utilisateur_actuel.id
     ).order_by(models.EntreeBibliotheque.date_ajout.desc()).all()
 
+    cache_artistes = {}
     sortie = []
     for entree in possessions:
         fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == entree.fichier_id).first()
@@ -1185,6 +1359,7 @@ def recuperer_mes_pistes(
             "visibilite": entree.visibilite,
             "est_public": bool(entree.est_public),
             "echange_autorise": bool(entree.echange_autorise),
+            "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, fich, cache_artistes),
             "date_ajout": entree.date_ajout
         })
     return sortie
@@ -1268,10 +1443,14 @@ def supprimer_ma_piste(
 
     fichier_id = entree.fichier_id
 
-    # Supprime uniquement les transferts directs créés par CE DJ pour ce fichier
+    # Supprime uniquement les transferts directs et liens de livraison créés par CE DJ pour ce fichier
     db.query(models.Transfert).filter(
         models.Transfert.createur_id == utilisateur_actuel.id,
         models.Transfert.piste_id == fichier_id
+    ).delete()
+    db.query(models.LivraisonArtisteLien).filter(
+        models.LivraisonArtisteLien.artiste_id == utilisateur_actuel.id,
+        models.LivraisonArtisteLien.fichier_id == fichier_id
     ).delete()
 
     # Retire ce fichier des éventuelles salles NON terminées où CE DJ l'avait déposé
@@ -1313,8 +1492,8 @@ def consulter_annuaire_djs(
     djs_publics = db.query(models.Utilisateur).filter(
         models.Utilisateur.est_invite == False,
         models.Utilisateur.en_quarantaine == False,
-        models.Utilisateur.bibliotheque_publique == True
-    ).order_by(models.Utilisateur.pseudo.asc()).all()
+        (models.Utilisateur.bibliotheque_publique == True) | (models.Utilisateur.est_artiste == True)
+    ).order_by(models.Utilisateur.est_artiste.desc(), models.Utilisateur.pseudo.asc()).all()
 
     mes_fichiers_ids = {
         r.fichier_id for r in db.query(models.EntreeBibliotheque).filter(
@@ -1322,16 +1501,19 @@ def consulter_annuaire_djs(
         ).all()
     }
 
+    cache_artistes = {}
     terme = q.strip().lower() if (q and q.strip()) else ""
     catalogue = []
 
     for dj in djs_publics:
-        entrees_visibles = db.query(models.EntreeBibliotheque).filter(
-            models.EntreeBibliotheque.utilisateur_id == dj.id,
-            models.EntreeBibliotheque.est_public == True
-        ).order_by(models.EntreeBibliotheque.date_ajout.desc()).all()
+        entrees_visibles = []
+        if dj.bibliotheque_publique:
+            entrees_visibles = db.query(models.EntreeBibliotheque).filter(
+                models.EntreeBibliotheque.utilisateur_id == dj.id,
+                models.EntreeBibliotheque.est_public == True
+            ).order_by(models.EntreeBibliotheque.date_ajout.desc()).all()
 
-        if not entrees_visibles and not terme:
+        if not entrees_visibles and not dj.est_artiste and not terme:
             continue
 
         titres_formates = []
@@ -1343,16 +1525,24 @@ def consulter_annuaire_djs(
                 "id": ent.id,
                 "fichier_id": fich.id,
                 "nom_fichier": fich.nom_original,
+                "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, fich, cache_artistes),
                 "echangeable": bool(ent.echange_autorise),
                 "deja_possede": (fich.id in mes_fichiers_ids) and (dj.id != utilisateur_actuel.id)
             })
 
-        if not titres_formates and not terme:
+        if not titres_formates and not dj.est_artiste and not terme:
             continue
 
         if terme:
-            match_pseudo = terme in dj.pseudo.lower()
-            titres_filtres = [t for t in titres_formates if terme in t["nom_fichier"].lower()]
+            match_pseudo = terme in dj.pseudo.lower() or (
+                dj.est_artiste and terme in (dj.message_dedicaces or "").lower()
+            )
+            titres_filtres = [
+                t for t in titres_formates
+                if terme in t["nom_fichier"].lower() or (
+                    t["artiste_certifie_pseudo"] and terme in t["artiste_certifie_pseudo"].lower()
+                )
+            ]
             if not match_pseudo and not titres_filtres:
                 continue
             titres_affiches = titres_formates if match_pseudo else titres_filtres
@@ -1368,6 +1558,9 @@ def consulter_annuaire_djs(
             "dj_id": dj.id,
             "pseudo": dj.pseudo,
             "est_moi": dj.id == utilisateur_actuel.id,
+            "est_artiste": bool(dj.est_artiste),
+            "dedicaces_ouvertes": bool(dj.dedicaces_ouvertes),
+            "message_dedicaces": dj.message_dedicaces or "",
             "total_visibles": len(titres_formates),
             "total_echangeables": sum(1 for t in titres_formates if t["echangeable"]),
             "quetes_actives": nb_recherches_actives,
@@ -1461,6 +1654,7 @@ def lister_propositions_a_valider(
         models.PropositionQuete.statut == "en_attente_createur"
     ).order_by(models.PropositionQuete.date_creation.desc()).all()
 
+    cache_artistes = {}
     sortie = []
     for prop in propositions:
         repondant = db.query(models.Utilisateur).filter(models.Utilisateur.id == prop.repondant_id).first()
@@ -1473,6 +1667,7 @@ def lister_propositions_a_valider(
             "quete_titre": a_obj.titre_recherche,
             "repondant_pseudo": repondant.pseudo if repondant else "DJ",
             "nom_fichier_propose": fich_propose.nom_original if fich_propose else prop.nom_fichier_propose,
+            "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, fich_propose, cache_artistes),
             "deja_possede": bool(prop.fichier_propose_id and prop.fichier_propose_id in mes_fichiers_ids),
             "recompense_demandee": fich_recompense.nom_original if fich_recompense else "Piste indisponible",
             "date": prop.date_creation.strftime("%d/%m %H:%M") if prop.date_creation else ""
@@ -1622,6 +1817,7 @@ def obtenir_recompenses_recherche(
         models.EntreeBibliotheque.echange_autorise == True
     ).all()
 
+    cache_artistes = {}
     recompenses = []
     for ent in entrees:
         fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == ent.fichier_id).first()
@@ -1631,6 +1827,7 @@ def obtenir_recompenses_recherche(
             "id": fich.id,  # fichier_id unique dans le coffre-fort
             "fichier_id": fich.id,
             "nom_fichier": fich.nom_original,
+            "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, fich, cache_artistes),
             "deja_possede": fich.id in mes_fichiers_ids
         })
 
@@ -1742,6 +1939,12 @@ def executer_echange_sans_copie_disque(
         fichier_audio=fichier_recompense,
         visibilite="publique_echangeable"
     )
+
+    # Compteur de propagation Artiste (invisible si un Admin participe à l'échange)
+    if not demandeur.est_admin and not repondant.est_admin:
+        fichier_propose.nb_echanges_generes = (fichier_propose.nb_echanges_generes or 0) + 1
+        if fichier_recompense.id != fichier_propose.id:
+            fichier_recompense.nb_echanges_generes = (fichier_recompense.nb_echanges_generes or 0) + 1
 
     if annonce.chemin_signature and os.path.exists(annonce.chemin_signature):
         try:
@@ -2100,12 +2303,16 @@ def obtenir_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(
         "nom": echange.nom,
         "statut": echange.statut,
         "createur_pseudo": createur.pseudo if createur else "Inconnu",
+        "createur_est_artiste": bool(createur and createur.est_artiste),
         "invite_pseudo": invite.pseudo if invite else None,
+        "invite_est_artiste": bool(invite and invite.est_artiste),
         "mon_role": mon_role,
         "piste_createur_id": echange.piste_createur_id,
         "piste_invite_id": echange.piste_invite_id,
         "piste_createur_nom": fich_c.nom_original if fich_c else None,
         "piste_invite_nom": fich_i.nom_original if fich_i else None,
+        "piste_createur_artiste_certifie": obtenir_pseudo_artiste_certifie(db, fich_c),
+        "piste_invite_artiste_certifie": obtenir_pseudo_artiste_certifie(db, fich_i),
         "piste_adverse_deja_possedee": adverse_deja_possedee,
         "validation_createur": echange.validation_createur,
         "validation_invite": echange.validation_invite
@@ -2175,6 +2382,13 @@ def valider_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(
         invite = db.query(models.Utilisateur).filter(models.Utilisateur.id == echange.invite_id).first()
         fich_c = db.query(models.FichierAudio).filter(models.FichierAudio.id == echange.piste_createur_id).first()
         fich_i = db.query(models.FichierAudio).filter(models.FichierAudio.id == echange.piste_invite_id).first()
+
+        est_echange_fantome_admin = bool((createur and createur.est_admin) or (invite and invite.est_admin))
+        if not est_echange_fantome_admin:
+            if fich_c:
+                fich_c.nb_echanges_generes = (fich_c.nb_echanges_generes or 0) + 1
+            if fich_i and (not fich_c or fich_i.id != fich_c.id):
+                fich_i.nb_echanges_generes = (fich_i.nb_echanges_generes or 0) + 1
 
         if createur and not createur.est_invite and fich_i:
             lier_fichier_a_bibliotheque_dj(db, createur.id, fich_i, "publique_echangeable")
@@ -2287,6 +2501,13 @@ def creer_transfert(
         max_telechargements=max_dl
     )
     db.add(nouveau_transfert)
+
+    if utilisateur_actuel.est_artiste and not utilisateur_actuel.est_admin:
+        if fichier_audio.artiste_certifie_id is None:
+            fichier_audio.artiste_certifie_id = utilisateur_actuel.id
+        if fichier_audio.artiste_certifie_id == utilisateur_actuel.id:
+            fichier_audio.nb_livraisons_initiales = (fichier_audio.nb_livraisons_initiales or 0) + 1
+
     db.commit()
     db.refresh(nouveau_transfert)
     return nouveau_transfert
@@ -2298,6 +2519,7 @@ def recuperer_mes_transferts(utilisateur_actuel: models.Utilisateur = Depends(ge
         models.Transfert.createur_id == utilisateur_actuel.id
     ).order_by(models.Transfert.date_creation.desc()).all()
 
+    cache_artistes = {}
     resultat = []
     for t in transferts:
         fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == t.piste_id).first()
@@ -2306,6 +2528,7 @@ def recuperer_mes_transferts(utilisateur_actuel: models.Utilisateur = Depends(ge
             "id": t.id,
             "code": t.code,
             "nom_fichier": fich.nom_original if fich else "Fichier supprimé",
+            "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, fich, cache_artistes),
             "telechargements": t.telechargements,
             "max_telechargements": t.max_telechargements,
             "date_expiration": formater_date_expiration(t.date_expiration),
@@ -2352,7 +2575,11 @@ def obtenir_transfert(code: str, db: Session = Depends(get_db)):
         "id": transfert.id,
         "code": transfert.code,
         "createur_pseudo": createur.pseudo if createur else "DJ Anonyme",
+        "createur_est_artiste": bool(createur and createur.est_artiste),
+        "createur_dedicaces_ouvertes": bool(createur and createur.dedicaces_ouvertes),
+        "createur_message_dedicaces": (createur.message_dedicaces or "") if createur else "",
         "nom_fichier": fich.nom_original,
+        "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, fich),
         "telechargements": transfert.telechargements,
         "max_telechargements": transfert.max_telechargements,
         "date_expiration": formater_date_expiration(transfert.date_expiration),
@@ -2380,7 +2607,12 @@ def ecouter_transfert(code: str, db: Session = Depends(get_db)):
 
 
 @app.get("/api/transferts/{code}/telecharger")
-def telecharger_transfert(code: str, db: Session = Depends(get_db)):
+def telecharger_transfert(
+    code: str,
+    request: Request,
+    token: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
     transfert = db.query(models.Transfert).filter(models.Transfert.code == code).first()
     if not transfert:
         raise HTTPException(status_code=404, detail="Transfert introuvable.")
@@ -2393,10 +2625,621 @@ def telecharger_transfert(code: str, db: Session = Depends(get_db)):
     if not fich or not os.path.exists(fich.chemin_disque):
         raise HTTPException(status_code=404, detail="Fichier introuvable.")
 
-    transfert.telechargements += 1
-    db.commit()
+    # Règle d'or — Invisibilité Fantôme Admin : aucun incrément ni destruction de lien à usage unique
+    visiteur = obtenir_utilisateur_optionnel(request, db, token)
+    if not (visiteur and visiteur.est_admin):
+        transfert.telechargements += 1
+        db.commit()
 
     return FileResponse(path=fich.chemin_disque, filename=fich.nom_original, media_type="application/octet-stream")
+
+
+# ==========================================
+# ESPACE ARTISTE VÉRIFIÉ & LIENS DE LIVRAISON SANS COMPTE
+# ==========================================
+
+def _compter_recherches_actives_pour_piste(
+    quetes_actives_publiques: list,
+    nom_original: str,
+    pseudo_artiste: str
+) -> int:
+    """
+    Mesure la « Température des Recherches » : nombre de recherches actives (hors Admin)
+    correspondant au titre du morceau certifié.
+    """
+    base = os.path.splitext(nom_original or "")[0].strip().lower()
+    base = re.sub(r"[_\-]+", " ", base)
+    base = re.sub(r"\s+", " ", base).strip()
+    if not base or len(base) < 3:
+        return 0
+
+    pseudo_low = (pseudo_artiste or "").strip().lower()
+    sans_pseudo = base
+    if pseudo_low and sans_pseudo.startswith(pseudo_low):
+        sans_pseudo = sans_pseudo[len(pseudo_low):].strip()
+
+    mots_cles = [
+        m for m in re.findall(r"[a-z0-9àâäéèêëîïôöùûüç]{3,}", sans_pseudo or base)
+        if m not in {"mp3", "wav", "flac", "vip", "edit", "remix", "exclu", "dedicace", "feat"}
+    ]
+
+    total = 0
+    for q in quetes_actives_publiques:
+        txt = f"{q.titre_recherche or ''} {q.description or ''}".lower()
+        txt_norm = re.sub(r"[_\-]+", " ", txt)
+        if base in txt_norm:
+            total += 1
+        elif sans_pseudo and len(sans_pseudo) >= 4 and sans_pseudo in txt_norm:
+            total += 1
+        elif len(mots_cles) >= 2 and all(m in txt_norm for m in mots_cles):
+            total += 1
+    return total
+
+
+def _executer_livraison_studio_artiste(
+    db: Session,
+    artiste: models.Utilisateur,
+    fichier_audio: models.FichierAudio,
+    pseudos_bruts: List[str],
+    creer_lien_externe: bool,
+    nom_destinataire_lien: Optional[str],
+    lien_usage_unique: bool,
+    autoriser_depot_seul: bool = False
+) -> dict:
+    # 1. Certification officielle sur l'empreinte SHA-256
+    if fichier_audio.artiste_certifie_id is None:
+        fichier_audio.artiste_certifie_id = artiste.id
+
+    # 2. Conservation dans le coffre de l'artiste en mode Privé (`cachee`) par défaut
+    lier_fichier_a_bibliotheque_dj(db, artiste.id, fichier_audio, visibilite="cachee")
+
+    # 3. Résolution et vérification stricte des destinataires `@pseudo`
+    pseudos_uniques = []
+    vus = set()
+    for p in (pseudos_bruts or []):
+        net = (p or "").strip().lstrip("@").strip()
+        if net and net.lower() not in vus:
+            vus.add(net.lower())
+            pseudos_uniques.append(net)
+
+    destinataires_resolus = []
+    for p in pseudos_uniques:
+        if p.lower() == artiste.pseudo.lower():
+            continue
+        cible = db.query(models.Utilisateur).filter(
+            func.lower(models.Utilisateur.pseudo) == p.lower(),
+            models.Utilisateur.est_invite == False
+        ).first()
+        if not cible:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Utilisateur introuvable : @{p}. Vérifiez l'orthographe ou générez un lien sans compte."
+            )
+        destinataires_resolus.append(cible)
+
+    if not destinataires_resolus and not creer_lien_externe and not autoriser_depot_seul:
+        raise HTTPException(
+            status_code=400,
+            detail="Sélectionnez au moins un destinataire (@pseudo ou Cercle Proche) ou activez le lien de livraison."
+        )
+
+    pseudos_livres = []
+    for dest in destinataires_resolus:
+        # Livraison directe en mode Privé (`cachee`) par défaut !
+        _, deja_possede = lier_fichier_a_bibliotheque_dj(
+            db=db,
+            utilisateur_id=dest.id,
+            fichier_audio=fichier_audio,
+            visibilite="cachee"
+        )
+        if not deja_possede and not dest.est_admin:
+            fichier_audio.nb_livraisons_initiales = (fichier_audio.nb_livraisons_initiales or 0) + 1
+
+        creer_notification(
+            db=db,
+            utilisateur_id=dest.id,
+            titre=f"Livraison officielle de {artiste.pseudo}",
+            message=(
+                f"{artiste.pseudo} vous a envoyé « {fichier_audio.nom_original} » (Original Certifié). "
+                f"Le morceau est rangé en mode Privé dans votre bibliothèque."
+            ),
+            lien="/bibliotheque"
+        )
+        pseudos_livres.append(dest.pseudo)
+
+    infos_lien = None
+    if creer_lien_externe:
+        alphabet = string.ascii_uppercase + string.digits
+        code_livraison = ""
+        for _ in range(10):
+            cand = ''.join(random.choice(alphabet) for _ in range(10))
+            if not db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.code == cand).first():
+                code_livraison = cand
+                break
+
+        nom_dest_propre = (
+            nom_destinataire_lien.strip()[:100]
+            if (nom_destinataire_lien and nom_destinataire_lien.strip())
+            else None
+        )
+        nouvelle_livraison = models.LivraisonArtisteLien(
+            code=code_livraison,
+            artiste_id=artiste.id,
+            fichier_id=fichier_audio.id,
+            nom_destinataire=nom_dest_propre,
+            usage_unique=bool(lien_usage_unique),
+            telechargements=0,
+            est_consomme=False
+        )
+        db.add(nouvelle_livraison)
+        if not artiste.est_admin:
+            fichier_audio.nb_livraisons_initiales = (fichier_audio.nb_livraisons_initiales or 0) + 1
+        db.flush()
+
+        infos_lien = {
+            "id": nouvelle_livraison.id,
+            "code": nouvelle_livraison.code,
+            "nom_destinataire": nouvelle_livraison.nom_destinataire or "",
+            "usage_unique": bool(nouvelle_livraison.usage_unique)
+        }
+
+    db.commit()
+    return {
+        "statut": "succès",
+        "fichier_id": fichier_audio.id,
+        "nom_fichier": fichier_audio.nom_original,
+        "artiste_certifie_pseudo": artiste.pseudo,
+        "destinataires_livres": pseudos_livres,
+        "lien_livraison": infos_lien
+    }
+
+
+@app.put("/api/artiste/dedicaces")
+def modifier_disponibilite_dedicaces(
+    donnees: schemas.StatutDedicacesRequest,
+    artiste: models.Utilisateur = Depends(get_artiste_actuel),
+    db: Session = Depends(get_db)
+):
+    artiste.dedicaces_ouvertes = bool(donnees.dedicaces_ouvertes)
+    artiste.message_dedicaces = (
+        donnees.message_dedicaces.strip()[:180]
+        if (donnees.message_dedicaces and donnees.message_dedicaces.strip())
+        else None
+    )
+    db.commit()
+    return {
+        "statut": "succès",
+        "dedicaces_ouvertes": bool(artiste.dedicaces_ouvertes),
+        "message_dedicaces": artiste.message_dedicaces or ""
+    }
+
+
+@app.get("/api/artiste/cercle-proche")
+def lister_cercle_proche(
+    artiste: models.Utilisateur = Depends(get_artiste_actuel),
+    db: Session = Depends(get_db)
+):
+    entrees = db.query(models.MembreCercleProche).filter(
+        models.MembreCercleProche.artiste_id == artiste.id
+    ).order_by(models.MembreCercleProche.date_ajout.asc()).all()
+
+    sortie = []
+    for ent in entrees:
+        membre = db.query(models.Utilisateur).filter(models.Utilisateur.id == ent.membre_id).first()
+        if not membre or membre.est_invite:
+            continue
+        sortie.append({
+            "id": ent.id,
+            "membre_id": membre.id,
+            "pseudo": membre.pseudo,
+            "est_artiste": bool(membre.est_artiste)
+        })
+    return sortie
+
+
+@app.post("/api/artiste/cercle-proche")
+def ajouter_membre_cercle_proche(
+    donnees: schemas.AjouterCercleProcheRequest,
+    artiste: models.Utilisateur = Depends(get_artiste_actuel),
+    db: Session = Depends(get_db)
+):
+    pseudo_cible = (donnees.pseudo or "").strip().lstrip("@").strip()
+    if not pseudo_cible:
+        raise HTTPException(status_code=400, detail="Veuillez saisir un pseudo.")
+
+    membre = db.query(models.Utilisateur).filter(
+        func.lower(models.Utilisateur.pseudo) == pseudo_cible.lower(),
+        models.Utilisateur.est_invite == False
+    ).first()
+    if not membre:
+        raise HTTPException(status_code=404, detail=f"Aucun compte trouvé pour @{pseudo_cible}.")
+    if membre.id == artiste.id:
+        raise HTTPException(status_code=400, detail="Vous ne pouvez pas vous ajouter vous-même.")
+
+    deja = db.query(models.MembreCercleProche).filter(
+        models.MembreCercleProche.artiste_id == artiste.id,
+        models.MembreCercleProche.membre_id == membre.id
+    ).first()
+    if deja:
+        raise HTTPException(status_code=409, detail=f"@{membre.pseudo} fait déjà partie de votre Cercle Proche.")
+
+    nouvelle_entree = models.MembreCercleProche(artiste_id=artiste.id, membre_id=membre.id)
+    db.add(nouvelle_entree)
+    db.commit()
+    db.refresh(nouvelle_entree)
+    return {
+        "statut": "succès",
+        "id": nouvelle_entree.id,
+        "membre_id": membre.id,
+        "pseudo": membre.pseudo,
+        "est_artiste": bool(membre.est_artiste)
+    }
+
+
+@app.delete("/api/artiste/cercle-proche/{entree_id}")
+def retirer_membre_cercle_proche(
+    entree_id: int,
+    artiste: models.Utilisateur = Depends(get_artiste_actuel),
+    db: Session = Depends(get_db)
+):
+    entree = db.query(models.MembreCercleProche).filter(
+        models.MembreCercleProche.id == entree_id,
+        models.MembreCercleProche.artiste_id == artiste.id
+    ).first()
+    if not entree:
+        raise HTTPException(status_code=404, detail="Membre introuvable dans votre Cercle Proche.")
+    db.delete(entree)
+    db.commit()
+    return {"statut": "succès"}
+
+
+@app.post("/api/artiste/livrer-upload")
+def livrer_nouvelle_piste_artiste(
+    request: Request,
+    fichier: UploadFile = File(...),
+    pseudos_destinataires: str = Form(""),
+    creer_lien_externe: bool = Form(False),
+    nom_destinataire_lien: str = Form(""),
+    lien_usage_unique: bool = Form(True),
+    autoriser_depot_seul: bool = Form(False),
+    artiste: models.Utilisateur = Depends(get_artiste_actuel),
+    db: Session = Depends(get_db)
+):
+    nom_premier_upload, chemin_temp, sha256_hex, taille_octets = recevoir_fichier_temporaire_et_hasher(
+        request, fichier
+    )
+    fichier_audio, _ = enregistrer_dans_coffre_fort_sha256(
+        db=db,
+        nom_premier_upload=nom_premier_upload,
+        chemin_temp=chemin_temp,
+        sha256_hex=sha256_hex,
+        taille_octets=taille_octets,
+        uploadeur_id=artiste.id
+    )
+
+    liste_pseudos = [
+        morceau.strip()
+        for morceau in re.split(r"[,;\n]+", pseudos_destinataires or "")
+        if morceau.strip()
+    ]
+
+    return _executer_livraison_studio_artiste(
+        db=db,
+        artiste=artiste,
+        fichier_audio=fichier_audio,
+        pseudos_bruts=liste_pseudos,
+        creer_lien_externe=bool(creer_lien_externe),
+        nom_destinataire_lien=nom_destinataire_lien,
+        lien_usage_unique=bool(lien_usage_unique),
+        autoriser_depot_seul=bool(autoriser_depot_seul)
+    )
+
+
+@app.post("/api/artiste/livrer-existant")
+def livrer_piste_certifiee_existante(
+    donnees: schemas.LivrerDepuisCoffreArtisteRequest,
+    artiste: models.Utilisateur = Depends(get_artiste_actuel),
+    db: Session = Depends(get_db)
+):
+    fichier_audio = db.query(models.FichierAudio).filter(
+        models.FichierAudio.id == donnees.fichier_id
+    ).first()
+    if not fichier_audio or not os.path.exists(fichier_audio.chemin_disque):
+        raise HTTPException(status_code=404, detail="Morceau introuvable dans le coffre-fort.")
+
+    possede = db.query(models.EntreeBibliotheque).filter(
+        models.EntreeBibliotheque.utilisateur_id == artiste.id,
+        models.EntreeBibliotheque.fichier_id == fichier_audio.id
+    ).first()
+    if fichier_audio.artiste_certifie_id != artiste.id and not possede:
+        raise HTTPException(status_code=403, detail="Vous ne pouvez livrer que vos propres morceaux.")
+
+    if fichier_audio.artiste_certifie_id not in (None, artiste.id):
+        raise HTTPException(status_code=403, detail="Ce morceau est déjà certifié par un autre artiste.")
+
+    return _executer_livraison_studio_artiste(
+        db=db,
+        artiste=artiste,
+        fichier_audio=fichier_audio,
+        pseudos_bruts=donnees.pseudos_destinataires,
+        creer_lien_externe=bool(donnees.creer_lien_externe),
+        nom_destinataire_lien=donnees.nom_destinataire_lien,
+        lien_usage_unique=bool(donnees.lien_usage_unique),
+        autoriser_depot_seul=False
+    )
+
+
+@app.get("/api/artiste/mes-statistiques")
+def obtenir_statistiques_privees_artiste(
+    artiste: models.Utilisateur = Depends(get_artiste_actuel),
+    db: Session = Depends(get_db)
+):
+    """
+    Statistiques 100 % privées de propagation des morceaux certifiés par l'artiste.
+    Invisibilité Fantôme Admin totale : les comptes `est_admin == True` ainsi que la copie
+    personnelle de l'artiste sont strictement exclus de tous les compteurs.
+    """
+    mes_fichiers = db.query(models.FichierAudio).filter(
+        models.FichierAudio.artiste_certifie_id == artiste.id
+    ).order_by(models.FichierAudio.date_creation.desc()).all()
+
+    quetes_actives_publiques = db.query(models.Quete).join(
+        models.Utilisateur,
+        models.Utilisateur.id == models.Quete.createur_id
+    ).filter(
+        models.Quete.statut == "active",
+        models.Utilisateur.est_admin == False,
+        models.Utilisateur.est_invite == False
+    ).all()
+
+    pseudo_low = artiste.pseudo.lower()
+    recherches_globales_artiste = sum(
+        1 for q in quetes_actives_publiques
+        if pseudo_low in f"{q.titre_recherche or ''} {q.description or ''}".lower()
+    )
+
+    maintenant = datetime.now(timezone.utc)
+    cartes_pistes = []
+
+    for fich in mes_fichiers:
+        # 1. Téléchargements directs des liens initiaux (Transferts + Livraisons Artiste)
+        dl_transferts = db.query(func.coalesce(func.sum(models.Transfert.telechargements), 0)).filter(
+            models.Transfert.piste_id == fich.id,
+            models.Transfert.createur_id == artiste.id
+        ).scalar() or 0
+
+        dl_livraisons = db.query(func.coalesce(func.sum(models.LivraisonArtisteLien.telechargements), 0)).filter(
+            models.LivraisonArtisteLien.fichier_id == fich.id,
+            models.LivraisonArtisteLien.artiste_id == artiste.id
+        ).scalar() or 0
+
+        nb_telechargements_directs = int(dl_transferts) + int(dl_livraisons)
+
+        # 2. Présence réelle sur la plateforme (hors Admin, hors invités éphémères, hors coffre de l'artiste)
+        nb_bibliotheques = db.query(models.EntreeBibliotheque).join(
+            models.Utilisateur,
+            models.Utilisateur.id == models.EntreeBibliotheque.utilisateur_id
+        ).filter(
+            models.EntreeBibliotheque.fichier_id == fich.id,
+            models.Utilisateur.est_admin == False,
+            models.Utilisateur.est_invite == False,
+            models.Utilisateur.id != artiste.id
+        ).count()
+
+        # 3. Échanges générés (Salles d'échange + Recherches automatisées, hors Admin)
+        nb_echanges = int(fich.nb_echanges_generes or 0)
+
+        # 4. Vitesse de propagation
+        dt_crea = normaliser_utc(fich.date_creation)
+        nb_jours = max(1, (maintenant - dt_crea).days + 1) if dt_crea else 1
+        nb_liv_init = int(fich.nb_livraisons_initiales or 0)
+        if nb_liv_init == 0 and (nb_bibliotheques > 0 or nb_telechargements_directs > 0):
+            nb_liv_init = 1
+
+        # 5. Température des Recherches actives sur ce titre
+        demande_recherches = _compter_recherches_actives_pour_piste(
+            quetes_actives_publiques, fich.nom_original, artiste.pseudo
+        )
+
+        mot_liv = "livraison" if nb_liv_init <= 1 else "livraisons"
+        mot_bib = "bibliothèque" if nb_bibliotheques <= 1 else "bibliothèques"
+        mot_jour = "jour" if nb_jours <= 1 else "jours"
+
+        if nb_liv_init == 0 and nb_bibliotheques == 0:
+            phrase_prop = "Certifié dans votre coffre privé — prêt à être livré"
+        else:
+            phrase_prop = (
+                f"Parti de {nb_liv_init} {mot_liv} — présent dans "
+                f"{nb_bibliotheques} {mot_bib} en {nb_jours} {mot_jour}"
+            )
+
+        cartes_pistes.append({
+            "fichier_id": fich.id,
+            "nom_fichier": fich.nom_original,
+            "taille_mo": round((fich.taille_octets or 0) / (1024 * 1024), 2),
+            "date": str(fich.date_creation).split()[0] if fich.date_creation else "Récente",
+            "nb_telechargements_directs": nb_telechargements_directs,
+            "nb_bibliotheques": nb_bibliotheques,
+            "nb_echanges_generes": nb_echanges,
+            "nb_livraisons_initiales": nb_liv_init,
+            "nb_jours": nb_jours,
+            "demande_recherches": demande_recherches,
+            "phrase_propagation": phrase_prop
+        })
+
+    mes_liens = db.query(models.LivraisonArtisteLien).filter(
+        models.LivraisonArtisteLien.artiste_id == artiste.id
+    ).order_by(models.LivraisonArtisteLien.date_creation.desc()).limit(40).all()
+
+    fichiers_map = {f.id: f.nom_original for f in mes_fichiers}
+    liens_formates = []
+    for l in mes_liens:
+        nom_f = fichiers_map.get(l.fichier_id)
+        if not nom_f:
+            f_obj = db.query(models.FichierAudio).filter(models.FichierAudio.id == l.fichier_id).first()
+            nom_f = f_obj.nom_original if f_obj else "Morceau"
+        liens_formates.append({
+            "id": l.id,
+            "code": l.code,
+            "nom_fichier": nom_f,
+            "nom_destinataire": l.nom_destinataire or "",
+            "usage_unique": bool(l.usage_unique),
+            "telechargements": l.telechargements,
+            "est_consomme": bool(l.est_consomme),
+            "date": str(l.date_creation).split()[0] if l.date_creation else "Récente"
+        })
+
+    return {
+        "artiste": {
+            "pseudo": artiste.pseudo,
+            "dedicaces_ouvertes": bool(artiste.dedicaces_ouvertes),
+            "message_dedicaces": artiste.message_dedicaces or ""
+        },
+        "recherches_globales_artiste": recherches_globales_artiste,
+        "pistes": cartes_pistes,
+        "liens_livraison": liens_formates
+    }
+
+
+@app.delete("/api/artiste/livraisons/{livraison_id}")
+def supprimer_lien_livraison_artiste(
+    livraison_id: int,
+    artiste: models.Utilisateur = Depends(get_artiste_actuel),
+    db: Session = Depends(get_db)
+):
+    lien = db.query(models.LivraisonArtisteLien).filter(
+        models.LivraisonArtisteLien.id == livraison_id,
+        models.LivraisonArtisteLien.artiste_id == artiste.id
+    ).first()
+    if not lien:
+        raise HTTPException(status_code=404, detail="Lien de livraison introuvable.")
+    fid = lien.fichier_id
+    db.delete(lien)
+    db.flush()
+    compter_references_et_purger_si_orphelin(db, fid)
+    db.commit()
+    return {"statut": "succès"}
+
+
+# Routes publiques & de réclamation pour `/livraison/:code` (client sans compte)
+
+@app.get("/api/livraisons/{code}")
+def consulter_lien_livraison_artiste(code: str, db: Session = Depends(get_db)):
+    livraison = db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.code == code).first()
+    if not livraison:
+        raise HTTPException(status_code=404, detail="Ce lien de livraison n'existe pas ou a été révoqué.")
+
+    if livraison.est_consomme:
+        raise HTTPException(status_code=410, detail="Ce lien à usage unique a déjà été utilisé.")
+
+    artiste = db.query(models.Utilisateur).filter(models.Utilisateur.id == livraison.artiste_id).first()
+    fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == livraison.fichier_id).first()
+    if not fich or not os.path.exists(fich.chemin_disque):
+        raise HTTPException(status_code=404, detail="Le fichier audio n'est plus disponible.")
+
+    return {
+        "code": livraison.code,
+        "nom_fichier": fich.nom_original,
+        "taille_mo": round((fich.taille_octets or 0) / (1024 * 1024), 2),
+        "artiste_pseudo": artiste.pseudo if artiste else "Artiste",
+        "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, fich) or (artiste.pseudo if artiste else None),
+        "dedicaces_ouvertes": bool(artiste and artiste.dedicaces_ouvertes),
+        "message_dedicaces": (artiste.message_dedicaces or "") if artiste else "",
+        "nom_destinataire": livraison.nom_destinataire or "",
+        "usage_unique": bool(livraison.usage_unique),
+        "telechargements": livraison.telechargements,
+        "date_creation": str(livraison.date_creation).split()[0] if livraison.date_creation else "Récente"
+    }
+
+
+@app.get("/api/livraisons/{code}/ecouter")
+def ecouter_extrait_livraison_artiste(code: str, db: Session = Depends(get_db)):
+    livraison = db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.code == code).first()
+    if not livraison:
+        raise HTTPException(status_code=404, detail="Livraison introuvable.")
+    if livraison.est_consomme:
+        raise HTTPException(status_code=410, detail="Ce lien à usage unique a déjà été utilisé.")
+
+    fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == livraison.fichier_id).first()
+    chemin_extrait = obtenir_ou_creer_extrait_20s(fich, db)
+    return FileResponse(
+        path=chemin_extrait,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store"}
+    )
+
+
+@app.get("/api/livraisons/{code}/telecharger")
+def telecharger_livraison_artiste(
+    code: str,
+    request: Request,
+    token: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    livraison = db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.code == code).first()
+    if not livraison:
+        raise HTTPException(status_code=404, detail="Livraison introuvable.")
+    if livraison.est_consomme:
+        raise HTTPException(status_code=410, detail="Ce lien à usage unique a déjà été utilisé.")
+
+    fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == livraison.fichier_id).first()
+    if not fich or not os.path.exists(fich.chemin_disque):
+        raise HTTPException(status_code=404, detail="Fichier audio introuvable.")
+
+    # Invisibilité Fantôme Admin : ne consomme jamais le lien et n'incrémente pas les stats
+    visiteur = obtenir_utilisateur_optionnel(request, db, token)
+    if not (visiteur and visiteur.est_admin):
+        livraison.telechargements += 1
+        if livraison.usage_unique:
+            livraison.est_consomme = True
+        db.commit()
+
+    return FileResponse(path=fich.chemin_disque, filename=fich.nom_original, media_type="application/octet-stream")
+
+
+@app.post("/api/livraisons/{code}/reclamer")
+def reclamer_livraison_dans_bibliotheque(
+    code: str,
+    utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
+    db: Session = Depends(get_db)
+):
+    if utilisateur_actuel.est_invite:
+        raise HTTPException(
+            status_code=403,
+            detail="Créez un compte gratuit ou connectez-vous pour ranger cette livraison dans votre bibliothèque privée."
+        )
+
+    livraison = db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.code == code).first()
+    if not livraison:
+        raise HTTPException(status_code=404, detail="Ce lien de livraison n'existe pas.")
+    if livraison.est_consomme:
+        raise HTTPException(status_code=410, detail="Ce lien à usage unique a déjà été utilisé.")
+
+    fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == livraison.fichier_id).first()
+    if not fich or not os.path.exists(fich.chemin_disque):
+        raise HTTPException(status_code=404, detail="Le fichier audio n'est plus disponible.")
+
+    # Se range en mode Privé (`cachee`) par défaut avec son Tampon Certifié intact
+    entree, _ = lier_fichier_a_bibliotheque_dj(
+        db=db,
+        utilisateur_id=utilisateur_actuel.id,
+        fichier_audio=fich,
+        visibilite="cachee"
+    )
+
+    if not utilisateur_actuel.est_admin:
+        livraison.reclame_par_utilisateur_id = utilisateur_actuel.id
+        if livraison.usage_unique:
+            livraison.est_consomme = True
+
+    db.commit()
+    return {
+        "statut": "succès",
+        "id_piste": entree.id,
+        "nom_fichier": fich.nom_original,
+        "visibilite": entree.visibilite,
+        "message": f"« {fich.nom_original} » a été rangé en mode Privé dans votre bibliothèque."
+    }
 
 
 # ==========================================
@@ -2421,7 +3264,12 @@ def obtenir_donnees_admin(admin: models.Utilisateur = Depends(get_admin_actuel),
 
     nb_djs_inscrits = sum(1 for u in utilisateurs if not u.est_invite)
     nb_quetes_actives = sum(1 for q in quetes if q.statut == "active")
+    nb_demandes_artistes = sum(
+        1 for u in utilisateurs if u.statut_demande_artiste == "en_attente" and not u.est_artiste
+    )
     espace_total_mo = round(sum((f.taille_octets or 0) for f in fichiers_uniques) / (1024 * 1024), 1)
+
+    artistes_verifies_dict = {u.id: u.pseudo for u in utilisateurs if u.est_artiste}
 
     return {
         "stats": {
@@ -2430,7 +3278,8 @@ def obtenir_donnees_admin(admin: models.Utilisateur = Depends(get_admin_actuel),
             "espace_total_mo": espace_total_mo,
             "total_echanges": len(echanges),
             "total_transferts": len(transferts),
-            "total_quetes_actives": nb_quetes_actives
+            "total_quetes_actives": nb_quetes_actives,
+            "demandes_artistes_attente": nb_demandes_artistes
         },
         "utilisateurs": [
             {
@@ -2440,6 +3289,9 @@ def obtenir_donnees_admin(admin: models.Utilisateur = Depends(get_admin_actuel),
                 "est_admin": bool(u.est_admin),
                 "est_invite": bool(u.est_invite),
                 "est_premium": bool(u.est_premium),
+                "est_artiste": bool(u.est_artiste),
+                "statut_demande_artiste": u.statut_demande_artiste or "aucune",
+                "lien_reseau_artiste": u.lien_reseau_artiste or "",
                 "en_quarantaine": bool(u.en_quarantaine),
                 "date": str(u.date_creation).split()[0] if u.date_creation else ""
             } for u in utilisateurs
@@ -2448,6 +3300,7 @@ def obtenir_donnees_admin(admin: models.Utilisateur = Depends(get_admin_actuel),
             {
                 "id": f.id,
                 "nom_fichier": f.nom_original,
+                "artiste_certifie_pseudo": artistes_verifies_dict.get(f.artiste_certifie_id) if f.artiste_certifie_id else None,
                 "hash_court": f.hash_sha256[:12],
                 "taille_mo": round((f.taille_octets or 0) / (1024 * 1024), 2),
                 "proprietaire": users_dict.get(f.premier_uploadeur_id, "Inconnu"),
@@ -2522,6 +3375,59 @@ def basculer_premium_admin(user_id: int, admin: models.Utilisateur = Depends(get
     return {"statut": "succès", "est_premium": bool(user.est_premium)}
 
 
+@app.put("/api/admin/utilisateurs/{user_id}/artiste")
+def gerer_statut_artiste_admin(
+    user_id: int,
+    action: str = Body(..., embed=True),
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db)
+):
+    """
+    Validation manuelle des comptes Artistes par l'administrateur :
+    - `valider` : active `est_artiste = True`, `statut_demande_artiste = 'verifie'` ET `est_premium = True` par défaut.
+    - `refuser` : refuse une demande en attente (`est_artiste = False`, `statut_demande_artiste = 'refuse'`).
+    - `retirer` : retire le statut Artiste Vérifié d'un compte.
+    """
+    user = db.query(models.Utilisateur).filter(models.Utilisateur.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
+
+    if action == "valider":
+        user.est_artiste = True
+        user.statut_demande_artiste = "verifie"
+        user.est_premium = True
+        creer_notification(
+            db,
+            user.id,
+            "Statut Artiste Vérifié activé",
+            "Votre compte Artiste Officiel et votre statut Premium sont actifs. Ouvrez votre Espace Artiste pour livrer vos morceaux certifiés.",
+            "/espace-artiste"
+        )
+    elif action == "refuser":
+        user.est_artiste = False
+        user.statut_demande_artiste = "refuse"
+        creer_notification(
+            db,
+            user.id,
+            "Demande Artiste non retenue",
+            "Votre demande de statut Artiste Vérifié n'a pas pu être confirmée. Vous pouvez préciser votre profil réseau depuis vos paramètres.",
+            "/parametres"
+        )
+    elif action == "retirer":
+        user.est_artiste = False
+        user.statut_demande_artiste = "aucune"
+    else:
+        raise HTTPException(status_code=400, detail="Action invalide (valider, refuser ou retirer).")
+
+    db.commit()
+    return {
+        "statut": "succès",
+        "est_artiste": bool(user.est_artiste),
+        "est_premium": bool(user.est_premium),
+        "statut_demande_artiste": user.statut_demande_artiste
+    }
+
+
 @app.delete("/api/admin/pistes/{fichier_id}")
 def supprimer_piste_admin(fichier_id: int, admin: models.Utilisateur = Depends(get_admin_actuel), db: Session = Depends(get_db)):
     """Suppression Admin globale : retire le fichier physique du serveur pour TOUS les DJs."""
@@ -2531,6 +3437,7 @@ def supprimer_piste_admin(fichier_id: int, admin: models.Utilisateur = Depends(g
 
     db.query(models.EntreeBibliotheque).filter(models.EntreeBibliotheque.fichier_id == fichier_id).delete()
     db.query(models.Transfert).filter(models.Transfert.piste_id == fichier_id).delete()
+    db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.fichier_id == fichier_id).delete()
     db.query(models.PropositionQuete).filter(models.PropositionQuete.fichier_propose_id == fichier_id).delete()
     db.query(models.PropositionQuete).filter(models.PropositionQuete.piste_recompense_id == fichier_id).update({"piste_recompense_id": None})
     db.query(models.Echange).filter(models.Echange.piste_createur_id == fichier_id).update({"piste_createur_id": None})

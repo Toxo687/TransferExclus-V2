@@ -11,6 +11,7 @@ const isLoggedIn = ref(false)
 const pseudo = ref('')
 const isAdmin = ref(false)
 const isPremium = ref(false)
+const isArtiste = ref(false)
 
 const showNotifMenu = ref(false)
 const nonLues = ref(0)
@@ -32,6 +33,7 @@ const rafraichirSessionLocale = async () => {
         pseudo.value = ''
         isAdmin.value = false
         isPremium.value = false
+        isArtiste.value = false
         nonLues.value = 0
         notifications.value = []
         return
@@ -51,6 +53,7 @@ const rafraichirSessionLocale = async () => {
             const me = await res.json()
             isAdmin.value = !!me.est_admin
             isPremium.value = !!me.est_premium
+            isArtiste.value = !!me.est_artiste
         }
     } catch (e) {
         // Hors ligne
@@ -138,6 +141,7 @@ const deconnexion = () => {
     isLoggedIn.value = false
     isAdmin.value = false
     isPremium.value = false
+    isArtiste.value = false
     showNotifMenu.value = false
     dejaInitialise = false
     showToast("Vous avez été déconnecté.", 'info')
@@ -180,12 +184,26 @@ onUnmounted(() => {
                     <UiIcon name="logo" :size="18" />
                 </span>
                 <span class="brand-name">TransferExclus</span>
-                <span v-if="isLoggedIn && isPremium" class="premium-chip">PREMIUM</span>
+                <span v-if="isLoggedIn && isArtiste" class="artiste-chip">
+                    <UiIcon name="badge-check" :size="12" />
+                    <span>ARTISTE</span>
+                </span>
+                <span v-else-if="isLoggedIn && isPremium" class="premium-chip">PREMIUM</span>
             </RouterLink>
 
             <!-- NAVIGATION & CLOCHE À DROITE -->
             <div class="nav-links-group">
                 <template v-if="isLoggedIn">
+                    <RouterLink
+                        v-if="isArtiste"
+                        to="/espace-artiste"
+                        class="profile-btn profile-btn-artiste"
+                        :class="{ 'nav-active-gold': route.path.startsWith('/espace-artiste') }"
+                    >
+                        <UiIcon name="badge-check" :size="16" />
+                        <span>Espace Artiste</span>
+                    </RouterLink>
+
                     <RouterLink
                         to="/recherches"
                         class="profile-btn"
@@ -374,6 +392,25 @@ onUnmounted(() => {
     padding: 3px 8px;
     border-radius: 999px;
     letter-spacing: 0.08em;
+}
+
+.artiste-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: linear-gradient(135deg, rgba(244, 196, 87, 0.2), rgba(80, 227, 128, 0.14));
+    border: 1px solid rgba(244, 196, 87, 0.45);
+    color: #F4C457;
+    font-size: 0.65rem;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 999px;
+    letter-spacing: 0.08em;
+}
+
+.profile-btn-artiste {
+    border-color: rgba(244, 196, 87, 0.28) !important;
+    color: #F4C457 !important;
 }
 
 .nav-links-group {

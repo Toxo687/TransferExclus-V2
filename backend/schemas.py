@@ -1,12 +1,14 @@
 from pydantic import BaseModel
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 
 
 class UtilisateurCreate(BaseModel):
     pseudo: str
     email: str
     mot_de_passe: str
+    demande_artiste: bool = False
+    lien_reseau_artiste: Optional[str] = None
 
 
 class UtilisateurResponse(BaseModel):
@@ -22,6 +24,27 @@ class UtilisateurResponse(BaseModel):
 class UtilisateurLogin(BaseModel):
     email: str
     mot_de_passe: str
+
+
+class DemandeStatutArtisteRequest(BaseModel):
+    lien_reseau_artiste: Optional[str] = None
+
+
+class StatutDedicacesRequest(BaseModel):
+    dedicaces_ouvertes: bool
+    message_dedicaces: Optional[str] = None
+
+
+class AjouterCercleProcheRequest(BaseModel):
+    pseudo: str
+
+
+class LivrerDepuisCoffreArtisteRequest(BaseModel):
+    fichier_id: int
+    pseudos_destinataires: List[str] = []
+    creer_lien_externe: bool = False
+    nom_destinataire_lien: Optional[str] = None
+    lien_usage_unique: bool = True
 
 
 class ModifierEmailRequest(BaseModel):
@@ -55,17 +78,18 @@ class ReglagesBibliothequeRequest(BaseModel):
 
 
 class VisibilitePisteRequest(BaseModel):
-    visibilite: str  # 'publique_echangeable' | 'cachee' | 'visible_non_echangeable'
+    visibilite: str
 
 
 class PisteResponse(BaseModel):
-    id: int  # ID de la ligne bibliotheque du DJ
-    fichier_id: int  # ID unique du fichier physique (fichiers_audio.id)
+    id: int
+    fichier_id: int
     nom_fichier: str
     taille_mo: float = 0.0
     visibilite: str = "publique_echangeable"
     est_public: bool = True
     echange_autorise: bool = True
+    artiste_certifie_pseudo: Optional[str] = None
     date_ajout: datetime
 
     class Config:
@@ -87,11 +111,11 @@ class EchangeResponse(BaseModel):
 
 
 class ChoixPiste(BaseModel):
-    piste_id: int  # Accepte l'ID bibliotheque du DJ (ou fichier_id)
+    piste_id: int
 
 
 class TransfertCreate(BaseModel):
-    piste_id: int  # Accepte l'ID bibliotheque du DJ (ou fichier_id)
+    piste_id: int
     duree_heures: Optional[int] = None
     max_telechargements: Optional[int] = None
 

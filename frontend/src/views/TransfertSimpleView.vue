@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ensureAuthOrGuestToken, isRealAccountLoggedIn } from '../utils/auth'
 import { uploadAudioWithProgress, validerFichierAudio, MAX_UPLOAD_MB } from '../utils/upload'
@@ -16,6 +16,13 @@ const isDragging = ref(false)
 
 const dureeHeures = ref(168)
 const maxTelechargements = ref(0)
+
+const estUsageUnique = computed({
+    get: () => maxTelechargements.value === 1,
+    set: (coche) => {
+        maxTelechargements.value = coche ? 1 : 0
+    }
+})
 
 const isLoadingPistes = ref(false)
 const isSubmitting = ref(false)
@@ -218,6 +225,29 @@ onMounted(() => {
                     </select>
                 </div>
             </div>
+
+            <!-- CASE DIRECTE : LIEN À USAGE UNIQUE (1 SEUL TÉLÉCHARGEMENT) -->
+            <label
+                style="margin-top: 18px; padding: 14px 18px; border-radius: 12px; display: flex; align-items: center; gap: 12px; cursor: pointer; user-select: none; transition: all 0.18s ease;"
+                :style="estUsageUnique
+                    ? 'background: rgba(244, 196, 87, 0.09); border: 1px solid rgba(244, 196, 87, 0.42);'
+                    : 'background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.08);'"
+            >
+                <input
+                    v-model="estUsageUnique"
+                    type="checkbox"
+                    style="width: 18px; height: 18px; accent-color: #F4C457; cursor: pointer; flex-shrink: 0;"
+                    :disabled="isSubmitting"
+                >
+                <div>
+                    <div style="color: #f4f6f5; font-weight: 700; font-size: 0.92rem;">
+                        Lien à usage unique (1 seul téléchargement)
+                    </div>
+                    <div style="color: #98a09c; font-size: 0.8rem; margin-top: 2px;">
+                        Le lien se détruit automatiquement à la seconde où votre destinataire récupère le morceau.
+                    </div>
+                </div>
+            </label>
         </section>
 
         <main class="dashboard">
@@ -250,7 +280,7 @@ onMounted(() => {
                         <select v-model="pisteSelectionneeId" class="custom-select" :disabled="isSubmitting">
                             <option value="">Sélectionnez un morceau ({{ mesPistes.length }})</option>
                             <option v-for="piste in mesPistes" :key="piste.id" :value="piste.id">
-                                {{ piste.nom_fichier }}
+                                {{ piste.nom_fichier }}{{ piste.artiste_certifie_pseudo ? ` — Officiel (${piste.artiste_certifie_pseudo})` : '' }}
                             </option>
                         </select>
                     </div>

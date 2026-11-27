@@ -12,6 +12,8 @@ import ParametresCompteView from '../views/ParametresCompteView.vue'
 import MotDePasseOublieView from '../views/MotDePasseOublieView.vue'
 import AnnuaireView from '../views/AnnuaireView.vue'
 import RecherchesView from '../views/RecherchesView.vue'
+import EspaceArtisteView from '../views/EspaceArtisteView.vue'
+import LivraisonArtisteView from '../views/LivraisonArtisteView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -79,6 +81,16 @@ const router = createRouter({
       path: '/t/:code',
       name: 'transfert',
       component: TransfertView,
+    },
+    {
+      path: '/espace-artiste',
+      name: 'espace-artiste',
+      component: EspaceArtisteView,
+    },
+    {
+      path: '/livraison/:code',
+      name: 'livraison-artiste',
+      component: LivraisonArtisteView,
     },
     {
       path: '/admin',

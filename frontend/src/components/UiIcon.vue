@@ -227,6 +227,27 @@ defineProps({
             <polygon points="17 10 22 7 22 17 17 14 17 10" />
         </template>
 
+        <template v-else-if="name === 'badge-check'">
+            <path d="M12 2.5l2.4 1.8 3-.3.9 2.9 2.5 1.7-1.2 2.8 1.2 2.8-2.5 1.7-.9 2.9-3-.3L12 20.3l-2.4-1.8-3 .3-.9-2.9-2.5-1.7 1.2-2.8-1.2-2.8 2.5-1.7.9-2.9 3 .3L12 2.5z" />
+            <path d="m8.8 11.6 2.1 2.1 4.4-4.4" />
+        </template>
+
+        <template v-else-if="name === 'send'">
+            <line x1="22" y1="2" x2="11" y2="13" />
+            <polygon points="22 2 15 22 11 13 2 9 22 2" />
+        </template>
+
+        <template v-else-if="name === 'bar-chart'">
+            <line x1="18" y1="20" x2="18" y2="10" />
+            <line x1="12" y1="20" x2="12" y2="4" />
+            <line x1="6" y1="20" x2="6" y2="14" />
+        </template>
+
+        <template v-else-if="name === 'smartphone'">
+            <rect x="6" y="2" width="12" height="20" rx="2.5" />
+            <line x1="12" y1="18" x2="12.01" y2="18" />
+        </template>
+
         <template v-else-if="name === 'logout'">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
             <polyline points="16 17 21 12 16 7" />

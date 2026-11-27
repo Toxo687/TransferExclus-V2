@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import { uploadAudioWithProgress, MAX_UPLOAD_MB } from '../utils/upload'
 import { showToast, askConfirm } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
+import CertifiedStamp from '../components/CertifiedStamp.vue'
 
 const router = useRouter()
 const pseudo = ref(localStorage.getItem('pseudo') || 'Invité')
@@ -12,6 +13,7 @@ const token = localStorage.getItem('token')
 const pistes = ref([])
 const bibliothequePublique = ref(true)
 const estPremium = ref(true)
+const estArtiste = ref(false)
 const rendPubliqueUpload = ref(true)
 
 const isUploading = ref(false)
@@ -40,6 +42,7 @@ const chargerDonnees = async () => {
             const me = await resMoi.json()
             bibliothequePublique.value = !!me.bibliotheque_publique
             estPremium.value = !!me.est_premium
+            estArtiste.value = !!me.est_artiste
         }
 
         if (resPistes.ok) {
@@ -50,6 +53,7 @@ const chargerDonnees = async () => {
                 nom: p.nom_fichier,
                 tailleMo: p.taille_mo || 0,
                 visibilite: p.visibilite || 'publique_echangeable',
+                artisteCertifie: p.artiste_certifie_pseudo || '',
                 date: p.date_ajout.split('T')[0]
             }))
         }
@@ -363,7 +367,10 @@ const iconeVisibilite = (vis) => {
                                     <UiIcon :name="iconeVisibilite(piste.visibilite)" :size="17" />
                                 </div>
                                 <div>
-                                    <div style="color: #f4f6f5; font-weight: 600; line-height: 1.4; word-break: break-word;">{{ piste.nom }}</div>
+                                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                        <span style="color: #f4f6f5; font-weight: 600; line-height: 1.4; word-break: break-word;">{{ piste.nom }}</span>
+                                        <CertifiedStamp :artiste="piste.artisteCertifie" compact />
+                                    </div>
                                     <div class="mono" style="color: #626965; font-size: 0.75rem; margin-top: 3px;">
                                         Ajouté le {{ piste.date }}<template v-if="piste.tailleMo"> • {{ piste.tailleMo }} Mo</template>
                                     </div>

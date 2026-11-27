@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { showToast, askConfirm } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
+import CertifiedStamp from '../components/CertifiedStamp.vue'
 
 const pseudo = ref(localStorage.getItem('pseudo') || 'Invité')
 const historique = ref([])
@@ -206,8 +207,9 @@ onMounted(() => {
                                     <UiIcon name="music" :size="18" />
                                 </div>
                                 <div>
-                                    <div style="color: #f4f6f5; font-weight: 600; word-break: break-word; margin-bottom: 6px;">
-                                        {{ t.nom_fichier }}
+                                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
+                                        <span style="color: #f4f6f5; font-weight: 600; word-break: break-word;">{{ t.nom_fichier }}</span>
+                                        <CertifiedStamp :artiste="t.artiste_certifie_pseudo" compact />
                                     </div>
                                     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                                         <span class="mono" style="color: #50E380; font-weight: 700; letter-spacing: 0.08em; background: rgba(80, 227, 128, 0.1); padding: 2px 9px; border-radius: 6px; font-size: 0.85rem;">
