@@ -8,16 +8,18 @@ import UiIcon from '../components/UiIcon.vue'
 const router = useRouter()
 const route = useRoute()
 
+const ongletMobile = ref('echange') // 'echange' | 'transfert'
 const codeEchange = ref('')
 const codeTransfert = ref('')
 const nomEchange = ref('')
 
 const isLoggedIn = ref(false)
+const isCreatingRoom = ref(false)
 const errorMessage = ref('')
-const showModal = ref(false)
 
 const creerEchange = async () => {
     errorMessage.value = ''
+    isCreatingRoom.value = true
 
     try {
         const tokenActif = await ensureAuthOrGuestToken()
@@ -41,28 +43,20 @@ const creerEchange = async () => {
     } catch (error) {
         errorMessage.value = "Impossible de contacter le serveur."
         showToast(errorMessage.value, 'error')
+    } finally {
+        isCreatingRoom.value = false
     }
 }
 
 const rejoindreEchange = () => {
-    if (codeEchange.value) {
+    if (codeEchange.value.trim()) {
         router.push(`/e/${codeEchange.value.trim().toUpperCase()}`)
     }
 }
 
 const chercherTransfert = () => {
-    if (codeTransfert.value) {
+    if (codeTransfert.value.trim()) {
         router.push(`/t/${codeTransfert.value.trim().toUpperCase()}`)
-    }
-}
-
-const continuerInvite = async () => {
-    sessionStorage.setItem('mode_invite', 'true')
-    showModal.value = false
-    try {
-        await ensureAuthOrGuestToken()
-    } catch (e) {
-        // Réessaiera automatiquement à l'entrée d'une salle
     }
 }
 
@@ -79,204 +73,623 @@ onMounted(() => {
         if (erreur === 'echange_invalide') {
             errorMessage.value = "Ce code d'échange n'existe pas."
         } else if (erreur === 'salle_pleine') {
-            errorMessage.value = "Cette salle d'échange affiche déjà complet (2 participants maximum)."
+            errorMessage.value = "Cette salle affiche déjà complet (2 participants maximum)."
         } else if (erreur === 'transfert_invalide') {
-            errorMessage.value = "Ce code de téléchargement est invalide ou introuvable."
+            errorMessage.value = "Ce code de transfert est invalide ou introuvable."
         } else if (erreur === 'transfert_expire') {
-            errorMessage.value = "Ce lien de transfert a expiré ou a atteint sa limite de téléchargements."
+            errorMessage.value = "Ce lien de transfert a expiré ou a déjà été utilisé."
         } else if (erreur === 'quarantaine') {
-            errorMessage.value = "Votre compte est actuellement placé en quarantaine."
+            errorMessage.value = "Votre compte est actuellement suspendu."
         }
         if (errorMessage.value) {
             showToast(errorMessage.value, 'error', 5000)
         }
         router.replace({ path: '/' })
     }
-
-    const aChoisiInvite = sessionStorage.getItem('mode_invite')
-    if (!isLoggedIn.value && !aChoisiInvite) {
-        showModal.value = true
-    }
 })
 </script>
 
 <template>
-    <div class="base44-theme home-wrapper">
+    <div class="home-wrapper">
+        <!-- INTRO SOLAIRE & DIRECTE -->
+        <header class="home-hero">
+            <h1>Faites tourner vos exclus,<br><span class="hero-warm-accent">en toute confiance.</span></h1>
+            <p>
+                Écoutez un extrait serveur de 20 secondes avant de valider. Aucun fichier complet ne sort tant que les deux DJs n'ont pas donné leur accord.
+            </p>
 
-        <header class="main-header" style="margin-top: 24px;">
-            <div class="eyebrow-tag eyebrow-gold">
-                <UiIcon name="shield" :size="14" />
-                <span>Tiers de confiance audio pour DJs</span>
-            </div>
-
-            <h1>Échangez vos musiques,<br><span class="highlight">en toute sécurité et équitablement.</span></h1>
-            <p>Les deux parties importent un morceau. Aucun fichier ne se déverrouille tant que chaque personne n'a pas confirmé que c'est la bonne musique. Un extrait sécurisé de 20 secondes vous est proposé en attendant.</p>
-
-            <div v-if="errorMessage" style="background: rgba(227, 80, 80, 0.08); border: 1px solid rgba(227, 80, 80, 0.35); color: #E35050; text-align: center; padding: 14px 20px; font-weight: 600; border-radius: 12px; max-width: 680px; margin: 28px auto 0 auto; display: flex; align-items: center; justify-content: center; gap: 10px;">
-                <UiIcon name="alert" :size="18" />
+            <div v-if="errorMessage" class="home-alert">
+                <UiIcon name="alert" :size="17" />
                 <span>{{ errorMessage }}</span>
             </div>
         </header>
 
-        <!-- SECTION 1 : L'ÉCHANGE SÉCURISÉ EN DIRECT -->
-        <main class="dashboard">
-            <div class="card card-yellow">
-                <div class="card-title">
-                    <div class="icon icon-yellow">
-                        <UiIcon name="exchange" :size="20" />
-                    </div>
-                    <h2>Démarrer un échange</h2>
-                </div>
-                <p>Créez une salle privée, déposez votre exclusivité et partagez le code à 6 caractères.</p>
-
-                <form @submit.prevent="creerEchange" class="exchange-form">
-                    <input type="text" v-model="nomEchange" placeholder="Donnez-lui un nom (optionnel)" class="input-field yellow-focus">
-                    <button type="submit" class="btn btn-yellow">
-                        <span>Créer l'échange</span>
-                        <UiIcon name="arrow-right" :size="17" />
-                    </button>
-                </form>
+        <!-- SWITCH TACTILE SUR MOBILE UNIQUEMENT -->
+        <div class="mobile-mode-switcher">
+            <div class="segmented-tabs" style="width: 100%;">
+                <button
+                    type="button"
+                    class="seg-btn"
+                    style="flex: 1;"
+                    :class="{ 'is-active': ongletMobile === 'echange' }"
+                    @click="ongletMobile = 'echange'"
+                >
+                    <UiIcon name="exchange" :size="15" />
+                    <span>Échange sécurisé</span>
+                </button>
+                <button
+                    type="button"
+                    class="seg-btn seg-lagoon"
+                    style="flex: 1;"
+                    :class="{ 'is-active-lagoon': ongletMobile === 'transfert' }"
+                    @click="ongletMobile = 'transfert'"
+                >
+                    <UiIcon name="upload" :size="15" />
+                    <span>Transfert simple</span>
+                </button>
             </div>
-
-            <div class="card card-green">
-                <div class="card-title">
-                    <div class="icon icon-green">
-                        <UiIcon name="lock" :size="20" />
-                    </div>
-                    <h2>Rejoindre un échange</h2>
-                </div>
-                <p>Saisissez le code d'invitation reçu pour accéder à la salle et pré-écouter l'extrait.</p>
-
-                <form @submit.prevent="rejoindreEchange" class="exchange-form">
-                    <input type="text" v-model="codeEchange" placeholder="Code à 6 caractères (ex. C5TAHD)" class="input-field green-focus mono" maxlength="6" style="text-transform: uppercase;" required>
-                    <button type="submit" class="btn btn-green">
-                        <span>Rejoindre la salle</span>
-                        <UiIcon name="arrow-right" :size="17" />
-                    </button>
-                </form>
-            </div>
-        </main>
-
-        <!-- SECTION 2 : LE TRANSFERT DIRECT -->
-        <div class="section-heading">
-            <h2>Transfert Simple (Direct)</h2>
         </div>
 
-        <main class="dashboard">
-            <div class="card card-yellow" style="display: flex; flex-direction: column; justify-content: space-between;">
-                <div>
-                    <div class="card-title">
-                        <div class="icon icon-yellow">
-                            <UiIcon name="upload" :size="20" />
-                        </div>
-                        <h3>Offrir une piste</h3>
+        <!-- CONSOLE PRINCIPALE : 2 PANNEAUX CHALEUREUX (CODES REGROUPÉS DEDANS) -->
+        <main class="studio-console-grid">
+            <!-- MODULE 1 : ÉCHANGE SÉCURISÉ (AMBIANCE SOLEIL MANGUE-CORAIL) -->
+            <section class="console-panel panel-sunset" :class="{ 'is-hidden-mobile': ongletMobile !== 'echange' }">
+                <div class="panel-head">
+                    <div class="panel-badge badge-sunset">
+                        <UiIcon name="exchange" :size="18" />
                     </div>
-                    <p>Générez un lien de téléchargement direct temporaire avec pré-écoute de 20 secondes, sans contrepartie.</p>
-                </div>
-                <RouterLink to="/transfert-simple" class="btn btn-yellow" style="width: 100%; margin-top: 28px;">
-                    <span>Créer un lien de transfert</span>
-                    <UiIcon name="arrow-right" :size="17" />
-                </RouterLink>
-            </div>
-
-            <div class="card card-green">
-                <div class="card-title">
-                    <div class="icon icon-green">
-                        <UiIcon name="download" :size="20" />
+                    <div>
+                        <h2>Échange sécurisé</h2>
+                        <p>Salle 1 contre 1 avec double validation simultanée.</p>
                     </div>
-                    <h3>Télécharger une piste</h3>
                 </div>
-                <p>Entrez un code secret à 8 caractères pour écouter l'aperçu et récupérer le fichier complet.</p>
 
-                <form @submit.prevent="chercherTransfert" class="exchange-form">
-                    <input type="text" v-model="codeTransfert" placeholder="Code à 8 caractères (ex. A1B2C3D4)" class="input-field green-focus mono" maxlength="8" style="text-transform: uppercase;" required>
-                    <button type="submit" class="btn btn-green">
-                        <span>Accéder au fichier</span>
-                        <UiIcon name="arrow-right" :size="17" />
+                <!-- SAISIE DE CODE REGROUPÉE DIRECTEMENT DANS LA CARTE -->
+                <div class="quick-code-block">
+                    <label class="micro-label" for="input-code-echange">Rejoindre une salle avec un code</label>
+                    <form @submit.prevent="rejoindreEchange" class="inline-code-form">
+                        <input
+                            id="input-code-echange"
+                            type="text"
+                            v-model="codeEchange"
+                            placeholder="CODE 6 LETTRES"
+                            class="input-field mono code-input"
+                            maxlength="6"
+                            autocomplete="off"
+                            autocapitalize="characters"
+                            required
+                        >
+                        <button type="submit" class="btn btn-ghost code-submit-btn" :disabled="!codeEchange.trim()">
+                            <span>Entrer</span>
+                            <UiIcon name="arrow-right" :size="15" />
+                        </button>
+                    </form>
+                </div>
+
+                <div class="panel-or-sep">
+                    <span>ou lancer un nouvel échange</span>
+                </div>
+
+                <form @submit.prevent="creerEchange" class="create-room-form">
+                    <input
+                        type="text"
+                        v-model="nomEchange"
+                        placeholder="Nom de la session (ex : Shatta Dubplate)"
+                        class="input-field"
+                    >
+                    <button type="submit" class="btn btn-primary" style="width: 100%;" :disabled="isCreatingRoom">
+                        <span>{{ isCreatingRoom ? 'Ouverture...' : 'Créer une salle privée' }}</span>
+                        <UiIcon name="arrow-right" :size="16" />
                     </button>
                 </form>
-            </div>
+            </section>
+
+            <!-- MODULE 2 : TRANSFERT SIMPLE (AMBIANCE EAU LAGON TURQUOISE) -->
+            <section class="console-panel panel-lagoon" :class="{ 'is-hidden-mobile': ongletMobile !== 'transfert' }">
+                <div class="panel-head">
+                    <div class="panel-badge badge-lagoon">
+                        <UiIcon name="upload" :size="18" />
+                    </div>
+                    <div>
+                        <h2>Transfert simple</h2>
+                        <p>Envoyez ou récupérez un son par lien ou QR code.</p>
+                    </div>
+                </div>
+
+                <!-- SAISIE DE CODE 8 CARACTÈRES REGROUPÉE DANS LA CARTE -->
+                <div class="quick-code-block">
+                    <label class="micro-label" for="input-code-transfert">Récupérer un son avec un code</label>
+                    <form @submit.prevent="chercherTransfert" class="inline-code-form">
+                        <input
+                            id="input-code-transfert"
+                            type="text"
+                            v-model="codeTransfert"
+                            placeholder="CODE 8 CARACTÈRES"
+                            class="input-field green-focus mono code-input"
+                            maxlength="8"
+                            autocomplete="off"
+                            autocapitalize="characters"
+                            required
+                        >
+                        <button type="submit" class="btn btn-ghost code-submit-btn" :disabled="!codeTransfert.trim()">
+                            <span>Ouvrir</span>
+                            <UiIcon name="arrow-right" :size="15" />
+                        </button>
+                    </form>
+                </div>
+
+                <div class="panel-or-sep">
+                    <span>ou envoyer une piste</span>
+                </div>
+
+                <div class="transfer-cta-box">
+                    <p>
+                        Partagez un morceau avec pré-écoute de 20s, expiration automatique et option de lien à usage unique.
+                    </p>
+                    <RouterLink to="/transfert-simple" class="btn btn-lagoon" style="width: 100%;">
+                        <UiIcon name="link" :size="16" />
+                        <span>Envoyer un morceau</span>
+                    </RouterLink>
+                </div>
+            </section>
         </main>
 
-        <!-- SECTION 3 : FONCTIONNEMENT EN 4 ÉTAPES -->
-        <section class="steps-container">
-            <div class="step">
-                <div class="step-top">
-                    <span class="step-number">01</span>
-                    <div class="step-icon">
-                        <UiIcon name="folder" :size="18" />
-                    </div>
-                </div>
-                <h3>Dépôt des pistes</h3>
-                <p>Chaque participant sélectionne ou importe le fichier audio qu'il souhaite échanger.</p>
+        <!-- SECTION COMMUNAUTÉ : DONNER ENVIE DE RESTER ET FOUILLER LES BACS -->
+        <section class="community-hub">
+            <div class="community-hub-head">
+                <h2>Explorez les bacs de la communauté</h2>
+                <span v-if="!isLoggedIn" class="community-sub">Inscription gratuite en 15 secondes</span>
             </div>
 
-            <div class="step">
-                <div class="step-top">
-                    <span class="step-number">02</span>
-                    <div class="step-icon">
-                        <UiIcon name="waveform" :size="18" />
+            <div class="community-cards-grid">
+                <RouterLink to="/annuaire" class="explore-card explore-lagoon">
+                    <div class="explore-top">
+                        <span class="explore-icon icon-lagoon">
+                            <UiIcon name="users" :size="19" />
+                        </span>
+                        <span class="explore-tag tag-lagoon">Catalogues & Dédicaces</span>
                     </div>
-                </div>
-                <h3>Aperçu de 20s</h3>
-                <p>Écoutez un extrait tronqué côté serveur pour vérifier la qualité et la version du morceau.</p>
-            </div>
+                    <h3>Annuaire des DJs & Artistes</h3>
+                    <p>Parcourez les playlists publiques, repérez les exclusivités certifiées et voyez quels artistes ont leurs dédicaces ouvertes.</p>
+                    <span class="explore-cta">
+                        <span>Parcourir l'annuaire</span>
+                        <UiIcon name="arrow-right" :size="15" />
+                    </span>
+                </RouterLink>
 
-            <div class="step">
-                <div class="step-top">
-                    <span class="step-number">03</span>
-                    <div class="step-icon">
-                        <UiIcon name="check" :size="18" />
+                <RouterLink :to="isLoggedIn ? '/bibliotheque' : '/creation-compte'" class="explore-card explore-sunset">
+                    <div class="explore-top">
+                        <span class="explore-icon icon-sunset">
+                            <UiIcon name="disc" :size="19" />
+                        </span>
+                        <span class="explore-tag tag-sunset">Coffre DJ personnel</span>
                     </div>
-                </div>
-                <h3>Double validation</h3>
-                <p>Chaque DJ verrouille son accord. Les masters complets restent protégés jusque-là.</p>
-            </div>
-
-            <div class="step">
-                <div class="step-top">
-                    <span class="step-number">04</span>
-                    <div class="step-icon">
-                        <UiIcon name="unlock" :size="18" />
-                    </div>
-                </div>
-                <h3>Déblocage simultané</h3>
-                <p>Dès les deux confirmations enregistrées, le téléchargement croisé est déverrouillé.</p>
+                    <h3>Votre bibliothèque d'exclus</h3>
+                    <p>Rangez vos dubplates, choisissez quels morceaux sont publics ou privés, et déposez vos pistes en salle en un seul geste.</p>
+                    <span class="explore-cta cta-sunset">
+                        <span>{{ isLoggedIn ? 'Ouvrir ma bibliothèque' : 'Créer mon espace DJ' }}</span>
+                        <UiIcon name="arrow-right" :size="15" />
+                    </span>
+                </RouterLink>
             </div>
         </section>
 
-        <!-- MODALE D'ACCUEIL -->
-        <div v-if="showModal" class="modal-overlay" style="display: flex;">
-            <div class="modal-content">
-                <div class="icon icon-yellow" style="margin: 0 auto 18px auto; width: 48px; height: 48px;">
-                    <UiIcon name="disc" :size="22" />
-                </div>
-                <h2 style="color: #f4f6f5; margin-bottom: 10px; font-size: 1.4rem;">Bienvenue sur TransferExclus</h2>
-                <p style="margin-bottom: 28px; font-size: 0.92rem; color: #98a09c; line-height: 1.6;">
-                    Connectez-vous pour débloquer votre Bibliothèque Personnelle, publier vos recherches musicales et échanger vos exclusivités en 1 clic.
-                </p>
-
-                <RouterLink to="/creation-compte" class="btn btn-yellow" style="width: 100%; margin-bottom: 12px;">
-                    Créer un compte
-                </RouterLink>
-
-                <RouterLink to="/connexion" class="btn btn-ghost" style="width: 100%; margin-bottom: 16px;">
-                    Se connecter
-                </RouterLink>
-
-                <button @click="continuerInvite" class="btn btn-guest">Continuer en tant qu'invité</button>
+        <!-- BANDEAU INVITÉ SI DÉCONNECTÉ -->
+        <section v-if="!isLoggedIn" class="guest-strip">
+            <div class="guest-strip-text">
+                <strong>De passage ?</strong> Vous pouvez utiliser les salles et transferts immédiatement, ou créer votre profil DJ pour sauvegarder vos exclusivités.
             </div>
-        </div>
-
-        <!-- PIED DE PAGE -->
-        <footer class="footer-note" style="width: 100%; margin-top: auto; padding: 64px 20px 16px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px;">
-            <div style="display: flex; align-items: center; gap: 10px;">
-                <span style="width: 26px; height: 26px; border-radius: 7px; background: rgba(244, 196, 87, 0.12); border: 1px solid rgba(244, 196, 87, 0.25); color: #F4C457; display: flex; align-items: center; justify-content: center;">
-                    <UiIcon name="logo" :size="14" />
-                </span>
-                <span style="color: #f4f6f5; font-weight: 700; font-size: 0.92rem;">TransferExclus</span>
+            <div class="guest-strip-actions">
+                <RouterLink to="/connexion" class="btn btn-ghost" style="padding: 9px 14px !important; min-height: 38px;">
+                    Connexion
+                </RouterLink>
+                <RouterLink to="/creation-compte" class="btn btn-primary" style="padding: 9px 14px !important; min-height: 38px;">
+                    Créer mon compte
+                </RouterLink>
             </div>
-            <p style="margin: 0;">&copy; 2026 TransferExclus. Tous droits réservés.</p>
-        </footer>
+        </section>
     </div>
 </template>
+
+<style scoped>
+.home-hero {
+    margin-bottom: 26px;
+}
+
+.home-hero h1 {
+    font-size: clamp(1.9rem, 4.1vw, 2.75rem);
+    line-height: 1.09;
+    letter-spacing: -0.036em;
+    margin-bottom: 10px;
+}
+
+.hero-warm-accent {
+    background: linear-gradient(95deg, #FF7849 0%, #FFC04D 55%, #15CBB8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.home-hero p {
+    font-size: 0.95rem;
+    color: var(--text-secondary);
+    max-width: 550px;
+    line-height: 1.58;
+}
+
+.home-alert {
+    margin-top: 16px;
+    background: var(--accent-danger-soft);
+    border: 1px solid rgba(255, 90, 95, 0.3);
+    color: #FF7A7E;
+    padding: 12px 15px;
+    border-radius: 12px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.mobile-mode-switcher {
+    display: none;
+    margin-bottom: 14px;
+}
+
+.seg-btn.is-active-lagoon {
+    background: var(--accent-lagoon-grad);
+    color: #04221F;
+    box-shadow: 0 4px 14px rgba(21, 203, 184, 0.26);
+}
+
+.studio-console-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: stretch;
+}
+
+.console-panel {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(180deg, rgba(22, 34, 44, 0.9) 0%, rgba(15, 25, 33, 0.94) 100%);
+    border: 1px solid var(--border-subtle);
+    border-radius: 20px;
+    padding: 26px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 18px 44px rgba(3, 8, 12, 0.38), inset 0 1px 0 rgba(255, 248, 238, 0.05);
+}
+
+.panel-sunset {
+    background-image:
+        radial-gradient(circle at 100% 0%, rgba(255, 118, 71, 0.12), transparent 55%),
+        linear-gradient(180deg, rgba(23, 34, 44, 0.92) 0%, rgba(15, 25, 33, 0.95) 100%);
+    border-color: rgba(255, 165, 59, 0.2);
+}
+
+.panel-lagoon {
+    background-image:
+        radial-gradient(circle at 100% 0%, rgba(21, 203, 184, 0.12), transparent 55%),
+        linear-gradient(180deg, rgba(20, 35, 44, 0.92) 0%, rgba(15, 25, 33, 0.95) 100%);
+    border-color: rgba(21, 203, 184, 0.2);
+}
+
+.panel-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 13px;
+    margin-bottom: 20px;
+}
+
+.panel-badge {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.badge-sunset {
+    background: rgba(255, 138, 66, 0.15);
+    border: 1px solid rgba(255, 152, 63, 0.32);
+    color: #FFB042;
+}
+
+.badge-lagoon {
+    background: rgba(21, 203, 184, 0.15);
+    border: 1px solid rgba(21, 203, 184, 0.32);
+    color: #15CBB8;
+}
+
+.panel-head h2 {
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin: 0 0 3px 0;
+}
+
+.panel-head p {
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+    margin: 0;
+}
+
+.quick-code-block {
+    background: rgba(10, 17, 23, 0.72);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    padding: 13px;
+}
+
+.micro-label {
+    display: block;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+}
+
+.inline-code-form {
+    display: flex;
+    gap: 8px;
+}
+
+.code-input {
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-weight: 700;
+    background: var(--bg-surface) !important;
+}
+
+.code-submit-btn {
+    flex-shrink: 0;
+    padding: 0 16px !important;
+}
+
+.panel-or-sep {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 18px 0;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.panel-or-sep::before,
+.panel-or-sep::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border-subtle);
+}
+
+.create-room-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: auto;
+}
+
+.transfer-cta-box {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.transfer-cta-box p {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    line-height: 1.55;
+    margin: 0;
+}
+
+/* ESPACE EXPLORATION COMMUNAUTAIRE */
+.community-hub {
+    margin-top: 34px;
+}
+
+.community-hub-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+
+.community-hub-head h2 {
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.community-sub {
+    font-size: 0.78rem;
+    color: var(--accent-sun);
+    font-weight: 600;
+}
+
+.community-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.explore-card {
+    text-decoration: none;
+    border-radius: 18px;
+    padding: 22px;
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.explore-card:hover {
+    transform: translateY(-2px);
+}
+
+.explore-lagoon {
+    background: radial-gradient(circle at 0% 0%, rgba(21, 203, 184, 0.14), transparent 60%), rgba(17, 29, 38, 0.88);
+    border-color: rgba(21, 203, 184, 0.22);
+}
+
+.explore-lagoon:hover {
+    border-color: rgba(21, 203, 184, 0.45);
+}
+
+.explore-sunset {
+    background: radial-gradient(circle at 0% 0%, rgba(255, 122, 69, 0.15), transparent 60%), rgba(20, 29, 37, 0.88);
+    border-color: rgba(255, 165, 59, 0.22);
+}
+
+.explore-sunset:hover {
+    border-color: rgba(255, 165, 59, 0.45);
+}
+
+.explore-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 2px;
+}
+
+.explore-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.icon-lagoon {
+    background: rgba(21, 203, 184, 0.16);
+    color: #15CBB8;
+}
+
+.icon-sunset {
+    background: rgba(255, 138, 66, 0.16);
+    color: #FFB042;
+}
+
+.explore-tag {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+}
+
+.tag-lagoon {
+    background: rgba(21, 203, 184, 0.12);
+    color: #15CBB8;
+}
+
+.tag-sunset {
+    background: rgba(255, 165, 59, 0.14);
+    color: #FFC04D;
+}
+
+.explore-card h3 {
+    font-size: 1.04rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.explore-card p {
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+    line-height: 1.55;
+    margin: 0;
+}
+
+.explore-cta {
+    margin-top: auto;
+    padding-top: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.83rem;
+    font-weight: 700;
+    color: #15CBB8;
+}
+
+.cta-sunset {
+    color: #FFB042;
+}
+
+.guest-strip {
+    margin-top: 20px;
+    padding: 15px 18px;
+    border-radius: 15px;
+    background: rgba(18, 29, 38, 0.78);
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.guest-strip-text {
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+    flex: 1;
+    min-width: 220px;
+}
+
+.guest-strip-text strong {
+    color: var(--accent-sun);
+}
+
+.guest-strip-actions {
+    display: flex;
+    gap: 8px;
+}
+
+@media (max-width: 820px) {
+    .home-hero {
+        margin-bottom: 18px;
+    }
+
+    .mobile-mode-switcher {
+        display: block;
+    }
+
+    .studio-console-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .console-panel {
+        padding: 20px 16px;
+    }
+
+    .console-panel.is-hidden-mobile {
+        display: none;
+    }
+
+    .community-cards-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    .explore-card {
+        padding: 18px 16px;
+    }
+
+    .guest-strip {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .guest-strip-actions .btn {
+        flex: 1;
+    }
+}
+</style>

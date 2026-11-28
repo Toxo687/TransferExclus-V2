@@ -85,18 +85,22 @@ const inscrireUtilisateur = async () => {
 </script>
 
 <template>
-    <div class="page-shell" style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
-        <div class="card card-yellow" style="max-width: 470px; width: 100%;">
-            <div class="card-title" style="justify-content: center; margin-bottom: 20px;">
-                <div class="icon icon-yellow">
-                    <UiIcon name="user" :size="20" />
-                </div>
-                <h2>Créer un compte</h2>
-            </div>
+    <div class="page-shell" style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100dvh - 80px);">
+        <div style="width: 100%; max-width: 430px;">
+            <RouterLink to="/" style="display: inline-flex; align-items: center; gap: 9px; text-decoration: none; margin-bottom: 24px;">
+                <span style="width: 29px; height: 29px; border-radius: 8px; background: linear-gradient(135deg, #FF6B47, #FFA53B); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;">
+                    <UiIcon name="logo" :size="15" />
+                </span>
+                <span style="color: #FAF6F0; font-weight: 700; font-size: 0.98rem; font-family: 'Space Grotesk', sans-serif;">TransferExclus</span>
+            </RouterLink>
+
+            <div class="card">
+                <h1 style="font-size: 1.45rem; margin-bottom: 6px;">Créer un compte</h1>
+                <p style="margin-bottom: 20px; font-size: 0.88rem;">Gratuit, sans publicité et pensé pour l'échange sécurisé.</p>
 
             <div
                 v-if="codeLivraison"
-                style="background: rgba(80, 227, 128, 0.08); border: 1px solid rgba(80, 227, 128, 0.3); color: #d8f8e3; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.85rem; line-height: 1.5;"
+                style="background: rgba(21, 203, 184, 0.08); border: 1px solid rgba(21, 203, 184, 0.3); color: #d8f8e3; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.85rem; line-height: 1.5;"
             >
                 Après votre inscription et connexion, votre livraison certifiée sera automatiquement rangée en mode <strong>Privé</strong> dans votre bibliothèque.
             </div>
@@ -118,8 +122,8 @@ const inscrireUtilisateur = async () => {
                         <span class="artist-check-visual">
                             <UiIcon v-if="demandeArtiste" name="check" :size="13" :stroke-width="2.6" />
                         </span>
-                        <span style="display: flex; align-items: center; gap: 7px; font-weight: 700; color: #f4f6f5; font-size: 0.92rem;">
-                            <UiIcon name="badge-check" :size="16" style="color: #F4C457;" />
+                        <span style="display: flex; align-items: center; gap: 7px; font-weight: 700; color: #FAF6F0; font-size: 0.92rem;">
+                            <UiIcon name="badge-check" :size="16" style="color: #FFC04D;" />
                             <span>Je suis artiste</span>
                         </span>
                     </label>
@@ -132,7 +136,7 @@ const inscrireUtilisateur = async () => {
                             class="input-field yellow-focus"
                             style="font-size: 16px;"
                         >
-                        <p style="font-size: 0.78rem; color: #98a09c; margin: 0; line-height: 1.45;">
+                        <p style="font-size: 0.78rem; color: #9FB2BF; margin: 0; line-height: 1.45;">
                             Votre compte fonctionnera normalement dès maintenant. L'Espace Artiste et le Tampon Certifié s'activeront dès validation manuelle par l'administration.
                         </p>
                     </div>
@@ -143,14 +147,14 @@ const inscrireUtilisateur = async () => {
                     <input
                         v-model="accepteCgu"
                         type="checkbox"
-                        style="width: 18px; height: 18px; accent-color: #50E380; cursor: pointer; flex-shrink: 0; margin-top: 2px;"
+                        style="width: 18px; height: 18px; accent-color: #15CBB8; cursor: pointer; flex-shrink: 0; margin-top: 2px;"
                         required
                     >
                     <span style="font-size: 0.84rem; color: #c2c8c5; line-height: 1.45;">
                         J'accepte les
-                        <RouterLink to="/cgu" target="_blank" style="color: #F4C457; font-weight: 700; text-decoration: underline;">CGU</RouterLink>
+                        <RouterLink to="/cgu" target="_blank" style="color: #FFC04D; font-weight: 700; text-decoration: underline;">CGU</RouterLink>
                         et la
-                        <RouterLink to="/confidentialite" target="_blank" style="color: #50E380; font-weight: 700; text-decoration: underline;">Politique de confidentialité</RouterLink>
+                        <RouterLink to="/confidentialite" target="_blank" style="color: #15CBB8; font-weight: 700; text-decoration: underline;">Politique de confidentialité</RouterLink>
                     </span>
                 </label>
 
@@ -160,14 +164,9 @@ const inscrireUtilisateur = async () => {
                 </button>
             </form>
 
-            <div style="text-align: center; margin-top: 26px; display: flex; flex-direction: column; gap: 12px;">
-                <RouterLink :to="codeLivraison ? `/connexion?livraison=${encodeURIComponent(codeLivraison)}` : '/connexion'" style="color: #98a09c; text-decoration: none; font-size: 0.9rem;">
-                    Déjà inscrit ? <span style="color: #F4C457; font-weight: 700;">Se connecter</span>
-                </RouterLink>
-                <div>
-                    <RouterLink to="/" class="back-link" style="font-size: 0.86rem;">
-                        <UiIcon name="arrow-left" :size="15" />
-                        <span>Retour à l'accueil</span>
+                <div style="text-align: center; margin-top: 22px;">
+                    <RouterLink :to="codeLivraison ? `/connexion?livraison=${encodeURIComponent(codeLivraison)}` : '/connexion'" style="color: var(--text-secondary); text-decoration: none; font-size: 0.86rem;">
+                        Déjà inscrit ? <span style="color: var(--text-primary); font-weight: 600;">Se connecter</span>
                     </RouterLink>
                 </div>
             </div>
@@ -185,8 +184,8 @@ const inscrireUtilisateur = async () => {
 }
 
 .artist-signup-box.is-checked {
-    background: rgba(244, 196, 87, 0.06);
-    border-color: rgba(244, 196, 87, 0.35);
+    background: rgba(255, 192, 77, 0.06);
+    border-color: rgba(255, 192, 77, 0.35);
 }
 
 .artist-checkbox-row {
@@ -212,14 +211,14 @@ const inscrireUtilisateur = async () => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: #0e100f;
+    color: #0B1218;
     flex-shrink: 0;
     transition: all 0.16s ease;
 }
 
 .artist-signup-box.is-checked .artist-check-visual {
-    background: #F4C457;
-    border-color: #F4C457;
+    background: #FFC04D;
+    border-color: #FFC04D;
 }
 
 .cgu-check-row {

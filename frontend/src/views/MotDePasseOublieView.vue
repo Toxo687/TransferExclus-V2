@@ -104,31 +104,27 @@ const validerParCleSecours = async () => {
 
 <template>
     <div class="page-shell" style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
-        <div class="card card-yellow" style="max-width: 480px; width: 100%;">
-            <div class="card-title" style="justify-content: center; margin-bottom: 18px;">
-                <div class="icon icon-yellow">
-                    <UiIcon name="key" :size="20" />
-                </div>
-                <h2>Récupération de compte</h2>
-            </div>
+        <div class="card" style="max-width: 430px; width: 100%;">
+            <h1 style="font-size: 1.4rem; margin-bottom: 6px;">Récupération de compte</h1>
+            <p style="margin-bottom: 18px; font-size: 0.86rem;">Choisissez votre méthode de déblocage.</p>
 
-            <div style="display: flex; gap: 8px; margin-bottom: 24px;">
+            <div class="segmented-tabs" style="width: 100%; margin-bottom: 20px;">
                 <button
                     type="button"
                     @click="mode = 'code'"
-                    class="btn"
-                    :class="mode === 'code' ? 'btn-yellow' : 'btn-ghost'"
-                    style="flex: 1; padding: 10px !important; font-size: 0.84rem !important;"
+                    class="seg-btn"
+                    style="flex: 1;"
+                    :class="{ 'is-active': mode === 'code' }"
                 >
                     <UiIcon name="mail" :size="15" />
-                    <span>Code 6 chiffres</span>
+                    <span>Code email</span>
                 </button>
                 <button
                     type="button"
                     @click="mode = 'cle'"
-                    class="btn"
-                    :class="mode === 'cle' ? 'btn-green' : 'btn-ghost'"
-                    style="flex: 1; padding: 10px !important; font-size: 0.84rem !important;"
+                    class="seg-btn"
+                    style="flex: 1;"
+                    :class="{ 'is-active': mode === 'cle' }"
                 >
                     <UiIcon name="key" :size="15" />
                     <span>Clé de Secours</span>
@@ -137,7 +133,7 @@ const validerParCleSecours = async () => {
 
             <template v-if="mode === 'code'">
                 <form v-if="etapeCode === 1" @submit.prevent="demanderCode" style="display: flex; flex-direction: column; gap: 15px;">
-                    <p style="font-size: 0.9rem; color: #98a09c;">
+                    <p style="font-size: 0.9rem; color: #9FB2BF;">
                         Saisissez l'adresse email de votre compte pour générer un code temporaire valable 15 minutes.
                     </p>
                     <input v-model="email" type="email" placeholder="Votre adresse email" class="input-field yellow-focus" required>
@@ -147,7 +143,7 @@ const validerParCleSecours = async () => {
                 </form>
 
                 <form v-else @submit.prevent="validerParCode" style="display: flex; flex-direction: column; gap: 14px;">
-                    <div v-if="infoEnvoi" style="background: rgba(244, 196, 87, 0.08); border: 1px solid rgba(244, 196, 87, 0.25); color: #F4C457; padding: 12px 14px; border-radius: 10px; font-size: 0.84rem; line-height: 1.5;">
+                    <div v-if="infoEnvoi" style="background: rgba(255, 192, 77, 0.08); border: 1px solid rgba(255, 192, 77, 0.25); color: #FFC04D; padding: 12px 14px; border-radius: 10px; font-size: 0.84rem; line-height: 1.5;">
                         {{ infoEnvoi }}
                     </div>
                     <input v-model="email" type="email" placeholder="Votre adresse email" class="input-field yellow-focus" required>
@@ -157,7 +153,7 @@ const validerParCleSecours = async () => {
                     <button type="submit" class="btn btn-yellow" :disabled="isSubmitting">
                         <span>{{ isSubmitting ? 'Validation...' : 'Réinitialiser mon mot de passe' }}</span>
                     </button>
-                    <button type="button" @click="etapeCode = 1" style="background: none; border: none; color: #98a09c; cursor: pointer; font-size: 0.84rem; font-family: inherit;">
+                    <button type="button" @click="etapeCode = 1" style="background: none; border: none; color: #9FB2BF; cursor: pointer; font-size: 0.84rem; font-family: inherit;">
                         Demander un nouveau code
                     </button>
                 </form>
@@ -165,8 +161,8 @@ const validerParCleSecours = async () => {
 
             <template v-else>
                 <form @submit.prevent="validerParCleSecours" style="display: flex; flex-direction: column; gap: 14px;">
-                    <p style="font-size: 0.9rem; color: #98a09c;">
-                        Saisissez la Clé de Secours générée depuis les paramètres de votre compte (<code style="color: #50E380;">DJ-XXXX-XXXX</code>).
+                    <p style="font-size: 0.9rem; color: #9FB2BF;">
+                        Saisissez la Clé de Secours générée depuis les paramètres de votre compte (<code style="color: #15CBB8;">DJ-XXXX-XXXX</code>).
                     </p>
                     <input v-model="email" type="email" placeholder="Votre adresse email" class="input-field green-focus" required>
                     <input v-model="cleSecours" type="text" placeholder="DJ-XXXX-XXXX" class="input-field green-focus mono" style="text-transform: uppercase;" required>

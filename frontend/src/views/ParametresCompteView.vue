@@ -234,15 +234,11 @@ onMounted(() => {
 <template>
     <div class="page-shell">
         <header class="main-header">
-            <div class="eyebrow-tag eyebrow-gold">
-                <UiIcon name="settings" :size="14" />
-                <span>Sécurité & Identifiants</span>
-            </div>
-            <h1>Paramètres de <span class="highlight">{{ profil.pseudo || 'mon compte' }}</span></h1>
-            <p>Mettez à jour votre adresse email, votre mot de passe et votre clé personnelle de récupération.</p>
+            <h1>Paramètres du compte</h1>
+            <p>Identifiants, certification artiste, clé de secours et gestion de vos données.</p>
         </header>
 
-        <div v-if="isLoading" style="text-align: center; color: #98a09c; padding: 52px;">
+        <div v-if="isLoading" style="text-align: center; color: #9FB2BF; padding: 52px;">
             Chargement de votre profil...
         </div>
 
@@ -256,7 +252,7 @@ onMounted(() => {
                         <h2>Adresse Email</h2>
                     </div>
                     <p style="margin-bottom: 22px;">
-                        Email actuel : <strong style="color: #f4f6f5;">{{ profil.email }}</strong>
+                        Email actuel : <strong style="color: #FAF6F0;">{{ profil.email }}</strong>
                     </p>
 
                     <form @submit.prevent="enregistrerEmail" style="display: flex; flex-direction: column; gap: 14px;">
@@ -304,7 +300,7 @@ onMounted(() => {
                 <template v-if="profil.est_artiste">
                     <p style="margin-bottom: 18px;">
                         Votre compte est officiellement vérifié. Tous les morceaux que vous déposez reçoivent automatiquement le tampon
-                        <strong style="color: #F4C457;">Officiel — {{ profil.pseudo }}</strong> et votre accès Premium est inclus.
+                        <strong style="color: #FFC04D;">Officiel — {{ profil.pseudo }}</strong> et votre accès Premium est inclus.
                     </p>
                     <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
                         <span class="status-pill pill-green">
@@ -373,7 +369,7 @@ onMounted(() => {
                     <h2>Clé de Secours DJ</h2>
                 </div>
                 <p style="margin-bottom: 18px;">
-                    Générez une clé unique (format <code style="color: #F4C457;">DJ-XXXX-XXXX</code>) à conserver en lieu sûr.
+                    Générez une clé unique (format <code style="color: #FFC04D;">DJ-XXXX-XXXX</code>) à conserver en lieu sûr.
                     En cas d'oubli de votre mot de passe, elle vous permet de débloquer instantanément votre compte.
                 </p>
 
@@ -388,10 +384,10 @@ onMounted(() => {
                     </span>
                 </div>
 
-                <div v-if="cleSecoursGeneree" style="background: rgba(80, 227, 128, 0.08); border: 1px solid rgba(80, 227, 128, 0.3); border-radius: 12px; padding: 18px 20px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
+                <div v-if="cleSecoursGeneree" style="background: rgba(21, 203, 184, 0.08); border: 1px solid rgba(21, 203, 184, 0.3); border-radius: 12px; padding: 18px 20px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
                     <div>
-                        <div style="font-size: 0.78rem; color: #98a09c; margin-bottom: 4px;">Nouvelle Clé de Secours (affichée une seule fois) :</div>
-                        <strong class="mono" style="font-size: 1.35rem; color: #50E380; letter-spacing: 0.1em;">{{ cleSecoursGeneree }}</strong>
+                        <div style="font-size: 0.78rem; color: #9FB2BF; margin-bottom: 4px;">Nouvelle Clé de Secours (affichée une seule fois) :</div>
+                        <strong class="mono" style="font-size: 1.35rem; color: #15CBB8; letter-spacing: 0.1em;">{{ cleSecoursGeneree }}</strong>
                     </div>
                     <button type="button" @click="copierCleSecours" class="btn btn-green" style="padding: 10px 16px !important;">
                         <UiIcon name="copy" :size="15" />

@@ -192,7 +192,7 @@ onMounted(() => {
             </RouterLink>
         </div>
 
-        <div v-if="isLoading" style="text-align: center; color: #98a09c; padding: 70px 20px;">
+        <div v-if="isLoading" style="text-align: center; color: #9FB2BF; padding: 70px 20px;">
             Vérification de votre livraison officielle...
         </div>
 
@@ -201,8 +201,8 @@ onMounted(() => {
             <div class="icon icon-yellow" style="margin: 0 auto 18px auto; width: 52px; height: 52px;">
                 <UiIcon name="lock" :size="24" />
             </div>
-            <h1 style="color: #f4f6f5; font-size: 1.55rem; margin-bottom: 10px;">Ce lien a déjà été utilisé</h1>
-            <p style="color: #98a09c; line-height: 1.65; margin-bottom: 26px;">
+            <h1 style="color: #FAF6F0; font-size: 1.55rem; margin-bottom: 10px;">Ce lien a déjà été utilisé</h1>
+            <p style="color: #9FB2BF; line-height: 1.65; margin-bottom: 26px;">
                 Cette livraison officielle était protégée par un lien à usage unique et a déjà été récupérée. Si vous l'avez sauvegardée dans votre compte, retrouvez-la à tout moment dans votre bibliothèque privée.
             </p>
             <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
@@ -223,40 +223,37 @@ onMounted(() => {
             <div class="icon icon-yellow" style="margin: 0 auto 18px auto; width: 52px; height: 52px;">
                 <UiIcon name="alert" :size="24" />
             </div>
-            <h1 style="color: #f4f6f5; font-size: 1.45rem; margin-bottom: 10px;">Livraison introuvable</h1>
-            <p style="color: #98a09c; margin-bottom: 24px;">Ce lien n'existe pas ou a été révoqué par l'artiste.</p>
+            <h1 style="color: #FAF6F0; font-size: 1.45rem; margin-bottom: 10px;">Livraison introuvable</h1>
+            <p style="color: #9FB2BF; margin-bottom: 24px;">Ce lien n'existe pas ou a été révoqué par l'artiste.</p>
             <RouterLink to="/" class="btn btn-ghost">Retour à l'accueil</RouterLink>
         </div>
 
         <!-- PAGE DE RÉCEPTION PROPRE SANS PUB -->
-        <main v-else-if="livraison" style="max-width: 680px; width: 100%; margin: 0 auto;">
-            <div class="card card-green" style="text-align: center; padding: 38px 32px;">
-                <div class="eyebrow-tag eyebrow-gold" style="margin-bottom: 14px;">
-                    <UiIcon name="badge-check" :size="14" />
-                    <span>Livraison Directe Certifiée</span>
-                </div>
-
-                <p style="font-size: 0.88rem; color: #98a09c; margin: 0 0 4px 0;">Envoyé par l'artiste vérifié</p>
-                <h1 style="color: #f4f6f5; font-size: 1.9rem; margin: 0 0 12px 0;">{{ livraison.artiste_pseudo }}</h1>
+        <main v-else-if="livraison" style="max-width: 620px; width: 100%; margin: 0 auto;">
+            <div class="card" style="text-align: center; padding: 32px 24px;">
+                <p style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; margin: 0 0 6px 0;">
+                    Livraison directe certifiée
+                </p>
+                <h1 style="color: var(--text-primary); font-size: 1.75rem; margin: 0 0 12px 0;">{{ livraison.artiste_pseudo }}</h1>
 
                 <!-- INDICATEUR DISPONIBILITÉ DÉDICACES DE L'ARTISTE -->
                 <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 26px;">
                     <span
                         style="display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;"
                         :style="livraison.dedicaces_ouvertes
-                            ? 'background: rgba(80,227,128,0.12); border: 1px solid rgba(80,227,128,0.32); color: #50E380;'
+                            ? 'background: rgba(21,203,184,0.12); border: 1px solid rgba(21,203,184,0.32); color: #15CBB8;'
                             : 'background: rgba(227,80,80,0.1); border: 1px solid rgba(227,80,80,0.28); color: #eb7b7b;'"
                     >
                         <span style="width: 7px; height: 7px; border-radius: 50%; background: currentColor;"></span>
                         <span>{{ livraison.dedicaces_ouvertes ? 'Dédicaces : Ouvertes' : 'Dédicaces : Fermées' }}</span>
                     </span>
-                    <span v-if="livraison.message_dedicaces" style="font-size: 0.82rem; color: #98a09c;">
+                    <span v-if="livraison.message_dedicaces" style="font-size: 0.82rem; color: #9FB2BF;">
                         {{ livraison.message_dedicaces }}
                     </span>
                 </div>
 
                 <!-- ÉCRIN DU MORCEAU -->
-                <div style="background: rgba(11, 13, 12, 0.6); border: 1px solid rgba(244, 196, 87, 0.26); border-radius: 18px; padding: 30px 24px;">
+                <div style="background: rgba(13, 13, 16, 0.6); border: 1px solid rgba(255, 192, 77, 0.26); border-radius: 18px; padding: 30px 24px;">
                     <div v-if="livraison.nom_destinataire" style="margin-bottom: 12px;">
                         <span class="status-pill pill-gold">Préparé pour {{ livraison.nom_destinataire }}</span>
                     </div>
@@ -265,22 +262,22 @@ onMounted(() => {
                         <CertifiedStamp :artiste="livraison.artiste_certifie_pseudo" />
                     </div>
 
-                    <h2 style="color: #f4f6f5; font-size: 1.32rem; word-break: break-word; margin: 0 0 8px 0;">
+                    <h2 style="color: #FAF6F0; font-size: 1.32rem; word-break: break-word; margin: 0 0 8px 0;">
                         {{ livraison.nom_fichier }}
                     </h2>
 
-                    <p class="mono" style="color: #98a09c; font-size: 0.78rem; margin-bottom: 20px;">
+                    <p class="mono" style="color: #9FB2BF; font-size: 0.78rem; margin-bottom: 20px;">
                         {{ livraison.taille_mo }} Mo • {{ livraison.usage_unique ? 'Lien à usage unique' : 'Lien officiel' }}
                     </p>
 
                     <!-- PRÉ-ÉCOUTE 20S -->
                     <div class="studio-player" style="max-width: 450px; margin: 0 auto 26px auto;" @contextmenu.prevent>
-                        <div class="studio-player-label" style="color: #F4C457;">
+                        <div class="studio-player-label" style="color: #FFC04D;">
                             <span style="display: inline-flex; align-items: center; gap: 6px;">
                                 <UiIcon name="waveform" :size="14" />
                                 <span>Aperçu studio ({{ Math.round(dureeExtrait) }}s)</span>
                             </span>
-                            <span class="mono" style="color: #98a09c; font-size: 0.72rem;">
+                            <span class="mono" style="color: #9FB2BF; font-size: 0.72rem;">
                                 {{ formatTime(currentTime) }} / {{ formatTime(dureeExtrait) }}
                             </span>
                         </div>
@@ -295,7 +292,7 @@ onMounted(() => {
                                 step="0.1"
                                 :value="currentTime"
                                 @input="changerTemps"
-                                style="flex: 1; cursor: pointer; accent-color: #F4C457;"
+                                style="flex: 1; cursor: pointer; accent-color: #FFC04D;"
                             >
                         </div>
                         <audio
@@ -336,7 +333,7 @@ onMounted(() => {
                         </button>
 
                         <div v-else style="margin-top: 8px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.07);">
-                            <p style="font-size: 0.82rem; color: #98a09c; margin-bottom: 12px;">
+                            <p style="font-size: 0.82rem; color: #9FB2BF; margin-bottom: 12px;">
                                 Vous préférez conserver ce morceau en mode <strong>Privé</strong> dans votre coffre TransferExclus avec son tampon officiel ?
                             </p>
                             <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">

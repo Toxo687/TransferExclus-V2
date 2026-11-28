@@ -264,6 +264,10 @@ defineProps({
             <line x1="16" y1="17" x2="8" y2="17" />
         </template>
 
+        <template v-else-if="name === 'chevron-down'">
+            <polyline points="6 9 12 15 18 9" />
+        </template>
+
         <template v-else-if="name === 'logout'">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
             <polyline points="16 17 21 12 16 7" />

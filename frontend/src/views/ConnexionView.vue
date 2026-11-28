@@ -71,18 +71,22 @@ const seConnecter = async () => {
 </script>
 
 <template>
-    <div class="page-shell" style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
-        <div class="card card-green" style="max-width: 450px; width: 100%;">
-            <div class="card-title" style="justify-content: center; margin-bottom: 22px;">
-                <div class="icon icon-green">
-                    <UiIcon name="lock" :size="20" />
-                </div>
-                <h2>Connexion</h2>
-            </div>
+    <div class="page-shell" style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100dvh - 80px);">
+        <div style="width: 100%; max-width: 400px;">
+            <RouterLink to="/" style="display: inline-flex; align-items: center; gap: 9px; text-decoration: none; margin-bottom: 28px;">
+                <span style="width: 29px; height: 29px; border-radius: 8px; background: linear-gradient(135deg, #FF6B47, #FFA53B); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;">
+                    <UiIcon name="logo" :size="15" />
+                </span>
+                <span style="color: #FAF6F0; font-weight: 700; font-size: 0.98rem; font-family: 'Space Grotesk', sans-serif;">TransferExclus</span>
+            </RouterLink>
+
+            <div class="card">
+                <h1 style="font-size: 1.45rem; margin-bottom: 6px;">Se connecter</h1>
+                <p style="margin-bottom: 20px; font-size: 0.88rem;">Accédez à votre bibliothèque et vos recherches.</p>
 
             <div
                 v-if="codeLivraison"
-                style="background: rgba(80, 227, 128, 0.08); border: 1px solid rgba(80, 227, 128, 0.3); color: #d8f8e3; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.85rem; line-height: 1.5;"
+                style="background: rgba(21, 203, 184, 0.08); border: 1px solid rgba(21, 203, 184, 0.3); color: #d8f8e3; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.85rem; line-height: 1.5;"
             >
                 Connectez-vous pour ranger automatiquement cette livraison certifiée en mode <strong>Privé</strong> dans votre bibliothèque.
             </div>
@@ -96,7 +100,7 @@ const seConnecter = async () => {
                 <input v-model="motDePasse" type="password" placeholder="Mot de passe" class="input-field green-focus" required>
 
                 <div style="text-align: right; margin-top: -4px;">
-                    <RouterLink to="/mot-de-passe-oublie" style="color: #F4C457; text-decoration: none; font-size: 0.84rem; font-weight: 600;">
+                    <RouterLink to="/mot-de-passe-oublie" style="color: #FFC04D; text-decoration: none; font-size: 0.84rem; font-weight: 600;">
                         Mot de passe oublié ?
                     </RouterLink>
                 </div>
@@ -107,14 +111,9 @@ const seConnecter = async () => {
                 </button>
             </form>
 
-            <div style="text-align: center; margin-top: 28px; display: flex; flex-direction: column; gap: 12px;">
-                <RouterLink :to="codeLivraison ? `/creation-compte?livraison=${encodeURIComponent(codeLivraison)}` : '/creation-compte'" style="color: #98a09c; text-decoration: none; font-size: 0.9rem;">
-                    Pas encore de compte ? <span style="color: #50E380; font-weight: 700;">S'inscrire</span>
-                </RouterLink>
-                <div>
-                    <RouterLink to="/" class="back-link" style="font-size: 0.86rem;">
-                        <UiIcon name="arrow-left" :size="15" />
-                        <span>Retour à l'accueil</span>
+                <div style="text-align: center; margin-top: 22px;">
+                    <RouterLink :to="codeLivraison ? `/creation-compte?livraison=${encodeURIComponent(codeLivraison)}` : '/creation-compte'" style="color: var(--text-secondary); text-decoration: none; font-size: 0.86rem;">
+                        Pas encore de compte ? <span style="color: var(--text-primary); font-weight: 600;">S'inscrire</span>
                     </RouterLink>
                 </div>
             </div>

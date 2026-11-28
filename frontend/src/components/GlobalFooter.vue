@@ -5,13 +5,11 @@ import { RouterLink } from 'vue-router'
 <template>
     <footer class="global-legal-footer">
         <div class="global-legal-inner">
-            <span class="footer-copy">TransferExclus — Plateforme d'échange audio sécurisé</span>
+            <span class="footer-copy">TransferExclus</span>
             <nav class="footer-legal-links" aria-label="Informations légales">
                 <RouterLink to="/mentions-legales">Mentions légales</RouterLink>
-                <span class="footer-dot">•</span>
                 <RouterLink to="/cgu">CGU</RouterLink>
-                <span class="footer-dot">•</span>
-                <RouterLink to="/confidentialite">Politique de confidentialité</RouterLink>
+                <RouterLink to="/confidentialite">Confidentialité</RouterLink>
             </nav>
         </div>
     </footer>
@@ -20,49 +18,48 @@ import { RouterLink } from 'vue-router'
 <style scoped>
 .global-legal-footer {
     width: 100%;
-    padding: 24px 24px 34px 24px;
+    padding: 22px 24px 32px 24px;
     margin-top: auto;
-    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    border-top: 1px solid rgba(255, 255, 255, 0.055);
 }
 
 .global-legal-inner {
-    max-width: 1060px;
+    max-width: 972px;
     margin: 0 auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 12px;
     flex-wrap: wrap;
-    font-size: 0.82rem;
-    color: #626965;
+    font-size: 0.78rem;
+    color: #657B8A;
+}
+
+.footer-copy {
+    font-weight: 600;
+    color: #6E6E7A;
 }
 
 .footer-legal-links {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 16px;
     flex-wrap: wrap;
 }
 
 .footer-legal-links a {
-    color: #98a09c;
+    color: #7E7E8A;
     text-decoration: none;
-    transition: color 0.16s ease;
+    transition: color 0.15s ease;
 }
 
 .footer-legal-links a:hover {
-    color: #F4C457;
+    color: #FAF6F0;
 }
 
-.footer-dot {
-    color: #3f4542;
-}
-
-@media (max-width: 640px) {
-    .global-legal-inner {
-        flex-direction: column;
-        text-align: center;
-        justify-content: center;
+@media (max-width: 820px) {
+    .global-legal-footer {
+        padding: 18px 16px 24px 16px;
     }
 }
 </style>

@@ -9,6 +9,7 @@ import UiIcon from '../components/UiIcon.vue'
 const router = useRouter()
 const isLoggedIn = ref(isRealAccountLoggedIn())
 
+const modeSource = ref('upload') // 'upload' | 'biblio'
 const mesPistes = ref([])
 const pisteSelectionneeId = ref('')
 const fichierSelectionne = ref(null)
@@ -56,7 +57,7 @@ const construirePayloadTransfert = (pisteId) => ({
 const creerDepuisBibliotheque = async () => {
     const token = localStorage.getItem('token')
     if (!pisteSelectionneeId.value || !token) {
-        showToast("Veuillez sélectionner une piste dans votre bibliothèque.", 'warning')
+        showToast("Sélectionnez une piste dans votre bibliothèque.", 'warning')
         return
     }
 
@@ -75,7 +76,7 @@ const creerDepuisBibliotheque = async () => {
         if (!response.ok) {
             showToast(data.detail || "Impossible de créer le lien de transfert.", 'error')
         } else {
-            showToast("Lien de transfert généré.", 'success')
+            showToast("Lien de transfert prêt.", 'success')
             router.push(`/t/${data.code}`)
         }
     } catch (error) {
@@ -109,7 +110,7 @@ const surDropFichier = (event) => {
 
 const uploaderEtCreerLien = async () => {
     if (!fichierSelectionne.value) {
-        showToast("Veuillez d'abord sélectionner un fichier audio.", 'warning')
+        showToast("Sélectionnez d'abord un fichier audio.", 'warning')
         return
     }
 
@@ -126,13 +127,13 @@ const uploaderEtCreerLien = async () => {
             ({ percent, loadedMB, totalMB, processing }) => {
                 uploadPercent.value = percent
                 uploadDetail.value = processing
-                    ? "Vérification SHA-256 et aperçu de 20s..."
+                    ? "Vérification SHA-256 et aperçu 20s..."
                     : `${percent}% (${loadedMB} / ${totalMB} Mo)`
             },
             { autoriser_reutilisation: true }
         )
 
-        uploadDetail.value = "Génération du code à 8 caractères..."
+        uploadDetail.value = "Création du lien..."
         const transfertRes = await fetch('http://localhost:8000/api/transferts/creer', {
             method: 'POST',
             headers: {
@@ -148,7 +149,7 @@ const uploaderEtCreerLien = async () => {
             return
         }
 
-        showToast("Piste envoyée et lien créé.", 'success')
+        showToast("Lien créé.", 'success')
         router.push(`/t/${transfertData.code}`)
     } catch (error) {
         showToast(error.message || "Impossible de joindre le serveur.", 'error')
@@ -167,199 +168,175 @@ onMounted(() => {
 </script>
 
 <template>
-    <div class="page-shell">
+    <div class="page-shell" style="max-width: 680px;">
         <div class="top-nav-row">
             <RouterLink to="/" class="back-link">
                 <UiIcon name="arrow-left" :size="16" />
-                <span>Retour à l'accueil</span>
+                <span>Retour</span>
             </RouterLink>
         </div>
 
         <header class="main-header">
-            <div class="eyebrow-tag eyebrow-gold">
-                <UiIcon name="upload" :size="14" />
-                <span>Partage direct orienté DJ</span>
-            </div>
-            <h1>Offrir une <span class="highlight">piste</span></h1>
-            <p>Générez un code secret à 8 caractères, un lien direct et un QR Code accompagnés d'un aperçu sécurisé de 20 secondes.</p>
+            <h1>Envoyer un morceau</h1>
+            <p>Générez un lien direct et un QR Code avec pré-écoute de 20 secondes.</p>
         </header>
 
-        <div v-if="isSubmitting && uploadDetail" class="upload-progress-card" style="max-width: 1060px; margin: 0 auto 26px auto;">
-            <div style="display: flex; justify-content: space-between; font-size: 0.88rem; margin-bottom: 8px; color: #f4f6f5; font-weight: 600; flex-wrap: wrap; gap: 6px;">
-                <span>{{ fichierSelectionne?.name }}</span>
-                <span style="color: #50E380;">{{ uploadDetail }}</span>
-            </div>
-            <div class="progress-track">
-                <div class="progress-fill fill-green" :style="{ width: `${uploadPercent}%` }"></div>
-            </div>
-        </div>
-
-        <!-- PARAMÈTRES D'EXPIRATION -->
-        <section class="card" style="max-width: 1060px; width: 100%; margin: 0 auto 28px auto; padding: 28px 32px;">
-            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 18px;">
-                <div class="icon icon-yellow" style="width: 36px; height: 36px;">
-                    <UiIcon name="clock" :size="17" />
-                </div>
-                <h3 style="color: #f4f6f5; font-size: 1.05rem; margin: 0;">Conditions d'expiration du lien</h3>
-            </div>
-
-            <div class="expiration-grid">
-                <div>
-                    <label style="display: block; font-size: 0.84rem; color: #98a09c; margin-bottom: 8px; font-weight: 600;">Durée de validité</label>
-                    <select v-model.number="dureeHeures" class="custom-select" :disabled="isSubmitting">
-                        <option :value="24">24 heures</option>
-                        <option :value="168">7 jours (Recommandé)</option>
-                        <option :value="720">30 jours</option>
-                        <option :value="0">Sans limite de durée</option>
-                    </select>
-                </div>
-
-                <div>
-                    <label style="display: block; font-size: 0.84rem; color: #98a09c; margin-bottom: 8px; font-weight: 600;">Limite de téléchargements</label>
-                    <select v-model.number="maxTelechargements" class="custom-select" :disabled="isSubmitting">
-                        <option :value="0">Illimité</option>
-                        <option :value="1">1 seul téléchargement (Usage unique)</option>
-                        <option :value="5">5 téléchargements</option>
-                        <option :value="10">10 téléchargements</option>
-                        <option :value="25">25 téléchargements</option>
-                    </select>
-                </div>
+        <div class="card">
+            <!-- CHOIX DE LA SOURCE -->
+            <div v-if="isLoggedIn" class="segmented-tabs" style="width: 100%; margin-bottom: 20px;">
+                <button
+                    type="button"
+                    class="seg-btn"
+                    style="flex: 1;"
+                    :class="{ 'is-active': modeSource === 'upload' }"
+                    @click="modeSource = 'upload'"
+                >
+                    <UiIcon name="upload" :size="15" />
+                    <span>Importer un fichier</span>
+                </button>
+                <button
+                    type="button"
+                    class="seg-btn"
+                    style="flex: 1;"
+                    :class="{ 'is-active': modeSource === 'biblio' }"
+                    @click="modeSource = 'biblio'"
+                >
+                    <UiIcon name="disc" :size="15" />
+                    <span>Ma bibliothèque ({{ mesPistes.length }})</span>
+                </button>
             </div>
 
-            <!-- CASE DIRECTE : LIEN À USAGE UNIQUE (1 SEUL TÉLÉCHARGEMENT) -->
-            <label
-                style="margin-top: 18px; padding: 14px 18px; border-radius: 12px; display: flex; align-items: center; gap: 12px; cursor: pointer; user-select: none; transition: all 0.18s ease;"
-                :style="estUsageUnique
-                    ? 'background: rgba(244, 196, 87, 0.09); border: 1px solid rgba(244, 196, 87, 0.42);'
-                    : 'background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.08);'"
-            >
+            <!-- SOURCE A : UPLOAD DEPUIS TÉLÉPHONE / PC -->
+            <div v-if="modeSource === 'upload'">
                 <input
-                    v-model="estUsageUnique"
-                    type="checkbox"
-                    style="width: 18px; height: 18px; accent-color: #F4C457; cursor: pointer; flex-shrink: 0;"
+                    type="file"
+                    id="upload-transfert-direct"
+                    accept=".mp3,.wav,.flac"
+                    style="display: none;"
+                    @change="surSelectionFichier"
                     :disabled="isSubmitting"
                 >
-                <div>
-                    <div style="color: #f4f6f5; font-weight: 700; font-size: 0.92rem;">
-                        Lien à usage unique (1 seul téléchargement)
+
+                <label
+                    for="upload-transfert-direct"
+                    class="upload-area"
+                    style="display: block; margin-top: 0;"
+                    :style="isDragging || fichierSelectionne ? 'border-color: rgba(244, 244, 246, 0.4);' : ''"
+                    @dragover.prevent="isDragging = true"
+                    @dragleave.prevent="isDragging = false"
+                    @drop.prevent="surDropFichier"
+                >
+                    <div class="upload-icon-circle">
+                        <UiIcon :name="fichierSelectionne ? 'music' : 'upload'" :size="20" />
                     </div>
-                    <div style="color: #98a09c; font-size: 0.8rem; margin-top: 2px;">
-                        Le lien se détruit automatiquement à la seconde où votre destinataire récupère le morceau.
+                    <p v-if="fichierSelectionne" style="word-break: break-word;">
+                        {{ fichierSelectionne.name }}
+                        <span style="display: block; margin-top: 4px;">
+                            {{ (fichierSelectionne.size / (1024 * 1024)).toFixed(1) }} Mo
+                        </span>
+                    </p>
+                    <p v-else>Sélectionner un fichier audio</p>
+                    <span>MP3, WAV ou FLAC · Max {{ MAX_UPLOAD_MB }} Mo</span>
+                </label>
+
+                <div v-if="isSubmitting && uploadDetail" class="upload-progress-card" style="margin-top: 16px; margin-bottom: 0;">
+                    <div style="display: flex; justify-content: space-between; font-size: 0.82rem; margin-bottom: 8px; color: var(--text-primary); gap: 6px;">
+                        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ fichierSelectionne?.name }}</span>
+                        <span class="mono">{{ uploadDetail }}</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill" :style="{ width: `${uploadPercent}%` }"></div>
                     </div>
                 </div>
-            </label>
-        </section>
+            </div>
 
-        <main class="dashboard">
-            <!-- Option 1 -->
-            <div class="card card-yellow" style="display: flex; flex-direction: column; justify-content: space-between;">
-                <div>
-                    <div class="card-title">
-                        <div class="icon icon-yellow">
-                            <UiIcon name="disc" :size="20" />
-                        </div>
-                        <h2>Depuis ma bibliothèque</h2>
-                    </div>
-                    <p style="margin-bottom: 26px;">Sélectionnez une piste déjà stockée dans votre coffre-fort personnel.</p>
+            <!-- SOURCE B : DEPUIS LA BIBLIOTHÈQUE -->
+            <div v-else>
+                <div v-if="isLoadingPistes" style="padding: 24px 0; text-align: center; color: var(--text-secondary);">
+                    Chargement de vos pistes...
+                </div>
+                <div v-else-if="mesPistes.length > 0">
+                    <select v-model="pisteSelectionneeId" class="custom-select" :disabled="isSubmitting">
+                        <option value="">Choisir un titre ({{ mesPistes.length }})</option>
+                        <option v-for="piste in mesPistes" :key="piste.id" :value="piste.id">
+                            {{ piste.nom_fichier }}{{ piste.artiste_certifie_pseudo ? ` · Officiel (${piste.artiste_certifie_pseudo})` : '' }}
+                        </option>
+                    </select>
+                </div>
+                <div v-else style="padding: 22px; background: var(--bg-input); border-radius: 12px; text-align: center; font-size: 0.88rem;">
+                    Votre bibliothèque est vide. Basculez sur « Importer un fichier ».
+                </div>
+            </div>
 
-                    <div v-if="!isLoggedIn" style="padding: 26px; background: rgba(11,13,12,0.5); border-radius: 12px; border: 1px solid rgba(255,255,255,0.06); text-align: center;">
-                        <p style="color: #98a09c; font-size: 0.9rem; margin-bottom: 18px;">
-                            Connectez-vous pour retrouver vos exclusivités sauvegardées et les partager en un clic.
-                        </p>
-                        <RouterLink to="/connexion" class="btn btn-yellow">
-                            <UiIcon name="user" :size="16" />
-                            <span>Se connecter</span>
-                        </RouterLink>
-                    </div>
-
-                    <div v-else-if="isLoadingPistes" style="color: #98a09c; padding: 24px 0; text-align: center;">
-                        Chargement de vos pistes...
-                    </div>
-
-                    <div v-else-if="mesPistes.length > 0">
-                        <select v-model="pisteSelectionneeId" class="custom-select" :disabled="isSubmitting">
-                            <option value="">Sélectionnez un morceau ({{ mesPistes.length }})</option>
-                            <option v-for="piste in mesPistes" :key="piste.id" :value="piste.id">
-                                {{ piste.nom_fichier }}{{ piste.artiste_certifie_pseudo ? ` — Officiel (${piste.artiste_certifie_pseudo})` : '' }}
-                            </option>
+            <!-- RÉGLAGES D'EXPIRATION & USAGE UNIQUE -->
+            <div style="margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--border-subtle);">
+                <div class="expiration-grid">
+                    <div>
+                        <label style="display: block; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 6px; font-weight: 500;">Validité du lien</label>
+                        <select v-model.number="dureeHeures" class="custom-select" :disabled="isSubmitting">
+                            <option :value="24">24 heures</option>
+                            <option :value="168">7 jours</option>
+                            <option :value="720">30 jours</option>
+                            <option :value="0">Sans limite</option>
                         </select>
                     </div>
 
-                    <div v-else style="padding: 24px; background: rgba(11,13,12,0.45); border-radius: 12px; border: 1px dashed rgba(255,255,255,0.1); text-align: center; color: #626965;">
-                        Votre bibliothèque est encore vide. Utilisez l'import ci-contre.
+                    <div>
+                        <label style="display: block; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 6px; font-weight: 500;">Nombre de téléchargements</label>
+                        <select v-model.number="maxTelechargements" class="custom-select" :disabled="isSubmitting">
+                            <option :value="0">Illimité</option>
+                            <option :value="1">1 seul (Usage unique)</option>
+                            <option :value="5">5 téléchargements</option>
+                            <option :value="10">10 téléchargements</option>
+                            <option :value="25">25 téléchargements</option>
+                        </select>
                     </div>
                 </div>
 
-                <button
-                    v-if="isLoggedIn"
-                    @click="creerDepuisBibliotheque"
-                    class="btn btn-yellow"
-                    style="width: 100%; margin-top: 28px;"
-                    :disabled="isSubmitting || !pisteSelectionneeId"
+                <label
+                    style="margin-top: 14px; padding: 13px 15px; border-radius: 12px; display: flex; align-items: center; gap: 12px; cursor: pointer; user-select: none;"
+                    :style="estUsageUnique
+                        ? 'background: rgba(255, 192, 77, 0.08); border: 1px solid rgba(255, 192, 77, 0.32);'
+                        : 'background: var(--bg-input); border: 1px solid var(--border-subtle);'"
                 >
-                    <UiIcon name="link" :size="16" />
-                    <span>Générer le lien de transfert</span>
-                </button>
-            </div>
-
-            <!-- Option 2 -->
-            <div class="card card-green" style="display: flex; flex-direction: column; justify-content: space-between;">
-                <div>
-                    <div class="card-title">
-                        <div class="icon icon-green">
-                            <UiIcon name="upload" :size="20" />
-                        </div>
-                        <h2>Importer un fichier</h2>
-                    </div>
-                    <p>
-                        {{ isLoggedIn
-                            ? 'Envoyez une nouvelle exclusivité depuis votre ordinateur avec suivi de progression.'
-                            : 'Mode Invité actif : envoyez directement un fichier audio pour obtenir votre lien.'
-                        }}
-                    </p>
-
                     <input
-                        type="file"
-                        id="upload-transfert-direct"
-                        accept=".mp3,.wav,.flac"
-                        style="display: none;"
-                        @change="surSelectionFichier"
+                        v-model="estUsageUnique"
+                        type="checkbox"
+                        style="width: 18px; height: 18px; accent-color: #FFC04D; cursor: pointer; flex-shrink: 0;"
                         :disabled="isSubmitting"
                     >
-
-                    <label
-                        for="upload-transfert-direct"
-                        class="upload-area"
-                        style="display: block;"
-                        :style="isDragging || fichierSelectionne ? 'border-color: rgba(80, 227, 128, 0.55); background: rgba(80, 227, 128, 0.04);' : ''"
-                        @dragover.prevent="isDragging = true"
-                        @dragleave.prevent="isDragging = false"
-                        @drop.prevent="surDropFichier"
-                    >
-                        <div class="upload-icon-circle">
-                            <UiIcon :name="fichierSelectionne ? 'music' : 'upload'" :size="22" />
+                    <div>
+                        <div style="color: var(--text-primary); font-weight: 600; font-size: 0.88rem;">
+                            Lien à usage unique (1 seul téléchargement)
                         </div>
-                        <p v-if="fichierSelectionne" style="color: #50E380; word-break: break-word;">
-                            {{ fichierSelectionne.name }}
-                            <span style="display: block; color: #98a09c; margin-top: 4px;">
-                                {{ (fichierSelectionne.size / (1024 * 1024)).toFixed(1) }} Mo
-                            </span>
-                        </p>
-                        <p v-else>Cliquez ou glissez votre fichier audio ici</p>
-                        <span>Formats : MP3, WAV, FLAC • Max {{ MAX_UPLOAD_MB }} Mo</span>
-                    </label>
-                </div>
-
-                <button
-                    @click="uploaderEtCreerLien"
-                    class="btn btn-green"
-                    style="width: 100%; margin-top: 28px;"
-                    :disabled="isSubmitting || !fichierSelectionne"
-                >
-                    <UiIcon name="arrow-right" :size="17" />
-                    <span>{{ isSubmitting ? `Import en cours (${uploadPercent}%)...` : 'Envoyer et créer le lien' }}</span>
-                </button>
+                        <div style="color: var(--text-secondary); font-size: 0.78rem; margin-top: 1px;">
+                            Autodestruction immédiate dès que le destinataire télécharge le fichier.
+                        </div>
+                    </div>
+                </label>
             </div>
-        </main>
+
+            <button
+                v-if="modeSource === 'upload'"
+                @click="uploaderEtCreerLien"
+                class="btn btn-primary"
+                style="width: 100%; margin-top: 22px;"
+                :disabled="isSubmitting || !fichierSelectionne"
+            >
+                <span>{{ isSubmitting ? `Envoi (${uploadPercent}%)...` : 'Générer le lien de partage' }}</span>
+                <UiIcon name="arrow-right" :size="16" />
+            </button>
+
+            <button
+                v-else
+                @click="creerDepuisBibliotheque"
+                class="btn btn-primary"
+                style="width: 100%; margin-top: 22px;"
+                :disabled="isSubmitting || !pisteSelectionneeId"
+            >
+                <UiIcon name="link" :size="16" />
+                <span>Générer le lien de partage</span>
+            </button>
+        </div>
     </div>
 </template>

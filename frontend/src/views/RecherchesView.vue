@@ -423,13 +423,15 @@ onMounted(() => {
 
 <template>
     <div class="page-shell">
-        <header class="main-header">
-            <div class="eyebrow-tag eyebrow-gold">
-                <UiIcon name="radar" :size="14" />
-                <span>Échange automatisé 24h/24 • Membres Premium</span>
+        <header class="main-header" style="display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+            <div>
+                <h1>Recherches musicales</h1>
+                <p>Publiez un titre rare avec son lien TikTok pour activer la reconnaissance sonore et l'échange automatique.</p>
             </div>
-            <h1>Recherches <span class="highlight">Musicales</span></h1>
-            <p>Publiez le morceau rare que vous recherchez accompagné de son lien TikTok. Notre moteur compare l'empreinte sonore du fichier reçu et conclut l'échange automatiquement, même en votre absence.</p>
+            <button v-if="!accesRefusePremium" type="button" @click="showPublishModal = true" class="btn btn-primary">
+                <UiIcon name="plus" :size="16" />
+                <span>Publier une recherche</span>
+            </button>
         </header>
 
         <!-- ACCÈS RÉSERVÉ PREMIUM -->
@@ -437,8 +439,8 @@ onMounted(() => {
             <div class="icon icon-yellow" style="margin: 0 auto 18px auto; width: 48px; height: 48px;">
                 <UiIcon name="lock" :size="22" />
             </div>
-            <h2 style="color: #f4f6f5; margin-bottom: 10px;">Espace réservé aux membres Premium</h2>
-            <p style="color: #98a09c; line-height: 1.65; margin-bottom: 26px;">
+            <h2 style="color: #FAF6F0; margin-bottom: 10px;">Espace réservé aux membres Premium</h2>
+            <p style="color: #9FB2BF; line-height: 1.65; margin-bottom: 26px;">
                 Connectez-vous avec un compte Premium pour publier des recherches musicales et bénéficier de l'échange automatique par reconnaissance sonore.
             </p>
             <div v-if="!token" style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
@@ -464,20 +466,20 @@ onMounted(() => {
                     <div
                         v-for="prop in propositionsRecues"
                         :key="prop.id"
-                        style="background: rgba(11,13,12,0.55); border: 1px solid rgba(80, 227, 128, 0.25); border-radius: 14px; padding: 18px 20px;"
+                        style="background: rgba(13,13,16,0.55); border: 1px solid rgba(21, 203, 184, 0.25); border-radius: 14px; padding: 18px 20px;"
                     >
                         <div style="display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: center;">
                             <div style="flex: 1; min-width: 240px;">
-                                <div style="font-size: 0.78rem; color: #F4C457; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">
+                                <div style="font-size: 0.78rem; color: #FFC04D; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">
                                     Recherche : {{ prop.quete_titre }}
                                 </div>
-                                <div style="color: #f4f6f5; font-weight: 700; margin-top: 5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                    <span>Proposé par <span style="color: #50E380;">{{ prop.repondant_pseudo }}</span> — {{ prop.nom_fichier_propose }}</span>
+                                <div style="color: #FAF6F0; font-weight: 700; margin-top: 5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <span>Proposé par <span style="color: #15CBB8;">{{ prop.repondant_pseudo }}</span> — {{ prop.nom_fichier_propose }}</span>
                                     <CertifiedStamp :artiste="prop.artiste_certifie_pseudo" compact />
                                     <span v-if="prop.deja_possede" class="status-pill pill-gold">Déjà dans votre bibliothèque</span>
                                 </div>
-                                <div style="color: #98a09c; font-size: 0.85rem; margin-top: 4px;">
-                                    Morceau demandé en échange : <strong style="color: #f4f6f5;">{{ prop.recompense_demandee }}</strong>
+                                <div style="color: #9FB2BF; font-size: 0.85rem; margin-top: 4px;">
+                                    Morceau demandé en échange : <strong style="color: #FAF6F0;">{{ prop.recompense_demandee }}</strong>
                                 </div>
                             </div>
 
@@ -510,36 +512,40 @@ onMounted(() => {
             </section>
 
             <!-- BARRE D'OUTILS -->
-            <div style="max-width: 1060px; margin: 0 auto 30px auto; display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
-                <div style="flex: 1; min-width: 240px; position: relative;">
+            <div style="margin: 0 auto 22px auto; display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                <div style="flex: 1; min-width: 220px;">
                     <input
                         v-model="rechercheTexte"
                         type="text"
-                        placeholder="Rechercher un titre, un remix ou un pseudo DJ..."
-                        class="input-field yellow-focus"
+                        placeholder="Filtrer par titre, remix ou pseudo DJ..."
+                        class="input-field"
                     >
                 </div>
 
-                <button
-                    type="button"
-                    @click="filtreVue = filtreVue === 'toutes' ? 'mes_recherches' : 'toutes'"
-                    class="btn btn-ghost"
-                    :style="filtreVue === 'mes_recherches' ? 'border-color: rgba(244,196,87,0.5) !important; color: #F4C457 !important;' : ''"
-                >
-                    <UiIcon name="user" :size="16" />
-                    <span>{{ filtreVue === 'mes_recherches' ? 'Toutes les recherches' : 'Mes recherches' }}</span>
-                </button>
-
-                <button type="button" @click="showPublishModal = true" class="btn btn-yellow">
-                    <UiIcon name="plus" :size="17" />
-                    <span>Publier une recherche</span>
-                </button>
+                <div class="segmented-tabs">
+                    <button
+                        type="button"
+                        class="seg-btn"
+                        :class="{ 'is-active': filtreVue === 'toutes' }"
+                        @click="filtreVue = 'toutes'"
+                    >
+                        Toutes
+                    </button>
+                    <button
+                        type="button"
+                        class="seg-btn"
+                        :class="{ 'is-active': filtreVue === 'mes_recherches' }"
+                        @click="filtreVue = 'mes_recherches'"
+                    >
+                        Mes annonces
+                    </button>
+                </div>
             </div>
 
             <!-- FILTRE PAR DJ DEPUIS L'ANNUAIRE -->
-            <div v-if="filtreDjId" style="max-width: 1060px; margin: 0 auto 24px auto; display: flex; align-items: center; justify-content: space-between; background: rgba(244,196,87,0.07); border: 1px solid rgba(244,196,87,0.25); padding: 12px 18px; border-radius: 12px;">
-                <span style="color: #f4f6f5; font-size: 0.9rem;">
-                    Recherches publiées par <strong style="color: #F4C457;">{{ filtreDjPseudo || 'ce DJ' }}</strong>
+            <div v-if="filtreDjId" style="max-width: 1060px; margin: 0 auto 24px auto; display: flex; align-items: center; justify-content: space-between; background: rgba(255,192,77,0.07); border: 1px solid rgba(255,192,77,0.25); padding: 12px 18px; border-radius: 12px;">
+                <span style="color: #FAF6F0; font-size: 0.9rem;">
+                    Recherches publiées par <strong style="color: #FFC04D;">{{ filtreDjPseudo || 'ce DJ' }}</strong>
                 </span>
                 <button type="button" @click="effacerFiltreDj" class="btn btn-ghost" style="padding: 6px 12px !important; font-size: 0.8rem !important;">
                     <span>Voir tout</span>
@@ -547,7 +553,7 @@ onMounted(() => {
                 </button>
             </div>
 
-            <div v-if="isLoading" style="text-align: center; color: #98a09c; padding: 60px 20px;">
+            <div v-if="isLoading" style="text-align: center; color: #9FB2BF; padding: 60px 20px;">
                 Chargement des recherches musicales...
             </div>
 
@@ -555,8 +561,8 @@ onMounted(() => {
                 <div class="icon icon-yellow" style="margin: 0 auto 16px auto; width: 48px; height: 48px;">
                     <UiIcon name="radar" :size="22" />
                 </div>
-                <h3 style="color: #f4f6f5; margin-bottom: 8px; font-size: 1.2rem;">Aucune recherche active pour le moment</h3>
-                <p style="color: #98a09c; margin-bottom: 24px;">Déposez la première recherche pour recevoir automatiquement le morceau qu'il vous manque.</p>
+                <h3 style="color: #FAF6F0; margin-bottom: 8px; font-size: 1.2rem;">Aucune recherche active pour le moment</h3>
+                <p style="color: #9FB2BF; margin-bottom: 24px;">Déposez la première recherche pour recevoir automatiquement le morceau qu'il vous manque.</p>
                 <button type="button" @click="showPublishModal = true" class="btn btn-yellow">
                     <UiIcon name="plus" :size="16" />
                     <span>Publier une recherche</span>
@@ -575,11 +581,11 @@ onMounted(() => {
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; flex-wrap: wrap;">
                         <div style="flex: 1; min-width: 250px;">
                             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;">
-                                <span style="color: #f4f6f5; font-weight: 700; font-size: 0.86rem;">
+                                <span style="color: #FAF6F0; font-weight: 700; font-size: 0.86rem;">
                                     {{ r.createur_pseudo }}
                                 </span>
-                                <span style="color: #626965;">•</span>
-                                <span class="mono" style="color: #626965; font-size: 0.78rem;">{{ r.date }}</span>
+                                <span style="color: #657B8A;">•</span>
+                                <span class="mono" style="color: #657B8A; font-size: 0.78rem;">{{ r.date }}</span>
 
                                 <span v-if="r.verification_auto" class="status-pill pill-green">
                                     <UiIcon name="shield" :size="13" />
@@ -591,17 +597,17 @@ onMounted(() => {
                                 </span>
                             </div>
 
-                            <h2 style="color: #f4f6f5; font-size: 1.38rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 10px; word-break: break-word;">
+                            <h2 style="color: #FAF6F0; font-size: 1.38rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 10px; word-break: break-word;">
                                 {{ r.titre_recherche }}
                             </h2>
 
-                            <p v-if="r.description" style="color: #98a09c; font-size: 0.94rem; line-height: 1.6; margin-bottom: 16px;">
+                            <p v-if="r.description" style="color: #9FB2BF; font-size: 0.94rem; line-height: 1.6; margin-bottom: 16px;">
                                 {{ r.description }}
                             </p>
 
-                            <div style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; color: #98a09c; background: rgba(255,255,255,0.03); padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.05);">
-                                <UiIcon name="disc" :size="15" style="color: #F4C457;" />
-                                <span><strong style="color: #f4f6f5;">{{ r.nb_recompenses_dispo }}</strong> titre{{ r.nb_recompenses_dispo > 1 ? 's' : '' }} disponible{{ r.nb_recompenses_dispo > 1 ? 's' : '' }} en échange dans sa bibliothèque</span>
+                            <div style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; color: #9FB2BF; background: rgba(255,255,255,0.03); padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.05);">
+                                <UiIcon name="disc" :size="15" style="color: #FFC04D;" />
+                                <span><strong style="color: #FAF6F0;">{{ r.nb_recompenses_dispo }}</strong> titre{{ r.nb_recompenses_dispo > 1 ? 's' : '' }} disponible{{ r.nb_recompenses_dispo > 1 ? 's' : '' }} en échange dans sa bibliothèque</span>
                             </div>
                         </div>
 
@@ -681,7 +687,7 @@ onMounted(() => {
 
                     <div>
                         <label class="field-label">
-                            Lien TikTok <span style="color: #50E380; font-weight: 500;">(recommandé pour l'échange automatique)</span>
+                            Lien TikTok <span style="color: #15CBB8; font-weight: 500;">(recommandé pour l'échange automatique)</span>
                         </label>
                         <input
                             v-model="nouveauLienTiktok"
@@ -734,8 +740,8 @@ onMounted(() => {
                     </button>
                 </div>
 
-                <p style="color: #f4f6f5; font-weight: 600; margin-bottom: 20px;">
-                    Recherche de {{ annonceSelectionnee.createur_pseudo }} : <span style="color: #F4C457;">{{ annonceSelectionnee.titre_recherche }}</span>
+                <p style="color: #FAF6F0; font-weight: 600; margin-bottom: 20px;">
+                    Recherche de {{ annonceSelectionnee.createur_pseudo }} : <span style="color: #FFC04D;">{{ annonceSelectionnee.titre_recherche }}</span>
                 </p>
 
                 <!-- ÉTAPE 1 -->
@@ -750,7 +756,7 @@ onMounted(() => {
                         <div class="upload-icon-circle">
                             <UiIcon :name="fichierCandidat ? 'music' : 'upload'" :size="22" />
                         </div>
-                        <p v-if="fichierCandidat" style="color: #50E380; word-break: break-word;">{{ fichierCandidat.name }}</p>
+                        <p v-if="fichierCandidat" style="color: #15CBB8; word-break: break-word;">{{ fichierCandidat.name }}</p>
                         <p v-else>Sélectionnez votre fichier audio</p>
                         <span>MP3, WAV, FLAC • Max {{ MAX_UPLOAD_MB }} Mo</span>
                     </label>
@@ -772,9 +778,9 @@ onMounted(() => {
                     </div>
 
                     <div v-if="isScanningAudio" class="upload-progress-card">
-                        <div style="display: flex; justify-content: space-between; font-size: 0.84rem; color: #f4f6f5; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
+                        <div style="display: flex; justify-content: space-between; font-size: 0.84rem; color: #FAF6F0; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
                             <span>Vérification d'authenticité sonore</span>
-                            <span style="color: #50E380; font-weight: 700;">{{ scanStatus }}</span>
+                            <span style="color: #15CBB8; font-weight: 700;">{{ scanStatus }}</span>
                         </div>
                         <div class="progress-track">
                             <div class="progress-fill fill-green" :style="{ width: `${scanPercent}%` }"></div>
@@ -808,7 +814,7 @@ onMounted(() => {
 
                 <!-- ÉTAPE 2 : CHOIX DU TITRE EN RETOUR -->
                 <div v-else-if="etapeReponse === 2">
-                    <div style="background: rgba(80, 227, 128, 0.1); border: 1px solid rgba(80, 227, 128, 0.3); color: #50E380; padding: 14px 16px; border-radius: 12px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem;">
+                    <div style="background: rgba(21, 203, 184, 0.1); border: 1px solid rgba(21, 203, 184, 0.3); color: #15CBB8; padding: 14px 16px; border-radius: 12px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem;">
                         <UiIcon name="check" :size="18" />
                         <span>Correspondance sonore confirmée. Sélectionnez le titre que vous souhaitez recevoir :</span>
                     </div>
@@ -822,22 +828,22 @@ onMounted(() => {
                         style="margin-bottom: 12px;"
                     >
 
-                    <div style="max-height: 260px; overflow-y: auto; background: rgba(11,13,12,0.55); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 8px; margin-bottom: 20px;">
+                    <div style="max-height: 260px; overflow-y: auto; background: rgba(13,13,16,0.55); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 8px; margin-bottom: 20px;">
                         <label
                             v-for="rec in recompensesFiltrees"
                             :key="rec.id"
                             style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 9px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.04);"
-                            :style="recompenseChoisieId === rec.id ? 'background: rgba(80, 227, 128, 0.12); border: 1px solid rgba(80, 227, 128, 0.45);' : ''"
+                            :style="recompenseChoisieId === rec.id ? 'background: rgba(21, 203, 184, 0.12); border: 1px solid rgba(21, 203, 184, 0.45);' : ''"
                         >
                             <input
                                 type="radio"
                                 name="choix-recompense"
                                 :value="rec.id"
                                 v-model="recompenseChoisieId"
-                                style="accent-color: #50E380; width: 18px; height: 18px;"
+                                style="accent-color: #15CBB8; width: 18px; height: 18px;"
                             >
-                            <UiIcon name="music" :size="15" style="color: #50E380;" />
-                            <span style="color: #f4f6f5; font-size: 0.92rem; word-break: break-word; flex: 1;">{{ rec.nom_fichier }}</span>
+                            <UiIcon name="music" :size="15" style="color: #15CBB8;" />
+                            <span style="color: #FAF6F0; font-size: 0.92rem; word-break: break-word; flex: 1;">{{ rec.nom_fichier }}</span>
                             <CertifiedStamp :artiste="rec.artiste_certifie_pseudo" compact />
                             <span v-if="rec.deja_possede" class="status-pill pill-gold">Déjà possédé</span>
                         </label>
@@ -865,9 +871,9 @@ onMounted(() => {
                     <div class="icon icon-green" style="margin: 0 auto 16px auto; width: 52px; height: 52px;">
                         <UiIcon name="check" :size="24" />
                     </div>
-                    <h3 style="color: #50E380; margin-bottom: 10px; font-size: 1.25rem;">Échange conclu avec succès</h3>
-                    <p style="color: #98a09c; line-height: 1.6; margin-bottom: 24px;">
-                        Le titre <strong style="color: #f4f6f5;">« {{ pisteGagnee?.nom }} »</strong> a été ajouté automatiquement à votre Bibliothèque Personnelle.
+                    <h3 style="color: #15CBB8; margin-bottom: 10px; font-size: 1.25rem;">Échange conclu avec succès</h3>
+                    <p style="color: #9FB2BF; line-height: 1.6; margin-bottom: 24px;">
+                        Le titre <strong style="color: #FAF6F0;">« {{ pisteGagnee?.nom }} »</strong> a été ajouté automatiquement à votre Bibliothèque Personnelle.
                     </p>
                     <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
                         <button type="button" @click="telechargerMorceauGagne" class="btn btn-green">
@@ -888,7 +894,7 @@ onMounted(() => {
 <style scoped>
 .field-label {
     display: block;
-    color: #f4f6f5;
+    color: #FAF6F0;
     font-size: 0.86rem;
     font-weight: 600;
     margin-bottom: 8px;
@@ -897,7 +903,7 @@ onMounted(() => {
 .btn-icon-plain {
     background: none;
     border: none;
-    color: #98a09c;
+    color: #9FB2BF;
     cursor: pointer;
     padding: 4px;
     display: flex;
@@ -905,7 +911,7 @@ onMounted(() => {
 }
 
 .btn-icon-plain:hover {
-    color: #f4f6f5;
+    color: #FAF6F0;
 }
 
 .hint-box {
@@ -920,15 +926,15 @@ onMounted(() => {
 }
 
 .hint-green {
-    background: rgba(80, 227, 128, 0.08);
-    color: #50E380;
-    border: 1px solid rgba(80, 227, 128, 0.25);
+    background: rgba(21, 203, 184, 0.08);
+    color: #15CBB8;
+    border: 1px solid rgba(21, 203, 184, 0.25);
 }
 
 .hint-gold {
-    background: rgba(244, 196, 87, 0.07);
-    color: #F4C457;
-    border: 1px solid rgba(244, 196, 87, 0.24);
+    background: rgba(255, 192, 77, 0.07);
+    color: #FFC04D;
+    border: 1px solid rgba(255, 192, 77, 0.24);
 }
 
 .tiktok-embed-container {

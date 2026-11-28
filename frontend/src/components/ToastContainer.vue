@@ -20,7 +20,7 @@ const iconeParType = (type) => {
                 :class="`te-toast-${t.type}`"
             >
                 <span class="te-toast-icon" :class="`icon-tone-${t.type}`">
-                    <UiIcon :name="iconeParType(t.type)" :size="16" />
+                    <UiIcon :name="iconeParType(t.type)" :size="15" />
                 </span>
                 <span class="te-toast-msg">{{ t.message }}</span>
                 <button type="button" class="te-toast-close" @click="removeToast(t.id)" aria-label="Fermer">
@@ -33,8 +33,8 @@ const iconeParType = (type) => {
     <div v-if="toastState.confirmDialog.visible" class="te-confirm-overlay" @click="resolveConfirm(false)">
         <div class="te-confirm-box" @click.stop>
             <div class="te-confirm-header">
-                <span class="te-confirm-badge" :class="toastState.confirmDialog.danger ? 'is-danger' : 'is-yellow'">
-                    <UiIcon :name="toastState.confirmDialog.danger ? 'trash' : 'shield'" :size="18" />
+                <span class="te-confirm-badge" :class="toastState.confirmDialog.danger ? 'is-danger' : 'is-neutral'">
+                    <UiIcon :name="toastState.confirmDialog.danger ? 'trash' : 'shield'" :size="17" />
                 </span>
                 <h3>{{ toastState.confirmDialog.title }}</h3>
             </div>
@@ -46,7 +46,7 @@ const iconeParType = (type) => {
                 <button
                     type="button"
                     class="btn"
-                    :class="toastState.confirmDialog.danger ? 'te-btn-danger' : 'btn-yellow'"
+                    :class="toastState.confirmDialog.danger ? 'te-btn-danger' : 'btn-primary'"
                     @click="resolveConfirm(true)"
                 >
                     {{ toastState.confirmDialog.confirmText }}
@@ -59,14 +59,14 @@ const iconeParType = (type) => {
 <style scoped>
 .te-toast-stack {
     position: fixed;
-    right: 22px;
-    bottom: 22px;
+    right: 20px;
+    bottom: 20px;
     z-index: 10050;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    max-width: 390px;
-    width: calc(100vw - 44px);
+    gap: 8px;
+    max-width: 370px;
+    width: calc(100vw - 40px);
     pointer-events: none;
 }
 
@@ -74,21 +74,23 @@ const iconeParType = (type) => {
     pointer-events: auto;
     display: flex;
     align-items: center;
-    gap: 12px;
-    background: #161918;
-    color: #f4f6f5;
-    padding: 14px 16px;
-    border-radius: 14px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.58);
-    font-size: 0.88rem;
-    line-height: 1.45;
+    gap: 11px;
+    background: rgba(18, 29, 38, 0.95);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: #FAF6F0;
+    padding: 12px 14px;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 244, 230, 0.12);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+    font-size: 0.85rem;
+    line-height: 1.4;
 }
 
 .te-toast-icon {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -96,19 +98,19 @@ const iconeParType = (type) => {
 }
 
 .icon-tone-success {
-    background: rgba(80, 227, 128, 0.14);
-    color: #50E380;
+    background: rgba(21, 203, 184, 0.16);
+    color: #15CBB8;
 }
 
 .icon-tone-error {
-    background: rgba(227, 80, 80, 0.15);
-    color: #E35050;
+    background: rgba(255, 90, 95, 0.16);
+    color: #FF7A7E;
 }
 
 .icon-tone-warning,
 .icon-tone-info {
-    background: rgba(244, 196, 87, 0.14);
-    color: #F4C457;
+    background: rgba(255, 165, 59, 0.16);
+    color: #FFC04D;
 }
 
 .te-toast-msg {
@@ -119,7 +121,7 @@ const iconeParType = (type) => {
 .te-toast-close {
     background: none;
     border: none;
-    color: #626965;
+    color: #657B8A;
     cursor: pointer;
     padding: 4px;
     display: flex;
@@ -127,25 +129,26 @@ const iconeParType = (type) => {
 }
 
 .te-toast-close:hover {
-    color: #f4f6f5;
+    color: #FAF6F0;
 }
 
 .te-toast-enter-active,
 .te-toast-leave-active {
-    transition: all 0.22s ease;
+    transition: all 0.2s ease;
 }
 
 .te-toast-enter-from,
 .te-toast-leave-to {
     opacity: 0;
-    transform: translateY(12px) scale(0.98);
+    transform: translateY(10px) scale(0.98);
 }
 
 .te-confirm-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(6, 8, 7, 0.82);
-    backdrop-filter: blur(6px);
+    background: rgba(0, 0, 0, 0.76);
+    backdrop-filter: blur(7px);
+    -webkit-backdrop-filter: blur(7px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -154,32 +157,32 @@ const iconeParType = (type) => {
 }
 
 .te-confirm-box {
-    background: #161918;
+    background: #141418;
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 18px;
-    padding: 30px;
-    max-width: 430px;
+    padding: 26px;
+    max-width: 410px;
     width: 100%;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
 }
 
 .te-confirm-header {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 14px;
+    gap: 11px;
+    margin-bottom: 12px;
 }
 
 .te-confirm-header h3 {
-    color: #f4f6f5;
-    font-size: 1.15rem;
+    color: #FAF6F0;
+    font-size: 1.08rem;
     margin: 0;
 }
 
 .te-confirm-badge {
-    width: 38px;
-    height: 38px;
-    border-radius: 10px;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -187,41 +190,62 @@ const iconeParType = (type) => {
 }
 
 .te-confirm-badge.is-danger {
-    background: rgba(227, 80, 80, 0.14);
-    color: #E35050;
+    background: rgba(239, 68, 68, 0.14);
+    color: #F87171;
 }
 
-.te-confirm-badge.is-yellow {
-    background: rgba(244, 196, 87, 0.14);
-    color: #F4C457;
+.te-confirm-badge.is-neutral {
+    background: rgba(255, 255, 255, 0.06);
+    color: #FAF6F0;
 }
 
 .te-confirm-text {
-    color: #98a09c;
-    font-size: 0.92rem;
-    line-height: 1.6;
-    margin-bottom: 26px;
+    color: #9FB2BF;
+    font-size: 0.89rem;
+    line-height: 1.58;
+    margin-bottom: 22px;
     white-space: pre-line;
 }
 
 .te-confirm-actions {
     display: flex;
-    gap: 12px;
+    gap: 10px;
     justify-content: flex-end;
 }
 
 .te-btn-danger {
-    background: #E35050 !important;
+    background: #EF4444 !important;
+    border-color: #EF4444 !important;
     color: #ffffff !important;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 820px) {
     .te-toast-stack {
         right: 12px;
         left: 12px;
-        bottom: 14px;
+        top: 66px;
+        bottom: auto;
         width: auto;
         max-width: none;
+    }
+
+    .te-toast-enter-from,
+    .te-toast-leave-to {
+        transform: translateY(-10px) scale(0.98);
+    }
+}
+
+@media (max-width: 600px) {
+    .te-confirm-overlay {
+        padding: 0;
+        align-items: flex-end;
+    }
+
+    .te-confirm-box {
+        max-width: 100%;
+        border-radius: 22px 22px 0 0;
+        border-bottom: none;
+        padding: 24px 20px calc(24px + env(safe-area-inset-bottom, 0px)) 20px;
     }
 
     .te-confirm-actions {

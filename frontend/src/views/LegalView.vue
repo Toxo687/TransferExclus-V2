@@ -32,38 +32,34 @@ const allerVers = (chemin) => {
             </RouterLink>
         </div>
 
-        <header class="main-header" style="max-width: 880px;">
-            <div class="eyebrow-tag eyebrow-gold">
-                <UiIcon name="file-text" :size="14" />
-                <span>Informations Légales & Transparence</span>
-            </div>
-            <h1>Cadre légal <span class="highlight">TransferExclus</span></h1>
-            <p>Projet personnel gratuit édité à titre non professionnel — transparence sur le fonctionnement, la modération et vos données.</p>
+        <header class="main-header" style="max-width: 820px;">
+            <h1>Informations légales</h1>
+            <p>Fonctionnement, responsabilité d'hébergement et protection de vos données personnelles.</p>
 
-            <div style="display: flex; justify-content: center; gap: 10px; margin-top: 26px; flex-wrap: wrap;">
+            <div class="segmented-tabs" style="margin-top: 18px;">
                 <button
                     type="button"
+                    class="seg-btn"
+                    :class="{ 'is-active': sectionActive === 'mentions' }"
                     @click="allerVers('/mentions-legales')"
-                    class="btn"
-                    :class="sectionActive === 'mentions' ? 'btn-yellow' : 'btn-ghost'"
                 >
-                    <span>Mentions légales</span>
+                    Mentions légales
                 </button>
                 <button
                     type="button"
+                    class="seg-btn"
+                    :class="{ 'is-active': sectionActive === 'cgu' }"
                     @click="allerVers('/cgu')"
-                    class="btn"
-                    :class="sectionActive === 'cgu' ? 'btn-yellow' : 'btn-ghost'"
                 >
-                    <span>Conditions d'Utilisation (CGU)</span>
+                    CGU
                 </button>
                 <button
                     type="button"
+                    class="seg-btn"
+                    :class="{ 'is-active': sectionActive === 'confidentialite' }"
                     @click="allerVers('/confidentialite')"
-                    class="btn"
-                    :class="sectionActive === 'confidentialite' ? 'btn-green' : 'btn-ghost'"
                 >
-                    <span>Politique de confidentialité</span>
+                    Confidentialité
                 </button>
             </div>
         </header>
@@ -100,7 +96,7 @@ const allerVers = (chemin) => {
                         L'hébergement technique de la plateforme et la conservation légale des données d'identification de l'éditeur sont assurés par :
                     </p>
                     <div class="legal-highlight-box">
-                        <div><strong style="color: #f4f6f5;">{{ HEBERGEUR_NOM }}</strong></div>
+                        <div><strong style="color: #FAF6F0;">{{ HEBERGEUR_NOM }}</strong></div>
                         <div>{{ HEBERGEUR_ADRESSE }}</div>
                         <div>
                             Site web :
@@ -209,7 +205,7 @@ const allerVers = (chemin) => {
 }
 
 .legal-article h2 {
-    color: #f4f6f5;
+    color: #FAF6F0;
     font-size: 1.5rem;
     margin: 0 0 24px 0;
     padding-bottom: 16px;
@@ -225,7 +221,7 @@ const allerVers = (chemin) => {
 }
 
 .legal-block h3 {
-    color: #F4C457;
+    color: #FFC04D;
     font-size: 1.02rem;
     margin: 0 0 8px 0;
 }
@@ -250,7 +246,7 @@ const allerVers = (chemin) => {
 }
 
 .legal-link {
-    color: #50E380;
+    color: #15CBB8;
     font-weight: 600;
     text-decoration: underline;
 }
@@ -258,7 +254,7 @@ const allerVers = (chemin) => {
 .legal-highlight-box {
     margin-top: 10px;
     padding: 16px 20px;
-    background: rgba(11, 13, 12, 0.55);
+    background: rgba(13, 13, 16, 0.55);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 12px;
     color: #c2c8c5;

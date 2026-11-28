@@ -496,37 +496,23 @@ onUnmounted(() => {
             </RouterLink>
         </div>
 
-        <header class="main-header" style="margin-bottom: 34px; display: flex; flex-direction: column; align-items: center; gap: 18px;">
-            <div class="eyebrow-tag eyebrow-gold" style="margin-bottom: 0;">
-                <UiIcon name="shield" :size="14" />
-                <span>Salle d'échange privée</span>
-            </div>
-
-            <h1 style="margin-bottom: 0;">{{ echange?.nom ? echange.nom : "Salle d'Échange" }}</h1>
-
-            <!-- BANDEAU CODE + COPIER + QR CODE -->
-            <div v-if="echange?.statut !== 'annule'" class="share-banner-box">
-                <div class="share-code-col">
-                    <p style="margin: 0 0 8px 0; color: #98a09c; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600;">
-                        Code d'invitation
-                    </p>
-                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;">
-                        <span class="code-pill code-pill-gold">{{ codeEchange }}</span>
-                        <button type="button" @click="copierLienSalle" class="btn btn-ghost" style="padding: 10px 14px !important; font-size: 0.84rem !important;">
-                            <UiIcon :name="copySuccess ? 'check' : 'copy'" :size="15" />
-                            <span>{{ copySuccess ? 'Lien copié' : 'Copier le lien' }}</span>
-                        </button>
-                    </div>
+        <header class="main-header" style="margin-bottom: 22px;" :style="tchatActif ? 'max-width: 1220px;' : 'max-width: 920px;'">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+                <div>
+                    <h1 style="margin-bottom: 4px;">{{ echange?.nom ? echange.nom : "Salle d'échange" }}</h1>
+                    <p style="font-size: 0.88rem;">Les fichiers complets restent scellés jusqu'au double verrouillage.</p>
                 </div>
 
-                <div class="share-divider"></div>
-
-                <div @click="showQrModal = true" style="text-align: center; cursor: pointer;" title="Agrandir le QR Code">
-                    <img :src="`https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(roomUrl)}`" alt="QR Code" style="border-radius: 10px; padding: 5px; background: #ffffff; width: 66px; height: 66px; display: block; margin: 0 auto;">
-                    <span style="color: #98a09c; font-size: 0.72rem; display: inline-flex; align-items: center; gap: 4px; margin-top: 6px;">
-                        <UiIcon name="qr" :size="12" />
-                        <span>QR Code</span>
-                    </span>
+                <!-- BARRE D'INVITATION COMPACTE (1 LIGNE SUR MOBILE ET PC) -->
+                <div v-if="echange?.statut !== 'annule'" class="compact-invite-bar">
+                    <span class="code-pill">{{ codeEchange }}</span>
+                    <button type="button" @click="copierLienSalle" class="btn btn-ghost" style="min-height: 38px; padding: 8px 12px !important; font-size: 0.82rem !important;">
+                        <UiIcon :name="copySuccess ? 'check' : 'copy'" :size="14" />
+                        <span>{{ copySuccess ? 'Copié' : 'Copier le lien' }}</span>
+                    </button>
+                    <button type="button" @click="showQrModal = true" class="btn btn-ghost" style="min-height: 38px; padding: 8px 11px !important;" title="Afficher le QR Code">
+                        <UiIcon name="qr" :size="16" />
+                    </button>
                 </div>
             </div>
         </header>
@@ -534,10 +520,10 @@ onUnmounted(() => {
         <!-- MODALE QR CODE -->
         <div v-if="showQrModal" @click="showQrModal = false" class="modal-overlay" style="display: flex;">
             <div @click.stop class="card card-yellow" style="max-width: 370px; width: 100%; text-align: center; padding: 34px;">
-                <h3 style="color: #f4f6f5; margin-bottom: 6px;">Scanner pour rejoindre</h3>
-                <p v-if="echange?.nom" style="color: #f4f6f5; font-weight: 600; font-size: 0.94rem; margin-bottom: 6px;">{{ echange.nom }}</p>
-                <p style="color: #98a09c; font-size: 0.88rem; margin-bottom: 22px;">
-                    Code : <strong class="mono" style="color: #F4C457; letter-spacing: 0.1em;">{{ codeEchange }}</strong>
+                <h3 style="color: #FAF6F0; margin-bottom: 6px;">Scanner pour rejoindre</h3>
+                <p v-if="echange?.nom" style="color: #FAF6F0; font-weight: 600; font-size: 0.94rem; margin-bottom: 6px;">{{ echange.nom }}</p>
+                <p style="color: #9FB2BF; font-size: 0.88rem; margin-bottom: 22px;">
+                    Code : <strong class="mono" style="color: #FFC04D; letter-spacing: 0.1em;">{{ codeEchange }}</strong>
                 </p>
 
                 <div style="background: #ffffff; padding: 16px; border-radius: 16px; display: inline-block; margin-bottom: 24px;">
@@ -550,16 +536,16 @@ onUnmounted(() => {
             </div>
         </div>
 
-        <div v-if="isLoading" style="text-align: center; color: #98a09c; padding: 60px 20px;">
+        <div v-if="isLoading" style="text-align: center; color: #9FB2BF; padding: 60px 20px;">
             Connexion à la salle sécurisée...
         </div>
 
         <!-- MISE EN PAGE SALLE + PANNEAU TCHAT LATÉRAL SUR PC (SI EN COURS) -->
         <div v-else class="room-workspace" :class="{ 'has-side-chat': tchatActif }">
             <div class="card card-yellow room-main-col">
-                <div v-if="!aUnCompte && tchatActif" style="text-align: center; margin-bottom: 22px; font-size: 0.84rem; color: #98a09c; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); padding: 11px 16px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                <div v-if="!aUnCompte && tchatActif" style="text-align: center; margin-bottom: 22px; font-size: 0.84rem; color: #9FB2BF; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); padding: 11px 16px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 8px;">
                     <UiIcon name="user" :size="15" />
-                    <span>Session <strong style="color: #f4f6f5;">Invité</strong> — importez directement votre piste ci-dessous.</span>
+                    <span>Session <strong style="color: #FAF6F0;">Invité</strong> — importez directement votre piste ci-dessous.</span>
                 </div>
 
                 <!-- ARÈNE CRÉATEUR VS INVITÉ -->
@@ -586,9 +572,9 @@ onUnmounted(() => {
 
                 <!-- PROGRESSION UPLOAD -->
                 <div v-if="isUploadingDirect" class="upload-progress-card">
-                    <div style="display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 8px; color: #f4f6f5; font-weight: 600;">
+                    <div style="display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 8px; color: #FAF6F0; font-weight: 600;">
                         <span>Import sécurisé de votre piste</span>
-                        <span style="color: #F4C457;">{{ uploadDetail }}</span>
+                        <span style="color: #FFC04D;">{{ uploadDetail }}</span>
                     </div>
                     <div class="progress-track">
                         <div class="progress-fill fill-yellow" :style="{ width: `${uploadPercent}%` }"></div>
@@ -596,16 +582,16 @@ onUnmounted(() => {
                 </div>
 
                 <!-- ÉCHANGE TERMINÉ (TCHAT DISPARU) -->
-                <div v-if="echange?.statut === 'termine'" style="text-align: center; padding: 38px 24px; background: rgba(80, 227, 128, 0.07); border: 1px solid rgba(80, 227, 128, 0.28); border-radius: 16px;">
+                <div v-if="echange?.statut === 'termine'" style="text-align: center; padding: 38px 24px; background: rgba(21, 203, 184, 0.07); border: 1px solid rgba(21, 203, 184, 0.28); border-radius: 16px;">
                     <div class="icon icon-green" style="margin: 0 auto 16px auto; width: 52px; height: 52px;">
                         <UiIcon name="unlock" :size="24" />
                     </div>
-                    <h3 style="color: #50E380; font-size: 1.3rem; margin-bottom: 10px;">Échange déverrouillé</h3>
-                    <p style="color: #f4f6f5; margin-bottom: 8px;">
+                    <h3 style="color: #15CBB8; font-size: 1.3rem; margin-bottom: 10px;">Échange déverrouillé</h3>
+                    <p style="color: #FAF6F0; margin-bottom: 8px;">
                         Les deux confirmations sont enregistrées. Vous pouvez récupérer le master complet de
                         <strong>{{ echange.mon_role === 'createur' ? echange.invite_pseudo : echange.createur_pseudo }}</strong>.
                     </p>
-                    <p style="color: #626965; font-size: 0.82rem; margin-bottom: 24px;">
+                    <p style="color: #657B8A; font-size: 0.82rem; margin-bottom: 24px;">
                         La discussion temporaire de la salle a été automatiquement fermée et effacée de votre affichage.
                     </p>
                     <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
@@ -625,8 +611,8 @@ onUnmounted(() => {
                     <div class="icon icon-yellow" style="margin: 0 auto 16px auto; width: 52px; height: 52px;">
                         <UiIcon name="x" :size="24" />
                     </div>
-                    <h3 style="color: #f4f6f5; font-size: 1.25rem; margin-bottom: 8px;">Échange annulé</h3>
-                    <p style="color: #98a09c; margin-bottom: 24px;">
+                    <h3 style="color: #FAF6F0; font-size: 1.25rem; margin-bottom: 8px;">Échange annulé</h3>
+                    <p style="color: #9FB2BF; margin-bottom: 24px;">
                         Cette salle a été clôturée sans échange de fichier et la discussion éphémère a été fermée.
                     </p>
                     <RouterLink to="/" class="btn btn-ghost">Retour à l'accueil</RouterLink>
@@ -638,7 +624,7 @@ onUnmounted(() => {
                     <!-- SIÈGE HÔTE -->
                     <div class="deposit-box deposit-yellow">
                         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
-                            <h4 style="color: #F4C457; font-size: 0.92rem; font-weight: 700;">
+                            <h4 style="color: #FFC04D; font-size: 0.92rem; font-weight: 700;">
                                 Piste de {{ echange ? echange.createur_pseudo : 'l’hôte' }}
                             </h4>
                             <span v-if="echange?.validation_createur" class="status-pill pill-gold">
@@ -653,18 +639,18 @@ onUnmounted(() => {
 
                         <div v-if="echange?.piste_createur_nom" style="background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255,255,255,0.06); padding: 18px; border-radius: 12px;">
                             <div style="display: flex; align-items: center; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 6px;">
-                                <UiIcon name="music" :size="17" style="color: #F4C457;" />
-                                <p style="color: #f4f6f5; word-break: break-word; font-weight: 600; margin: 0;">{{ echange.piste_createur_nom }}</p>
+                                <UiIcon name="music" :size="17" style="color: #FFC04D;" />
+                                <p style="color: #FAF6F0; word-break: break-word; font-weight: 600; margin: 0;">{{ echange.piste_createur_nom }}</p>
                                 <CertifiedStamp :artiste="echange.piste_createur_artiste_certifie" compact />
                             </div>
 
                             <div class="studio-player" @contextmenu.prevent>
-                                <div class="studio-player-label" style="color: #F4C457;">
+                                <div class="studio-player-label" style="color: #FFC04D;">
                                     <span style="display: inline-flex; align-items: center; gap: 6px;">
                                         <UiIcon name="waveform" :size="14" />
                                         <span>Aperçu sécurisé ({{ Math.round(dureeCreateur) }}s)</span>
                                     </span>
-                                    <span class="mono" style="color: #98a09c; font-size: 0.72rem;">
+                                    <span class="mono" style="color: #9FB2BF; font-size: 0.72rem;">
                                         {{ formatTime(currentTimeCreateur) }} / {{ formatTime(dureeCreateur) }}
                                     </span>
                                 </div>
@@ -679,7 +665,7 @@ onUnmounted(() => {
                                         step="0.1"
                                         :value="currentTimeCreateur"
                                         @input="(e) => changerTemps(e, 'createur')"
-                                        style="flex: 1; cursor: pointer; accent-color: #F4C457;"
+                                        style="flex: 1; cursor: pointer; accent-color: #FFC04D;"
                                     >
                                 </div>
                                 <audio
@@ -696,7 +682,7 @@ onUnmounted(() => {
                             </div>
 
                             <div v-if="echange?.mon_role === 'createur'" style="margin-top: 14px;">
-                                <button type="button" @click="showReplaceBox = !showReplaceBox" style="background: none; border: none; color: #98a09c; font-size: 0.8rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-family: inherit;">
+                                <button type="button" @click="showReplaceBox = !showReplaceBox" style="background: none; border: none; color: #9FB2BF; font-size: 0.8rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-family: inherit;">
                                     <UiIcon name="refresh" :size="13" />
                                     <span>{{ showReplaceBox ? 'Annuler' : 'Remplacer ma piste' }}</span>
                                 </button>
@@ -711,7 +697,7 @@ onUnmounted(() => {
                                         <UiIcon name="upload" :size="15" />
                                         <span>Importer depuis mon ordinateur</span>
                                     </label>
-                                    <span style="font-size: 0.74rem; color: #626965;">Tout changement réinitialise les verrouillages.</span>
+                                    <span style="font-size: 0.74rem; color: #657B8A;">Tout changement réinitialise les verrouillages.</span>
                                 </div>
                             </div>
                         </div>
@@ -729,7 +715,7 @@ onUnmounted(() => {
                                     <span>{{ isUploadingDirect ? 'Import en cours...' : (aUnCompte && mesPistes.length > 0 ? 'Ou importer un fichier' : 'Importer ma piste audio') }}</span>
                                 </label>
                             </div>
-                            <div v-else style="padding: 32px 16px; color: #626965; font-size: 0.88rem;">
+                            <div v-else style="padding: 32px 16px; color: #657B8A; font-size: 0.88rem;">
                                 En attente du dépôt de l'hôte...
                             </div>
                         </div>
@@ -738,7 +724,7 @@ onUnmounted(() => {
                     <!-- SIÈGE INVITÉ -->
                     <div class="deposit-box deposit-green">
                         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
-                            <h4 style="color: #50E380; font-size: 0.92rem; font-weight: 700;">
+                            <h4 style="color: #15CBB8; font-size: 0.92rem; font-weight: 700;">
                                 Piste de {{ (echange && echange.invite_pseudo) ? echange.invite_pseudo : 'l’invité' }}
                             </h4>
                             <span v-if="echange?.validation_invite" class="status-pill pill-green">
@@ -753,18 +739,18 @@ onUnmounted(() => {
 
                         <div v-if="echange?.piste_invite_nom" style="background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255,255,255,0.06); padding: 18px; border-radius: 12px;">
                             <div style="display: flex; align-items: center; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 6px;">
-                                <UiIcon name="music" :size="17" style="color: #50E380;" />
-                                <p style="color: #f4f6f5; word-break: break-word; font-weight: 600; margin: 0;">{{ echange.piste_invite_nom }}</p>
+                                <UiIcon name="music" :size="17" style="color: #15CBB8;" />
+                                <p style="color: #FAF6F0; word-break: break-word; font-weight: 600; margin: 0;">{{ echange.piste_invite_nom }}</p>
                                 <CertifiedStamp :artiste="echange.piste_invite_artiste_certifie" compact />
                             </div>
 
                             <div class="studio-player" @contextmenu.prevent>
-                                <div class="studio-player-label" style="color: #50E380;">
+                                <div class="studio-player-label" style="color: #15CBB8;">
                                     <span style="display: inline-flex; align-items: center; gap: 6px;">
                                         <UiIcon name="waveform" :size="14" />
                                         <span>Aperçu sécurisé ({{ Math.round(dureeInvite) }}s)</span>
                                     </span>
-                                    <span class="mono" style="color: #98a09c; font-size: 0.72rem;">
+                                    <span class="mono" style="color: #9FB2BF; font-size: 0.72rem;">
                                         {{ formatTime(currentTimeInvite) }} / {{ formatTime(dureeInvite) }}
                                     </span>
                                 </div>
@@ -779,7 +765,7 @@ onUnmounted(() => {
                                         step="0.1"
                                         :value="currentTimeInvite"
                                         @input="(e) => changerTemps(e, 'invite')"
-                                        style="flex: 1; cursor: pointer; accent-color: #50E380;"
+                                        style="flex: 1; cursor: pointer; accent-color: #15CBB8;"
                                     >
                                 </div>
                                 <audio
@@ -796,7 +782,7 @@ onUnmounted(() => {
                             </div>
 
                             <div v-if="echange?.mon_role === 'invite'" style="margin-top: 14px;">
-                                <button type="button" @click="showReplaceBox = !showReplaceBox" style="background: none; border: none; color: #98a09c; font-size: 0.8rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-family: inherit;">
+                                <button type="button" @click="showReplaceBox = !showReplaceBox" style="background: none; border: none; color: #9FB2BF; font-size: 0.8rem; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-family: inherit;">
                                     <UiIcon name="refresh" :size="13" />
                                     <span>{{ showReplaceBox ? 'Annuler' : 'Remplacer ma piste' }}</span>
                                 </button>
@@ -811,7 +797,7 @@ onUnmounted(() => {
                                         <UiIcon name="upload" :size="15" />
                                         <span>Importer depuis mon ordinateur</span>
                                     </label>
-                                    <span style="font-size: 0.74rem; color: #626965;">Tout changement réinitialise les verrouillages.</span>
+                                    <span style="font-size: 0.74rem; color: #657B8A;">Tout changement réinitialise les verrouillages.</span>
                                 </div>
                             </div>
                         </div>
@@ -829,7 +815,7 @@ onUnmounted(() => {
                                     <span>{{ isUploadingDirect ? 'Import en cours...' : (aUnCompte && mesPistes.length > 0 ? 'Ou importer un fichier' : 'Importer ma piste audio') }}</span>
                                 </label>
                             </div>
-                            <div v-else style="padding: 32px 16px; color: #626965; font-size: 0.88rem;">
+                            <div v-else style="padding: 32px 16px; color: #657B8A; font-size: 0.88rem;">
                                 En attente du dépôt de l'invité...
                             </div>
                         </div>
@@ -837,7 +823,7 @@ onUnmounted(() => {
                 </div>
 
                 <!-- ALERTE ANTI-DOUBLON SHA-256 EN SALLE -->
-                <div v-if="echange?.piste_adverse_deja_possedee && tchatActif" style="margin-top: 24px; background: rgba(244, 196, 87, 0.09); border: 1px solid rgba(244, 196, 87, 0.35); color: #F4C457; padding: 14px 18px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 0.88rem; font-weight: 600;">
+                <div v-if="echange?.piste_adverse_deja_possedee && tchatActif" style="margin-top: 24px; background: rgba(255, 192, 77, 0.09); border: 1px solid rgba(255, 192, 77, 0.35); color: #FFC04D; padding: 14px 18px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 0.88rem; font-weight: 600;">
                     <UiIcon name="alert" :size="18" />
                     <span>Attention : vous possédez déjà exactement ce fichier audio (même empreinte SHA-256) dans votre bibliothèque.</span>
                 </div>
@@ -849,7 +835,7 @@ onUnmounted(() => {
                             <UiIcon name="lock" :size="14" />
                             <span>Votre accord est verrouillé</span>
                         </div>
-                        <div style="color: #98a09c; font-size: 0.88rem;">
+                        <div style="color: #9FB2BF; font-size: 0.88rem;">
                             En attente de la validation de l'autre participant...
                         </div>
                     </template>
@@ -863,7 +849,7 @@ onUnmounted(() => {
                             <UiIcon name="lock" :size="16" />
                             <span>Verrouiller mon choix</span>
                         </button>
-                        <p style="color: #626965; font-size: 0.8rem; margin-top: 10px;">
+                        <p style="color: #657B8A; font-size: 0.8rem; margin-top: 10px;">
                             Écoutez l'aperçu de l'autre DJ avant de confirmer.
                         </p>
                     </template>
@@ -877,7 +863,7 @@ onUnmounted(() => {
                             <UiIcon name="lock" :size="16" />
                             <span>Verrouiller mon choix</span>
                         </button>
-                        <p style="color: #626965; font-size: 0.82rem; margin-top: 10px;">
+                        <p style="color: #657B8A; font-size: 0.82rem; margin-top: 10px;">
                             Les deux pistes doivent être déposées avant de pouvoir verrouiller l'échange.
                         </p>
                     </template>
@@ -896,13 +882,13 @@ onUnmounted(() => {
                 <div class="room-chat-header">
                     <div style="display: flex; align-items: center; gap: 9px;">
                         <span class="chat-live-dot"></span>
-                        <strong style="color: #f4f6f5; font-size: 0.94rem;">Tchat de salle</strong>
+                        <strong style="color: #FAF6F0; font-size: 0.94rem;">Tchat de salle</strong>
                     </div>
                     <span class="status-pill pill-muted" style="font-size: 0.68rem;">Éphémère</span>
                 </div>
 
                 <div class="room-chat-security-note">
-                    <UiIcon name="shield" :size="13" style="color: #F4C457; flex-shrink: 0; margin-top: 1px;" />
+                    <UiIcon name="shield" :size="13" style="color: #FFC04D; flex-shrink: 0; margin-top: 1px;" />
                     <span>Texte uniquement, sans liens externes. Disparaît dès la validation ou l'annulation.</span>
                 </div>
 
@@ -958,7 +944,7 @@ onUnmounted(() => {
                 <div class="room-chat-header">
                     <div style="display: flex; align-items: center; gap: 9px;">
                         <span class="chat-live-dot"></span>
-                        <strong style="color: #f4f6f5; font-size: 0.96rem;">Tchat éphémère</strong>
+                        <strong style="color: #FAF6F0; font-size: 0.96rem;">Tchat éphémère</strong>
                     </div>
                     <button type="button" class="chat-close-btn" @click="mobileChatOpen = false" aria-label="Fermer le tchat">
                         <UiIcon name="x" :size="18" />
@@ -966,7 +952,7 @@ onUnmounted(() => {
                 </div>
 
                 <div class="room-chat-security-note">
-                    <UiIcon name="shield" :size="13" style="color: #F4C457; flex-shrink: 0; margin-top: 1px;" />
+                    <UiIcon name="shield" :size="13" style="color: #FFC04D; flex-shrink: 0; margin-top: 1px;" />
                     <span>Texte uniquement, sans liens externes. Disparaît dès la clôture de l'échange.</span>
                 </div>
 
@@ -1013,8 +999,19 @@ onUnmounted(() => {
     width: 100%;
     margin: 0 auto;
     display: flex;
-    gap: 24px;
+    gap: 20px;
     align-items: flex-start;
+}
+
+.compact-invite-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    padding: 6px;
+    border-radius: 12px;
+    flex-wrap: wrap;
 }
 
 .room-workspace.has-side-chat {
@@ -1029,7 +1026,7 @@ onUnmounted(() => {
 .cancel-exchange-btn {
     background: none;
     border: none;
-    color: #98a09c;
+    color: #9FB2BF;
     font-size: 0.82rem;
     font-weight: 600;
     cursor: pointer;
@@ -1054,7 +1051,7 @@ onUnmounted(() => {
     height: 600px;
     position: sticky;
     top: 24px;
-    background: #151817;
+    background: #121D26;
     border: 1px solid rgba(255, 255, 255, 0.09);
     border-radius: 20px;
     display: flex;
@@ -1076,15 +1073,15 @@ onUnmounted(() => {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #50E380;
-    box-shadow: 0 0 10px rgba(80, 227, 128, 0.7);
+    background: #15CBB8;
+    box-shadow: 0 0 10px rgba(21, 203, 184, 0.7);
 }
 
 .room-chat-security-note {
     padding: 9px 14px;
-    background: rgba(244, 196, 87, 0.06);
-    border-bottom: 1px solid rgba(244, 196, 87, 0.14);
-    color: #98a09c;
+    background: rgba(255, 192, 77, 0.06);
+    border-bottom: 1px solid rgba(255, 192, 77, 0.14);
+    color: #9FB2BF;
     font-size: 0.73rem;
     line-height: 1.4;
     display: flex;
@@ -1105,7 +1102,7 @@ onUnmounted(() => {
     align-self: center;
     text-align: center;
     font-size: 0.73rem;
-    color: #98a09c;
+    color: #9FB2BF;
     background: rgba(255, 255, 255, 0.035);
     border: 1px solid rgba(255, 255, 255, 0.06);
     padding: 5px 11px;
@@ -1135,7 +1132,7 @@ onUnmounted(() => {
     align-items: center;
     gap: 6px;
     font-size: 0.7rem;
-    color: #626965;
+    color: #657B8A;
     margin-bottom: 3px;
     padding: 0 4px;
 }
@@ -1149,9 +1146,9 @@ onUnmounted(() => {
 }
 
 .chat-msg-row.is-mine .chat-bubble-text {
-    background: rgba(244, 196, 87, 0.16);
-    border: 1px solid rgba(244, 196, 87, 0.34);
-    color: #f4f6f5;
+    background: rgba(255, 192, 77, 0.16);
+    border: 1px solid rgba(255, 192, 77, 0.34);
+    color: #FAF6F0;
     border-bottom-right-radius: 4px;
 }
 
@@ -1177,14 +1174,14 @@ onUnmounted(() => {
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 10px;
     padding: 10px 12px;
-    color: #f4f6f5;
+    color: #FAF6F0;
     font-family: inherit;
     font-size: 16px;
     outline: none;
 }
 
 .chat-text-input:focus {
-    border-color: rgba(244, 196, 87, 0.5);
+    border-color: rgba(255, 192, 77, 0.5);
 }
 
 .chat-send-btn {
@@ -1192,8 +1189,8 @@ onUnmounted(() => {
     height: 42px;
     border-radius: 10px;
     border: none;
-    background: #F4C457;
-    color: #0e100f;
+    background: linear-gradient(135deg, #FF6B47 0%, #FFA53B 100%);
+    color: #FFFFFF;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1203,7 +1200,7 @@ onUnmounted(() => {
 }
 
 .chat-send-btn:disabled {
-    opacity: 0.4;
+    opacity: 0.35;
     cursor: not-allowed;
 }
 
@@ -1219,7 +1216,7 @@ onUnmounted(() => {
 .chat-close-btn {
     background: none;
     border: none;
-    color: #98a09c;
+    color: #9FB2BF;
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -1232,32 +1229,32 @@ onUnmounted(() => {
 
     .mobile-chat-fab {
         position: fixed;
-        bottom: 22px;
-        right: 20px;
+        bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px) + 14px);
+        right: 16px;
         z-index: 940;
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        padding: 13px 20px;
+        padding: 12px 18px;
         border-radius: 999px;
-        border: 1px solid rgba(244, 196, 87, 0.5);
-        background: #151817;
-        color: #F4C457;
+        border: none;
+        background: linear-gradient(135deg, #FF6B47 0%, #FFA53B 100%);
+        color: #FFFFFF;
         font-family: inherit;
-        font-weight: 800;
-        font-size: 0.9rem;
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7);
+        font-weight: 700;
+        font-size: 0.86rem;
+        box-shadow: 0 12px 30px rgba(255, 107, 71, 0.4);
         cursor: pointer;
     }
 
     .mobile-fab-badge {
-        min-width: 20px;
-        height: 20px;
-        padding: 0 6px;
+        min-width: 19px;
+        height: 19px;
+        padding: 0 5px;
         border-radius: 999px;
-        background: #50E380;
-        color: #0e100f;
-        font-size: 0.72rem;
+        background: #0B1218;
+        color: #FFC04D;
+        font-size: 0.7rem;
         font-weight: 800;
         display: inline-flex;
         align-items: center;
@@ -1267,9 +1264,9 @@ onUnmounted(() => {
     .mobile-chat-overlay {
         position: fixed;
         inset: 0;
-        z-index: 980;
-        background: rgba(0, 0, 0, 0.72);
-        backdrop-filter: blur(5px);
+        z-index: 10010;
+        background: rgba(5, 10, 14, 0.78);
+        backdrop-filter: blur(6px);
         display: flex;
         align-items: flex-end;
         justify-content: center;
@@ -1278,9 +1275,10 @@ onUnmounted(() => {
     .mobile-chat-drawer {
         width: 100%;
         max-width: 560px;
-        height: 76vh;
-        background: #151817;
-        border-top: 1px solid rgba(244, 196, 87, 0.3);
+        height: 78dvh;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #121D26;
+        border-top: 1px solid rgba(255, 176, 87, 0.28);
         border-radius: 22px 22px 0 0;
         display: flex;
         flex-direction: column;

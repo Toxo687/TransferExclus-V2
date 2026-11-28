@@ -170,30 +170,22 @@ onMounted(() => {
             </RouterLink>
         </div>
 
-        <header class="main-header" style="margin-bottom: 36px; display: flex; flex-direction: column; align-items: center; gap: 18px;">
-            <div class="eyebrow-tag eyebrow-green" style="margin-bottom: 0;">
-                <UiIcon name="download" :size="14" />
-                <span>Réception directe</span>
-            </div>
-
-            <h1 style="margin-bottom: 0;">Transfert Direct</h1>
-
-            <div class="share-banner-box">
-                <div class="share-code-col">
-                    <p style="margin: 0 0 8px 0; color: #98a09c; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600;">
-                        Code secret
-                    </p>
-                    <span class="code-pill code-pill-green">{{ codeTransfert }}</span>
+        <header class="main-header" style="max-width: 680px; margin: 0 auto 22px auto;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;">
+                <div>
+                    <h1 style="margin-bottom: 4px;">Transfert direct</h1>
+                    <p style="font-size: 0.88rem;">Écoutez l'aperçu avant de récupérer le fichier original.</p>
                 </div>
 
-                <div class="share-divider"></div>
-
-                <div @click="showQrModal = true" style="text-align: center; cursor: pointer;" title="Agrandir le QR Code">
-                    <img :src="`https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(shareUrl)}`" alt="QR Code" style="border-radius: 10px; padding: 5px; background: #ffffff; width: 66px; height: 66px; display: block; margin: 0 auto;">
-                    <span style="color: #98a09c; font-size: 0.72rem; display: inline-flex; align-items: center; gap: 4px; margin-top: 6px;">
-                        <UiIcon name="qr" :size="12" />
-                        <span>QR Code</span>
-                    </span>
+                <div style="display: inline-flex; align-items: center; gap: 8px; background: var(--bg-surface); border: 1px solid var(--border-subtle); padding: 6px; border-radius: 12px;">
+                    <span class="code-pill">{{ codeTransfert }}</span>
+                    <button type="button" @click="copierLien" class="btn btn-ghost" style="min-height: 38px; padding: 8px 12px !important; font-size: 0.82rem !important;">
+                        <UiIcon :name="copySuccess ? 'check' : 'copy'" :size="14" />
+                        <span>{{ copySuccess ? 'Copié' : 'Lien' }}</span>
+                    </button>
+                    <button type="button" @click="showQrModal = true" class="btn btn-ghost" style="min-height: 38px; padding: 8px 11px !important;" title="QR Code">
+                        <UiIcon name="qr" :size="16" />
+                    </button>
                 </div>
             </div>
         </header>
@@ -201,9 +193,9 @@ onMounted(() => {
         <!-- MODALE QR CODE -->
         <div v-if="showQrModal" @click="showQrModal = false" class="modal-overlay" style="display: flex;">
             <div @click.stop class="card card-green" style="max-width: 370px; width: 100%; text-align: center; padding: 34px;">
-                <h3 style="color: #f4f6f5; margin-bottom: 8px;">Scanner pour télécharger</h3>
-                <p style="color: #98a09c; font-size: 0.88rem; margin-bottom: 22px;">
-                    Code : <strong class="mono" style="color: #50E380; letter-spacing: 0.1em;">{{ codeTransfert }}</strong>
+                <h3 style="color: #FAF6F0; margin-bottom: 8px;">Scanner pour télécharger</h3>
+                <p style="color: #9FB2BF; font-size: 0.88rem; margin-bottom: 22px;">
+                    Code : <strong class="mono" style="color: #15CBB8; letter-spacing: 0.1em;">{{ codeTransfert }}</strong>
                 </p>
 
                 <div style="background: #ffffff; padding: 16px; border-radius: 16px; display: inline-block; margin-bottom: 24px;">
@@ -216,7 +208,7 @@ onMounted(() => {
             </div>
         </div>
 
-        <div v-if="isLoading" style="text-align: center; color: #98a09c; padding: 60px 20px;">
+        <div v-if="isLoading" style="text-align: center; color: #9FB2BF; padding: 60px 20px;">
             Récupération du fichier...
         </div>
 
@@ -224,33 +216,33 @@ onMounted(() => {
             <div class="icon icon-yellow" style="margin: 0 auto 16px auto; width: 52px; height: 52px;">
                 <UiIcon name="lock" :size="24" />
             </div>
-            <h2 style="color: #f4f6f5; margin-bottom: 10px;">Ce lien a déjà été utilisé</h2>
-            <p style="color: #98a09c; margin-bottom: 24px;">{{ motifExpiration }}</p>
+            <h2 style="color: #FAF6F0; margin-bottom: 10px;">Ce lien a déjà été utilisé</h2>
+            <p style="color: #9FB2BF; margin-bottom: 24px;">{{ motifExpiration }}</p>
             <RouterLink to="/" class="btn btn-yellow">Retour à l'accueil</RouterLink>
         </div>
 
         <main class="dashboard" v-else-if="transfert">
             <div class="card card-green" style="width: 100%; max-width: 720px; margin: 0 auto; text-align: center;">
-                <p style="font-size: 0.85rem; color: #98a09c; margin-bottom: 6px;">Piste partagée par</p>
-                <h2 style="color: #50E380; font-size: 1.35rem; margin-bottom: 10px;">{{ transfert.createur_pseudo }}</h2>
+                <p style="font-size: 0.85rem; color: #9FB2BF; margin-bottom: 6px;">Piste partagée par</p>
+                <h2 style="color: #15CBB8; font-size: 1.35rem; margin-bottom: 10px;">{{ transfert.createur_pseudo }}</h2>
 
                 <div v-if="transfert.createur_est_artiste" style="margin-bottom: 22px; display: flex; flex-direction: column; align-items: center; gap: 5px;">
                     <span
                         style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 999px; font-size: 0.76rem; font-weight: 700;"
                         :style="transfert.createur_dedicaces_ouvertes
-                            ? 'background: rgba(80,227,128,0.12); border: 1px solid rgba(80,227,128,0.32); color: #50E380;'
+                            ? 'background: rgba(21,203,184,0.12); border: 1px solid rgba(21,203,184,0.32); color: #15CBB8;'
                             : 'background: rgba(227,80,80,0.1); border: 1px solid rgba(227,80,80,0.28); color: #eb7b7b;'"
                     >
                         <span style="width: 6px; height: 6px; border-radius: 50%; background: currentColor;"></span>
                         <span>{{ transfert.createur_dedicaces_ouvertes ? 'Dédicaces : Ouvertes' : 'Dédicaces : Fermées' }}</span>
                     </span>
-                    <span v-if="transfert.createur_message_dedicaces" style="font-size: 0.79rem; color: #98a09c;">
+                    <span v-if="transfert.createur_message_dedicaces" style="font-size: 0.79rem; color: #9FB2BF;">
                         {{ transfert.createur_message_dedicaces }}
                     </span>
                 </div>
                 <div v-else style="margin-bottom: 16px;"></div>
 
-                <div style="background: rgba(11, 13, 12, 0.55); border: 1px solid rgba(80, 227, 128, 0.22); border-radius: 16px; padding: 30px 24px;">
+                <div style="background: rgba(13, 13, 16, 0.55); border: 1px solid rgba(21, 203, 184, 0.22); border-radius: 16px; padding: 30px 24px;">
                     <div class="icon icon-green" style="margin: 0 auto 14px auto; width: 52px; height: 52px;">
                         <UiIcon name="disc" :size="24" />
                     </div>
@@ -259,29 +251,29 @@ onMounted(() => {
                         <CertifiedStamp :artiste="transfert.artiste_certifie_pseudo" />
                     </div>
 
-                    <h3 style="color: #f4f6f5; word-break: break-word; margin-bottom: 10px; font-size: 1.25rem;">
+                    <h3 style="color: #FAF6F0; word-break: break-word; margin-bottom: 10px; font-size: 1.25rem;">
                         {{ transfert.nom_fichier }}
                     </h3>
 
-                    <p style="color: #98a09c; font-size: 0.85rem; margin-bottom: 6px;">
+                    <p style="color: #9FB2BF; font-size: 0.85rem; margin-bottom: 6px;">
                         Ajouté le {{ transfert.date_creation }} •
-                        <strong style="color: #f4f6f5;">{{ transfert.telechargements }}</strong>
+                        <strong style="color: #FAF6F0;">{{ transfert.telechargements }}</strong>
                         <template v-if="transfert.max_telechargements"> / {{ transfert.max_telechargements }}</template>
                         téléchargement{{ transfert.telechargements > 1 ? 's' : '' }}
                     </p>
-                    <p v-if="transfert.date_expiration" style="color: #F4C457; font-size: 0.8rem; margin-bottom: 18px;">
+                    <p v-if="transfert.date_expiration" style="color: #FFC04D; font-size: 0.8rem; margin-bottom: 18px;">
                         Expire le {{ transfert.date_expiration }}
                     </p>
                     <div v-else style="margin-bottom: 18px;"></div>
 
                     <!-- LECTEUR STUDIO 20S -->
                     <div class="studio-player" style="max-width: 460px; margin: 0 auto 26px auto;" @contextmenu.prevent>
-                        <div class="studio-player-label" style="color: #50E380;">
+                        <div class="studio-player-label" style="color: #15CBB8;">
                             <span style="display: inline-flex; align-items: center; gap: 6px;">
                                 <UiIcon name="waveform" :size="14" />
                                 <span>Pré-écoute ({{ Math.round(dureeExtrait) }}s max)</span>
                             </span>
-                            <span class="mono" style="color: #98a09c; font-size: 0.72rem;">
+                            <span class="mono" style="color: #9FB2BF; font-size: 0.72rem;">
                                 {{ formatTime(currentTime) }} / {{ formatTime(dureeExtrait) }}
                             </span>
                         </div>
@@ -296,7 +288,7 @@ onMounted(() => {
                                 step="0.1"
                                 :value="currentTime"
                                 @input="changerTemps"
-                                style="flex: 1; cursor: pointer; accent-color: #50E380;"
+                                style="flex: 1; cursor: pointer; accent-color: #15CBB8;"
                             >
                         </div>
                         <audio

@@ -71,12 +71,8 @@ onMounted(() => {
 <template>
     <div class="page-shell">
         <header class="main-header">
-            <div class="eyebrow-tag eyebrow-green">
-                <UiIcon name="users" :size="14" />
-                <span>Collections publiques • Consultation des titres uniquement</span>
-            </div>
-            <h1>Annuaire des <span class="highlight-green">Bibliothèques DJ</span></h1>
-            <p>Explorez les catalogues publics de la communauté, repérez les exclusivités disponibles et consultez les recherches actives de chaque DJ pour échanger automatiquement.</p>
+            <h1>Annuaire</h1>
+            <p>Parcourez les catalogues publics des DJs et vérifiez la disponibilité des artistes certifiés.</p>
         </header>
 
         <!-- ACCÈS RÉSERVÉ PREMIUM -->
@@ -84,8 +80,8 @@ onMounted(() => {
             <div class="icon icon-yellow" style="margin: 0 auto 18px auto; width: 48px; height: 48px;">
                 <UiIcon name="lock" :size="22" />
             </div>
-            <h2 style="color: #f4f6f5; margin-bottom: 10px;">Espace réservé aux membres Premium</h2>
-            <p style="color: #98a09c; line-height: 1.65; margin-bottom: 26px;">
+            <h2 style="color: #FAF6F0; margin-bottom: 10px;">Espace réservé aux membres Premium</h2>
+            <p style="color: #9FB2BF; line-height: 1.65; margin-bottom: 26px;">
                 L'Annuaire des Bibliothèques, les Recherches musicales et les échanges automatiques font partie de l'abonnement TransferExclus Premium.
             </p>
             <div v-if="!token" style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
@@ -110,12 +106,12 @@ onMounted(() => {
                 </RouterLink>
             </div>
 
-            <div v-if="isLoading" style="text-align: center; color: #98a09c; padding: 56px 20px;">
+            <div v-if="isLoading" style="text-align: center; color: #9FB2BF; padding: 56px 20px;">
                 Chargement des collections publiques...
             </div>
 
             <div v-else-if="djsCatalogue.length === 0" class="card" style="max-width: 1060px; margin: 0 auto; text-align: center; padding: 52px 24px;">
-                <p style="color: #98a09c; font-size: 0.98rem;">
+                <p style="color: #9FB2BF; font-size: 0.98rem;">
                     Aucun DJ ou morceau public ne correspond à votre recherche pour le moment.
                 </p>
             </div>
@@ -135,7 +131,7 @@ onMounted(() => {
                             </div>
                             <div>
                                 <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                                    <h3 style="color: #f4f6f5; font-size: 1.2rem; margin: 0;">{{ dj.pseudo }}</h3>
+                                    <h3 style="color: #FAF6F0; font-size: 1.2rem; margin: 0;">{{ dj.pseudo }}</h3>
                                     <span v-if="dj.est_artiste" class="status-pill pill-gold">
                                         <UiIcon name="badge-check" :size="13" />
                                         <span>Artiste Vérifié</span>
@@ -144,7 +140,7 @@ onMounted(() => {
                                         v-if="dj.est_artiste"
                                         style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 700;"
                                         :style="dj.dedicaces_ouvertes
-                                            ? 'background: rgba(80,227,128,0.12); border: 1px solid rgba(80,227,128,0.32); color: #50E380;'
+                                            ? 'background: rgba(21,203,184,0.12); border: 1px solid rgba(21,203,184,0.32); color: #15CBB8;'
                                             : 'background: rgba(227,80,80,0.1); border: 1px solid rgba(227,80,80,0.28); color: #eb7b7b;'"
                                     >
                                         <span style="width: 6px; height: 6px; border-radius: 50%; background: currentColor;"></span>
@@ -152,13 +148,13 @@ onMounted(() => {
                                     </span>
                                     <span v-if="dj.est_moi" class="status-pill pill-green">Votre catalogue</span>
                                 </div>
-                                <p v-if="dj.est_artiste && dj.message_dedicaces" style="color: #F4C457; font-size: 0.83rem; margin: 5px 0 0 0; font-weight: 600;">
+                                <p v-if="dj.est_artiste && dj.message_dedicaces" style="color: #FFC04D; font-size: 0.83rem; margin: 5px 0 0 0; font-weight: 600;">
                                     {{ dj.message_dedicaces }}
                                 </p>
-                                <p style="color: #98a09c; font-size: 0.86rem; margin-top: 5px;">
+                                <p style="color: #9FB2BF; font-size: 0.86rem; margin-top: 5px;">
                                     <template v-if="dj.total_visibles > 0">
-                                        <strong style="color: #f4f6f5;">{{ dj.total_visibles }}</strong> titre{{ dj.total_visibles > 1 ? 's' : '' }} visible{{ dj.total_visibles > 1 ? 's' : '' }}
-                                        • <strong style="color: #50E380;">{{ dj.total_echangeables }}</strong> disponible{{ dj.total_echangeables > 1 ? 's' : '' }} à l'échange automatique
+                                        <strong style="color: #FAF6F0;">{{ dj.total_visibles }}</strong> titre{{ dj.total_visibles > 1 ? 's' : '' }} visible{{ dj.total_visibles > 1 ? 's' : '' }}
+                                        • <strong style="color: #15CBB8;">{{ dj.total_echangeables }}</strong> disponible{{ dj.total_echangeables > 1 ? 's' : '' }} à l'échange automatique
                                     </template>
                                     <template v-else>
                                         Livraisons officielles en mode privé uniquement
@@ -191,7 +187,7 @@ onMounted(() => {
                         </div>
                     </div>
 
-                    <div v-if="djOuvertId === dj.dj_id && dj.pistes.length > 0" style="margin-top: 22px; background: rgba(11,13,12,0.55); border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 10px 18px; max-height: 350px; overflow-y: auto;">
+                    <div v-if="djOuvertId === dj.dj_id && dj.pistes.length > 0" style="margin-top: 22px; background: rgba(13,13,16,0.55); border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 10px 18px; max-height: 350px; overflow-y: auto;">
                         <ul style="list-style: none; padding: 0; margin: 0;">
                             <li
                                 v-for="p in dj.pistes"
@@ -199,8 +195,8 @@ onMounted(() => {
                                 style="display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 2px; border-bottom: 1px solid rgba(255,255,255,0.04); flex-wrap: wrap;"
                             >
                                 <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap;">
-                                    <UiIcon name="music" :size="15" style="color: #626965;" />
-                                    <span style="color: #f4f6f5; font-size: 0.92rem; word-break: break-word;">{{ p.nom_fichier }}</span>
+                                    <UiIcon name="music" :size="15" style="color: #657B8A;" />
+                                    <span style="color: #FAF6F0; font-size: 0.92rem; word-break: break-word;">{{ p.nom_fichier }}</span>
                                     <CertifiedStamp :artiste="p.artiste_certifie_pseudo" compact />
                                 </div>
 

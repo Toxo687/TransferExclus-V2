@@ -18,12 +18,12 @@ defineProps({
         v-if="artiste"
         class="certified-stamp"
         :class="{ 'is-compact': compact }"
-        :title="`Fichier studio original certifié par ${artiste} (empreinte SHA-256 vérifiée)`"
+        :title="`Master original certifié par ${artiste} (empreinte SHA-256 vérifiée)`"
     >
         <span class="certified-seal-icon">
-            <UiIcon name="badge-check" :size="compact ? 12 : 13" :stroke-width="2.1" />
+            <UiIcon name="badge-check" :size="compact ? 11 : 12" :stroke-width="2.2" />
         </span>
-        <span class="certified-label">Officiel — {{ artiste }}</span>
+        <span class="certified-label">Officiel · {{ artiste }}</span>
     </span>
 </template>
 
@@ -31,34 +31,33 @@ defineProps({
 .certified-stamp {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px 4px 8px;
+    gap: 5px;
+    padding: 3px 10px 3px 7px;
     border-radius: 999px;
-    background: linear-gradient(135deg, rgba(244, 196, 87, 0.16), rgba(80, 227, 128, 0.1));
-    border: 1px solid rgba(244, 196, 87, 0.42);
-    color: #F4C457;
-    font-size: 0.74rem;
+    background: linear-gradient(135deg, rgba(255, 122, 69, 0.16), rgba(255, 192, 77, 0.14));
+    border: 1px solid rgba(255, 180, 77, 0.36);
+    color: #FFC04D;
+    font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.01em;
-    line-height: 1.1;
+    line-height: 1.15;
     white-space: nowrap;
-    box-shadow: 0 2px 10px rgba(244, 196, 87, 0.08);
 }
 
 .certified-stamp.is-compact {
-    padding: 3px 8px 3px 6px;
-    font-size: 0.7rem;
-    gap: 5px;
+    padding: 2px 8px 2px 6px;
+    font-size: 0.68rem;
+    gap: 4px;
 }
 
 .certified-seal-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: #50E380;
+    color: #15CBB8;
 }
 
 .certified-label {
-    color: #f7db91;
+    color: #FFD27D;
 }
 </style>
