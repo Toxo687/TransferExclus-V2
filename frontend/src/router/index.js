@@ -15,6 +15,7 @@ import RecherchesView from '../views/RecherchesView.vue'
 import EspaceArtisteView from '../views/EspaceArtisteView.vue'
 import LivraisonArtisteView from '../views/LivraisonArtisteView.vue'
 import LegalView from '../views/LegalView.vue'
+import PremiumView from '../views/PremiumView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -37,6 +38,11 @@ const router = createRouter({
       path: '/annuaire',
       name: 'annuaire',
       component: AnnuaireView,
+    },
+    {
+      path: '/premium',
+      name: 'premium',
+      component: PremiumView,
     },
     {
       path: '/creation-compte',

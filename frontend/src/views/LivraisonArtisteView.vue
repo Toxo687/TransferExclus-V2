@@ -87,7 +87,7 @@ const chargerLivraison = async () => {
     lienIntrouvable.value = false
 
     try {
-        const res = await fetch(`http://localhost:8000/api/livraisons/${encodeURIComponent(codeLivraison)}`)
+        const res = await fetch(`/api/livraisons/${encodeURIComponent(codeLivraison)}`)
         if (res.ok) {
             livraison.value = await res.json()
         } else if (res.status === 410) {
@@ -113,7 +113,7 @@ const telechargerMaster = async () => {
             headers['Authorization'] = `Bearer ${token}`
         }
 
-        const res = await fetch(`http://localhost:8000/api/livraisons/${encodeURIComponent(codeLivraison)}/telecharger`, {
+        const res = await fetch(`/api/livraisons/${encodeURIComponent(codeLivraison)}/telecharger`, {
             headers
         })
 
@@ -155,7 +155,7 @@ const rangerDansMaBibliotheque = async () => {
     isClaiming.value = true
 
     try {
-        const res = await fetch(`http://localhost:8000/api/livraisons/${encodeURIComponent(codeLivraison)}/reclamer`, {
+        const res = await fetch(`/api/livraisons/${encodeURIComponent(codeLivraison)}/reclamer`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -297,7 +297,7 @@ onMounted(() => {
                         </div>
                         <audio
                             ref="audioRef"
-                            :src="`http://localhost:8000/api/livraisons/${encodeURIComponent(codeLivraison)}/ecouter`"
+                            :src="`/api/livraisons/${encodeURIComponent(codeLivraison)}/ecouter`"
                             preload="metadata"
                             controlslist="nodownload"
                             @loadedmetadata="initAudio"

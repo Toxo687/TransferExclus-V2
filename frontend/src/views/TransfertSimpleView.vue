@@ -5,6 +5,7 @@ import { ensureAuthOrGuestToken, isRealAccountLoggedIn } from '../utils/auth'
 import { uploadAudioWithProgress, validerFichierAudio, MAX_UPLOAD_MB } from '../utils/upload'
 import { showToast } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
+import SearchableTrackPicker from '../components/SearchableTrackPicker.vue'
 
 const router = useRouter()
 const isLoggedIn = ref(isRealAccountLoggedIn())
@@ -35,7 +36,7 @@ const chargerMesPistes = async () => {
     if (!token) return
     isLoadingPistes.value = true
     try {
-        const response = await fetch('http://localhost:8000/api/bibliotheque/mes-pistes', {
+        const response = await fetch('/api/bibliotheque/mes-pistes', {
             headers: { 'Authorization': `Bearer ${token}` }
         })
         if (response.ok) {
@@ -63,7 +64,7 @@ const creerDepuisBibliotheque = async () => {
 
     isSubmitting.value = true
     try {
-        const response = await fetch('http://localhost:8000/api/transferts/creer', {
+        const response = await fetch('/api/transferts/creer', {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${token}`,
@@ -134,7 +135,7 @@ const uploaderEtCreerLien = async () => {
         )
 
         uploadDetail.value = "Création du lien..."
-        const transfertRes = await fetch('http://localhost:8000/api/transferts/creer', {
+        const transfertRes = await fetch('/api/transferts/creer', {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${tokenActif}`,
@@ -256,12 +257,12 @@ onMounted(() => {
                     Chargement de vos pistes...
                 </div>
                 <div v-else-if="mesPistes.length > 0">
-                    <select v-model="pisteSelectionneeId" class="custom-select" :disabled="isSubmitting">
-                        <option value="">Choisir un titre ({{ mesPistes.length }})</option>
-                        <option v-for="piste in mesPistes" :key="piste.id" :value="piste.id">
-                            {{ piste.nom_fichier }}{{ piste.artiste_certifie_pseudo ? ` · Officiel (${piste.artiste_certifie_pseudo})` : '' }}
-                        </option>
-                    </select>
+                    <SearchableTrackPicker
+                        v-model="pisteSelectionneeId"
+                        :tracks="mesPistes"
+                        placeholder="Rechercher un titre dans ma bibliothèque"
+                        :disabled="isSubmitting"
+                    />
                 </div>
                 <div v-else style="padding: 22px; background: var(--bg-input); border-radius: 12px; text-align: center; font-size: 0.88rem;">
                     Votre bibliothèque est vide. Basculez sur « Importer un fichier ».

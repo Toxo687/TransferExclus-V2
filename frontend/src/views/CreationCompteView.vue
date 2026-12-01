@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { showToast } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
@@ -14,11 +14,31 @@ const confirmation = ref('')
 const demandeArtiste = ref(false)
 const lienReseauArtiste = ref('')
 const accepteCgu = ref(false)
+const codeParrainageActif = ref('')
+const parrainPseudo = ref('')
 
 const errorMessage = ref('')
 const isSubmitting = ref(false)
 
 const codeLivraison = computed(() => (route.query.livraison ? String(route.query.livraison) : ''))
+
+onMounted(async () => {
+    const brut = route.query.ref ? String(route.query.ref) : (localStorage.getItem('parrain_code') || '')
+    const codeNettoye = brut.trim().toUpperCase()
+    if (!codeNettoye) return
+
+    localStorage.setItem('parrain_code', codeNettoye)
+    codeParrainageActif.value = codeNettoye
+    try {
+        const res = await fetch(`/api/parrainage/verifier/${encodeURIComponent(codeNettoye)}`)
+        if (res.ok) {
+            const data = await res.json()
+            parrainPseudo.value = data.parrain_pseudo || ''
+        }
+    } catch (e) {
+        // Silencieux
+    }
+})
 
 const inscrireUtilisateur = async () => {
     errorMessage.value = ''
@@ -44,7 +64,7 @@ const inscrireUtilisateur = async () => {
     isSubmitting.value = true
 
     try {
-        const response = await fetch('http://localhost:8000/api/utilisateurs/inscription', {
+        const response = await fetch('/api/utilisateurs/inscription', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -53,7 +73,8 @@ const inscrireUtilisateur = async () => {
                 mot_de_passe: motDePasse.value,
                 accepte_cgu: accepteCgu.value,
                 demande_artiste: demandeArtiste.value,
-                lien_reseau_artiste: demandeArtiste.value ? lienReseauArtiste.value : null
+                lien_reseau_artiste: demandeArtiste.value ? lienReseauArtiste.value : null,
+                code_parrainage: codeParrainageActif.value || null
             })
         })
 
@@ -63,6 +84,7 @@ const inscrireUtilisateur = async () => {
             errorMessage.value = data.detail || "Une erreur est survenue lors de l'inscription."
             showToast(errorMessage.value, 'error')
         } else {
+            localStorage.removeItem('parrain_code')
             if (demandeArtiste.value) {
                 showToast("Compte créé. Votre demande Artiste sera vérifiée par l'administration.", 'success', 5000)
             } else {
@@ -97,6 +119,15 @@ const inscrireUtilisateur = async () => {
             <div class="card">
                 <h1 style="font-size: 1.45rem; margin-bottom: 6px;">Créer un compte</h1>
                 <p style="margin-bottom: 20px; font-size: 0.88rem;">Gratuit, sans publicité et pensé pour l'échange sécurisé.</p>
+
+            <div
+                v-if="parrainPseudo || codeParrainageActif"
+                style="background: rgba(255, 192, 77, 0.1); border: 1px solid rgba(255, 192, 77, 0.32); color: #FAF6F0; border-radius: 11px; padding: 11px 14px; margin-bottom: 16px; font-size: 0.84rem; display: flex; align-items: center; gap: 9px;"
+            >
+                <UiIcon name="gift" :size="16" style="color: #FFC04D; flex-shrink: 0;" />
+                <span v-if="parrainPseudo">Invitation de <strong style="color: #FFC04D;">{{ parrainPseudo }}</strong> prise en compte.</span>
+                <span v-else>Code d'invitation <strong class="mono" style="color: #FFC04D;">{{ codeParrainageActif }}</strong> pris en compte.</span>
+            </div>
 
             <div
                 v-if="codeLivraison"

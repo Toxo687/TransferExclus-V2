@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import { showToast } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
+import PremiumGateCard from '../components/PremiumGateCard.vue'
 
 const router = useRouter()
 const token = localStorage.getItem('token')
@@ -26,7 +27,7 @@ const chargerAnnuaire = async () => {
     isLoading.value = true
     try {
         const params = recherche.value.trim() ? `?q=${encodeURIComponent(recherche.value.trim())}` : ''
-        const res = await fetch(`http://localhost:8000/api/annuaire${params}`, {
+        const res = await fetch(`/api/annuaire${params}`, {
             headers: { 'Authorization': `Bearer ${token}` }
         })
 
@@ -75,19 +76,17 @@ onMounted(() => {
             <p>Parcourez les catalogues publics des DJs et vérifiez la disponibilité des artistes certifiés.</p>
         </header>
 
-        <!-- ACCÈS RÉSERVÉ PREMIUM -->
-        <div v-if="accesRefusePremium" class="card card-yellow" style="max-width: 560px; margin: 0 auto; text-align: center;">
-            <div class="icon icon-yellow" style="margin: 0 auto 18px auto; width: 48px; height: 48px;">
-                <UiIcon name="lock" :size="22" />
-            </div>
-            <h2 style="color: #FAF6F0; margin-bottom: 10px;">Espace réservé aux membres Premium</h2>
-            <p style="color: #9FB2BF; line-height: 1.65; margin-bottom: 26px;">
-                L'Annuaire des Bibliothèques, les Recherches musicales et les échanges automatiques font partie de l'abonnement TransferExclus Premium.
-            </p>
-            <div v-if="!token" style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
-                <RouterLink to="/connexion" class="btn btn-yellow">Se connecter</RouterLink>
-                <RouterLink to="/creation-compte" class="btn btn-ghost">Créer un compte</RouterLink>
-            </div>
+        <!-- PRÉSENTATION CLAIRE DE L'AVANTAGE PREMIUM -->
+        <div v-if="accesRefusePremium" style="padding: 8px 0 24px 0;">
+            <PremiumGateCard
+                title="Explorez l'Annuaire des DJs & Artistes"
+                description="Consultez librement les bibliothèques publiques des membres, repérez les exclusivités munies du tampon officiel et voyez en un coup d'œil quels artistes ont leurs dédicaces ouvertes."
+                :features="[
+                    'Recherche instantanée d’un morceau ou d’un DJ à travers tous les bacs publics',
+                    'Statut en direct des dédicaces des Artistes Vérifiés',
+                    'Déblocage simultané des Recherches musicales 24h/24 et des salles jusqu’à 5 pistes'
+                ]"
+            />
         </div>
 
         <template v-else>

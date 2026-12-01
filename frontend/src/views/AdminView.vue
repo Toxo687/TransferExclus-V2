@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, askConfirm } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
@@ -28,6 +28,24 @@ const transferts = ref([])
 const recherches = ref([])
 const signalements = ref([])
 
+const recherchePistesAdmin = ref('')
+const pagePistesAdmin = ref(1)
+const pistesAdminFiltrees = computed(() => {
+    const q = recherchePistesAdmin.value.trim().toLowerCase()
+    if (!q) return pistes.value
+    return pistes.value.filter(p =>
+        (p.nom_fichier || '').toLowerCase().includes(q) ||
+        (p.proprietaire || '').toLowerCase().includes(q) ||
+        (p.possesseurs || '').toLowerCase().includes(q)
+    )
+})
+const totalPagesPistesAdmin = computed(() => Math.max(1, Math.ceil(pistesAdminFiltrees.value.length / 20)))
+const pistesAdminPaginees = computed(() => {
+    const start = (pagePistesAdmin.value - 1) * 20
+    return pistesAdminFiltrees.value.slice(start, start + 20)
+})
+watch(recherchePistesAdmin, () => { pagePistesAdmin.value = 1 })
+
 // Dossier d'enquête Admin ouvert
 const dossierActif = ref(null)
 const isLoadingDossier = ref(false)
@@ -41,7 +59,7 @@ const chargerDashboard = async () => {
     }
 
     try {
-        const response = await fetch('http://localhost:8000/api/admin/dashboard', {
+        const response = await fetch('/api/admin/dashboard', {
             headers: { 'Authorization': `Bearer ${token}` }
         })
 
@@ -72,7 +90,7 @@ const ouvrirDossierSignalement = async (sigId) => {
     noteAdminDossier.value = ''
 
     try {
-        const res = await fetch(`http://localhost:8000/api/admin/signalements/${sigId}`, {
+        const res = await fetch(`/api/admin/signalements/${sigId}`, {
             headers: { 'Authorization': `Bearer ${token}` }
         })
         if (!res.ok) {
@@ -102,7 +120,7 @@ const appliquerSanctionArnaque = async () => {
 
     isProcessingDecision.value = true
     try {
-        const res = await fetch(`http://localhost:8000/api/admin/signalements/${dossierActif.value.id}/sanctionner`, {
+        const res = await fetch(`/api/admin/signalements/${dossierActif.value.id}/sanctionner`, {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${token}`,
@@ -129,7 +147,7 @@ const classerSansSuite = async () => {
     if (!dossierActif.value) return
     isProcessingDecision.value = true
     try {
-        const res = await fetch(`http://localhost:8000/api/admin/signalements/${dossierActif.value.id}/classer`, {
+        const res = await fetch(`/api/admin/signalements/${dossierActif.value.id}/classer`, {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${token}`,
@@ -155,7 +173,7 @@ const reglerVolumeAdmin = (event) => {
 
 const basculerQuarantaine = async (user) => {
     try {
-        const response = await fetch(`http://localhost:8000/api/admin/utilisateurs/${user.id}/quarantaine`, {
+        const response = await fetch(`/api/admin/utilisateurs/${user.id}/quarantaine`, {
             method: 'PUT',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -177,7 +195,7 @@ const basculerQuarantaine = async (user) => {
 
 const basculerPremium = async (user) => {
     try {
-        const response = await fetch(`http://localhost:8000/api/admin/utilisateurs/${user.id}/premium`, {
+        const response = await fetch(`/api/admin/utilisateurs/${user.id}/premium`, {
             method: 'PUT',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -196,7 +214,7 @@ const basculerPremium = async (user) => {
 
 const gererArtiste = async (user, action) => {
     try {
-        const response = await fetch(`http://localhost:8000/api/admin/utilisateurs/${user.id}/artiste`, {
+        const response = await fetch(`/api/admin/utilisateurs/${user.id}/artiste`, {
             method: 'PUT',
             headers: {
                 'Authorization': `Bearer ${token}`,
@@ -224,7 +242,7 @@ const gererArtiste = async (user, action) => {
 
 const telechargerPisteAdmin = async (piste) => {
     try {
-        const response = await fetch(`http://localhost:8000/api/admin/pistes/${piste.id}/telecharger`, {
+        const response = await fetch(`/api/admin/pistes/${piste.id}/telecharger`, {
             headers: { 'Authorization': `Bearer ${token}` }
         })
 
@@ -260,7 +278,7 @@ const supprimerPiste = async (piste) => {
     if (!confirme) return
 
     try {
-        const response = await fetch(`http://localhost:8000/api/admin/pistes/${piste.id}`, {
+        const response = await fetch(`/api/admin/pistes/${piste.id}`, {
             method: 'DELETE',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -283,7 +301,7 @@ const supprimerEchange = async (echange) => {
     if (!confirme) return
 
     try {
-        const response = await fetch(`http://localhost:8000/api/admin/echanges/${echange.id}`, {
+        const response = await fetch(`/api/admin/echanges/${echange.id}`, {
             method: 'DELETE',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -306,7 +324,7 @@ const supprimerTransfert = async (transfert) => {
     if (!confirme) return
 
     try {
-        const response = await fetch(`http://localhost:8000/api/admin/transferts/${transfert.id}`, {
+        const response = await fetch(`/api/admin/transferts/${transfert.id}`, {
             method: 'DELETE',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -329,7 +347,7 @@ const supprimerRechercheAdmin = async (item) => {
     if (!confirme) return
 
     try {
-        const response = await fetch(`http://localhost:8000/api/quetes/${item.id}`, {
+        const response = await fetch(`/api/quetes/${item.id}`, {
             method: 'DELETE',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -526,7 +544,10 @@ onMounted(() => {
                                             <UiIcon name="clock" :size="12" />
                                             <span>Demande Artiste</span>
                                         </span>
-                                        <span v-if="u.est_premium && !u.est_invite" class="status-pill pill-green">Premium</span>
+                                        <span v-if="u.est_premium && !u.est_invite" class="status-pill pill-green">
+                                            Premium<template v-if="!u.premium_permanent && u.jours_premium_restants"> · {{ u.jours_premium_restants }}j</template>
+                                        </span>
+                                        <span v-else-if="!u.est_invite" class="status-pill pill-muted">Gratuit</span>
                                     </div>
                                     <div v-if="u.lien_reseau_artiste" style="margin-top: 5px; font-weight: 500; font-size: 0.78rem;">
                                         <a
@@ -581,13 +602,13 @@ onMounted(() => {
                                             <span>Certifier Artiste</span>
                                         </button>
                                         <button
-                                            v-if="!u.est_invite && !u.est_admin"
+                                            v-if="!u.est_invite && !u.est_admin && !u.est_artiste"
                                             @click="basculerPremium(u)"
                                             class="btn"
                                             :class="u.est_premium ? 'btn-ghost' : 'btn-yellow'"
                                             style="padding: 7px 12px !important; font-size: 0.78rem !important;"
                                         >
-                                            <span>{{ u.est_premium ? 'Passer Gratuit' : 'Activer Premium' }}</span>
+                                            <span>{{ u.est_premium ? 'Retirer Premium' : 'Donner Premium' }}</span>
                                         </button>
                                         <button
                                             v-if="!u.est_admin"
@@ -608,7 +629,16 @@ onMounted(() => {
 
             <!-- ONGLET 2 : COFFRE-FORT FICHIERS AUDIO DÉDUPLIQUÉS -->
             <div v-if="ongletActif === 'pistes'" class="card card-green" style="width: 100%;">
-                <h3 style="color: #FAF6F0; margin-bottom: 20px;">Coffre-fort Audio Dédupliqué (SHA-256)</h3>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px;">
+                    <h3 style="color: #FAF6F0; margin: 0;">Coffre-fort Audio Dédupliqué ({{ pistesAdminFiltrees.length }})</h3>
+                    <input
+                        v-model="recherchePistesAdmin"
+                        type="text"
+                        placeholder="Rechercher un titre ou un DJ..."
+                        class="input-field green-focus"
+                        style="max-width: 320px; min-height: 40px; padding: 8px 13px !important;"
+                    >
+                </div>
                 <div class="admin-table-wrap">
                     <table class="admin-table">
                         <thead>
@@ -620,7 +650,7 @@ onMounted(() => {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="p in pistes" :key="p.id">
+                            <tr v-for="p in pistesAdminPaginees" :key="p.id">
                                 <td data-label="Fichier" style="color: #FAF6F0; word-break: break-word; font-weight: 600;">
                                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                         <span>{{ p.nom_fichier }}</span>
@@ -649,6 +679,18 @@ onMounted(() => {
                             </tr>
                         </tbody>
                     </table>
+                </div>
+
+                <div v-if="totalPagesPistesAdmin > 1" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 16px; margin-top: 8px; border-top: 1px solid rgba(255,244,230,0.08);">
+                    <button type="button" class="btn btn-ghost" style="min-height: 36px; padding: 6px 12px !important;" :disabled="pagePistesAdmin <= 1" @click="pagePistesAdmin--">
+                        <UiIcon name="chevron-left" :size="14" />
+                        <span>Précédent</span>
+                    </button>
+                    <span class="mono" style="font-size: 0.8rem; color: #9FB2BF;">Page {{ pagePistesAdmin }} / {{ totalPagesPistesAdmin }}</span>
+                    <button type="button" class="btn btn-ghost" style="min-height: 36px; padding: 6px 12px !important;" :disabled="pagePistesAdmin >= totalPagesPistesAdmin" @click="pagePistesAdmin++">
+                        <span>Suivant</span>
+                        <UiIcon name="chevron-right" :size="14" />
+                    </button>
                 </div>
             </div>
 
@@ -843,7 +885,7 @@ onMounted(() => {
                                     <audio
                                         controls
                                         controlslist="nodownload"
-                                        :src="`http://localhost:8000/api/admin/pistes/${dossierActif.piste_suspecte_recue.id}/ecouter-complet?token=${token}`"
+                                        :src="`/api/admin/pistes/${dossierActif.piste_suspecte_recue.id}/ecouter-complet?token=${token}`"
                                         @loadedmetadata="reglerVolumeAdmin"
                                         style="width: 100%; height: 38px;"
                                     ></audio>
@@ -868,7 +910,7 @@ onMounted(() => {
                                     <audio
                                         controls
                                         controlslist="nodownload"
-                                        :src="`http://localhost:8000/api/admin/pistes/${dossierActif.piste_victime_obtenue.id}/ecouter-complet?token=${token}`"
+                                        :src="`/api/admin/pistes/${dossierActif.piste_victime_obtenue.id}/ecouter-complet?token=${token}`"
                                         @loadedmetadata="reglerVolumeAdmin"
                                         style="width: 100%; height: 38px;"
                                     ></audio>

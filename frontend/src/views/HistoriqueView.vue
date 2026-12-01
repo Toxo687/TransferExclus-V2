@@ -48,13 +48,13 @@ const chargerHistorique = async () => {
 
     try {
         const [resEchanges, resRecherches, resTransferts] = await Promise.all([
-            fetch('http://localhost:8000/api/echanges/historique/mes-salles', {
+            fetch('/api/echanges/historique/mes-salles', {
                 headers: { 'Authorization': `Bearer ${token}` }
             }),
-            fetch('http://localhost:8000/api/quetes/historique/mes-echanges-auto', {
+            fetch('/api/quetes/historique/mes-echanges-auto', {
                 headers: { 'Authorization': `Bearer ${token}` }
             }),
-            fetch('http://localhost:8000/api/transferts/historique/mes-transferts', {
+            fetch('/api/transferts/historique/mes-transferts', {
                 headers: { 'Authorization': `Bearer ${token}` }
             })
         ])
@@ -106,7 +106,7 @@ const supprimerTransfert = async (transfert) => {
     if (!confirme) return
 
     try {
-        const response = await fetch(`http://localhost:8000/api/transferts/${transfert.id}`, {
+        const response = await fetch(`/api/transferts/${transfert.id}`, {
             method: 'DELETE',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -138,7 +138,7 @@ const envoyerSignalement = async () => {
 
     isSendingReport.value = true
     try {
-        const res = await fetch('http://localhost:8000/api/signalements/creer', {
+        const res = await fetch('/api/signalements/creer', {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${token}`,
@@ -248,6 +248,9 @@ onMounted(() => {
                                             {{ salle.code }}
                                         </span>
                                         <span v-if="salle.statut === 'annule'" class="status-pill pill-muted">Annulée</span>
+                                        <span v-if="(salle.nb_pistes_envoyees > 1 || salle.nb_pistes_recues > 1)" class="status-pill pill-gold">
+                                            {{ salle.nb_pistes_envoyees }} contre {{ salle.nb_pistes_recues }}
+                                        </span>
                                         <CertifiedStamp v-if="salle.piste_recue_artiste_certifie" :artiste="salle.piste_recue_artiste_certifie" compact />
                                     </div>
                                     <div style="color: #9FB2BF; font-size: 0.86rem; margin-top: 4px;">

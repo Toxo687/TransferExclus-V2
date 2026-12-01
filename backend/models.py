@@ -12,9 +12,17 @@ class Utilisateur(Base):
     mot_de_passe = Column(String(255), nullable=False)
     est_admin = Column(Boolean, default=False)
     est_invite = Column(Boolean, default=False)
-    est_premium = Column(Boolean, default=True)
+    est_premium = Column(Boolean, default=False)
+    premium_permanent = Column(Boolean, default=False)
+    premium_jusqu_au = Column(DateTime(timezone=True), nullable=True)
     bibliotheque_publique = Column(Boolean, default=True)
     en_quarantaine = Column(Boolean, default=False)
+
+    # Système de Parrainage (3 amis inscrits ayant réussi leur 1er échange = +7 jours de Premium)
+    code_parrainage = Column(String(20), unique=True, index=True, nullable=True)
+    parrain_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True, index=True)
+    parrainage_valide = Column(Boolean, default=False)
+    paliers_parrainage_recompenses = Column(Integer, default=0)
 
     # Statut Artiste Vérifié & Disponibilité Dédicaces
     est_artiste = Column(Boolean, default=False)
@@ -114,6 +122,23 @@ class Echange(Base):
     validation_invite = Column(Boolean, default=False)
     statut = Column(String(50), default="en_attente")
     date_creation = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class PisteEchange(Base):
+    """
+    Liste des pistes déposées de chaque côté dans une salle d'échange (1 contre 1 en Gratuit,
+    jusqu'à 5 pistes par côté dès qu'au moins l'un des deux participants est Premium).
+    """
+    __tablename__ = "echanges_pistes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    echange_id = Column(Integer, ForeignKey("echanges.id"), nullable=False, index=True)
+    # 'createur' | 'invite'
+    role = Column(String(20), nullable=False, index=True)
+    utilisateur_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=False)
+    fichier_id = Column(Integer, ForeignKey("fichiers_audio.id"), nullable=False, index=True)
+    ordre = Column(Integer, default=1, nullable=False)
+    date_ajout = Column(DateTime(timezone=True), server_default=func.now())
 
 
 class Transfert(Base):

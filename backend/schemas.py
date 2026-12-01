@@ -10,6 +10,7 @@ class UtilisateurCreate(BaseModel):
     accepte_cgu: bool = False
     demande_artiste: bool = False
     lien_reseau_artiste: Optional[str] = None
+    code_parrainage: Optional[str] = None
 
 
 class UtilisateurResponse(BaseModel):

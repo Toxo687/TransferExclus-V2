@@ -52,7 +52,7 @@ const rafraichirSessionLocale = async () => {
     }
 
     try {
-        const res = await fetch('http://localhost:8000/api/utilisateurs/moi', {
+        const res = await fetch('/api/utilisateurs/moi', {
             headers: { 'Authorization': `Bearer ${token}` }
         })
         if (res.ok) {
@@ -71,7 +71,7 @@ const chargerNotifications = async (silencieux = true) => {
     if (!token) return
 
     try {
-        const res = await fetch('http://localhost:8000/api/notifications', {
+        const res = await fetch('/api/notifications', {
             headers: { 'Authorization': `Bearer ${token}` }
         })
         if (!res.ok) return
@@ -109,7 +109,7 @@ const toutMarquerLu = async () => {
     const token = localStorage.getItem('token')
     if (!token) return
     try {
-        await fetch('http://localhost:8000/api/notifications/tout-lire', {
+        await fetch('/api/notifications/tout-lire', {
             method: 'PUT',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -124,7 +124,7 @@ const cliquerNotification = async (notif) => {
     const token = localStorage.getItem('token')
     if (token && !notif.est_lue) {
         try {
-            await fetch(`http://localhost:8000/api/notifications/${notif.id}/lire`, {
+            await fetch(`/api/notifications/${notif.id}/lire`, {
                 method: 'PUT',
                 headers: { 'Authorization': `Bearer ${token}` }
             })
@@ -221,6 +221,10 @@ onUnmounted(() => {
                     <RouterLink to="/mes-echanges" class="desktop-nav-link" :class="{ 'is-active': route.path === '/mes-echanges' }">
                         Activité
                     </RouterLink>
+                    <RouterLink to="/premium" class="desktop-nav-link desktop-nav-artiste" :class="{ 'is-active': route.path === '/premium' }">
+                        <UiIcon name="gift" :size="14" />
+                        <span>Parrainage</span>
+                    </RouterLink>
                     <RouterLink
                         v-if="isArtiste"
                         to="/espace-artiste"
@@ -306,6 +310,10 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="account-menu-list">
+                                    <RouterLink to="/premium" class="account-menu-item" style="color: #FFC04D;">
+                                        <UiIcon name="gift" :size="15" style="color: #FFC04D;" />
+                                        <span>Premium & Parrainage</span>
+                                    </RouterLink>
                                     <RouterLink v-if="isArtiste" to="/espace-artiste" class="account-menu-item">
                                         <UiIcon name="badge-check" :size="15" style="color: #FFC04D;" />
                                         <span>Mon Studio Artiste</span>

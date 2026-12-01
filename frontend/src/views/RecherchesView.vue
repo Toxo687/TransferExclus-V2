@@ -5,6 +5,7 @@ import { uploadAudioCustomEndpoint, validerFichierAudio, MAX_UPLOAD_MB } from '.
 import { showToast, askConfirm } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
+import PremiumGateCard from '../components/PremiumGateCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -89,10 +90,10 @@ const chargerRecherches = async () => {
     isLoading.value = true
     try {
         const [resAnnonces, resProps] = await Promise.all([
-            fetch('http://localhost:8000/api/quetes', {
+            fetch('/api/quetes', {
                 headers: { 'Authorization': `Bearer ${token}` }
             }),
-            fetch('http://localhost:8000/api/quetes/mes-propositions-a-valider', {
+            fetch('/api/quetes/mes-propositions-a-valider', {
                 headers: { 'Authorization': `Bearer ${token}` }
             })
         ])
@@ -130,7 +131,7 @@ const publierRecherche = async () => {
     isPublishing.value = true
 
     try {
-        const res = await fetch('http://localhost:8000/api/quetes/publier', {
+        const res = await fetch('/api/quetes/publier', {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${token}`,
@@ -182,7 +183,7 @@ const retirerRecherche = async (item) => {
     if (!ok) return
 
     try {
-        const res = await fetch(`http://localhost:8000/api/quetes/${item.id}`, {
+        const res = await fetch(`/api/quetes/${item.id}`, {
             method: 'DELETE',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -211,7 +212,7 @@ const ouvrirModaleRepondre = async (item) => {
 
     if (!item.verification_auto) {
         try {
-            const res = await fetch(`http://localhost:8000/api/quetes/${item.id}/recompenses`, {
+            const res = await fetch(`/api/quetes/${item.id}/recompenses`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             })
             if (res.ok) {
@@ -251,7 +252,7 @@ const lancerVerificationSonoreAuto = async () => {
 
     try {
         const res = await uploadAudioCustomEndpoint({
-            url: `http://localhost:8000/api/quetes/${annonceSelectionnee.value.id}/verifier-audio`,
+            url: `/api/quetes/${annonceSelectionnee.value.id}/verifier-audio`,
             fichier: fichierCandidat.value,
             token,
             onProgress: ({ percent, loadedMB, totalMB, processing }) => {
@@ -283,7 +284,7 @@ const confirmerEchangeAutomatique = async () => {
 
     isFinalizing.value = true
     try {
-        const res = await fetch(`http://localhost:8000/api/quetes/${annonceSelectionnee.value.id}/finaliser-echange`, {
+        const res = await fetch(`/api/quetes/${annonceSelectionnee.value.id}/finaliser-echange`, {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${token}`,
@@ -328,7 +329,7 @@ const envoyerPropositionManuelle = async () => {
 
     try {
         await uploadAudioCustomEndpoint({
-            url: `http://localhost:8000/api/quetes/${annonceSelectionnee.value.id}/proposer-manuel`,
+            url: `/api/quetes/${annonceSelectionnee.value.id}/proposer-manuel`,
             fichier: fichierCandidat.value,
             token,
             extraFields: { piste_recompense_id: parseInt(recompenseChoisieId.value) },
@@ -353,7 +354,7 @@ const envoyerPropositionManuelle = async () => {
 const telechargerMorceauGagne = async () => {
     if (!pisteGagnee.value) return
     try {
-        const res = await fetch(`http://localhost:8000/api/bibliotheque/telecharger/${pisteGagnee.value.id}`, {
+        const res = await fetch(`/api/bibliotheque/telecharger/${pisteGagnee.value.id}`, {
             headers: { 'Authorization': `Bearer ${token}` }
         })
         if (!res.ok) return
@@ -373,7 +374,7 @@ const telechargerMorceauGagne = async () => {
 
 const accepterProposition = async (prop) => {
     try {
-        const res = await fetch(`http://localhost:8000/api/quetes/propositions/${prop.id}/accepter`, {
+        const res = await fetch(`/api/quetes/propositions/${prop.id}/accepter`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -399,7 +400,7 @@ const refuserProposition = async (prop) => {
     if (!ok) return
 
     try {
-        const res = await fetch(`http://localhost:8000/api/quetes/propositions/${prop.id}/refuser`, {
+        const res = await fetch(`/api/quetes/propositions/${prop.id}/refuser`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -434,19 +435,17 @@ onMounted(() => {
             </button>
         </header>
 
-        <!-- ACCÈS RÉSERVÉ PREMIUM -->
-        <div v-if="accesRefusePremium" class="card card-yellow" style="max-width: 560px; margin: 0 auto; text-align: center;">
-            <div class="icon icon-yellow" style="margin: 0 auto 18px auto; width: 48px; height: 48px;">
-                <UiIcon name="lock" :size="22" />
-            </div>
-            <h2 style="color: #FAF6F0; margin-bottom: 10px;">Espace réservé aux membres Premium</h2>
-            <p style="color: #9FB2BF; line-height: 1.65; margin-bottom: 26px;">
-                Connectez-vous avec un compte Premium pour publier des recherches musicales et bénéficier de l'échange automatique par reconnaissance sonore.
-            </p>
-            <div v-if="!token" style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
-                <RouterLink to="/connexion" class="btn btn-yellow">Se connecter</RouterLink>
-                <RouterLink to="/creation-compte" class="btn btn-ghost">Créer un compte</RouterLink>
-            </div>
+        <!-- PRÉSENTATION CLAIRE DE L'AVANTAGE PREMIUM -->
+        <div v-if="accesRefusePremium" style="padding: 8px 0 24px 0;">
+            <PremiumGateCard
+                title="Recherches musicales & Échanges automatiques 24h/24"
+                description="Vous cherchez un edit ou une dubplate entendue sur TikTok ou en soirée ? Publiez votre recherche avec son lien TikTok : notre vérification d'empreinte sonore contrôle le fichier proposé et conclut l'échange automatiquement, même pendant que vous dormez."
+                :features="[
+                    'Publication d’annonces de recherche et réponse aux recherches des autres DJs',
+                    'Vérification acoustique automatique anti-arnaque sur extrait TikTok',
+                    'Accès inclus à l’Annuaire des DJs et aux salles d’échange jusqu’à 5 morceaux'
+                ]"
+            />
         </div>
 
         <template v-else>
@@ -502,7 +501,7 @@ onMounted(() => {
                             <audio
                                 controls
                                 controlslist="nodownload"
-                                :src="`http://localhost:8000/api/quetes/propositions/${prop.id}/ecouter?token=${token}`"
+                                :src="`/api/quetes/propositions/${prop.id}/ecouter?token=${token}`"
                                 @loadedmetadata="reglerVolumeDoux"
                                 style="width: 100%; height: 38px;"
                             ></audio>

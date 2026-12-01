@@ -19,7 +19,7 @@ const seConnecter = async () => {
     isSubmitting.value = true
 
     try {
-        const response = await fetch('http://localhost:8000/api/utilisateurs/connexion', {
+        const response = await fetch('/api/utilisateurs/connexion', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -41,7 +41,7 @@ const seConnecter = async () => {
 
             if (codeLivraison.value) {
                 try {
-                    const resClaim = await fetch(`http://localhost:8000/api/livraisons/${encodeURIComponent(codeLivraison.value)}/reclamer`, {
+                    const resClaim = await fetch(`/api/livraisons/${encodeURIComponent(codeLivraison.value)}/reclamer`, {
                         method: 'POST',
                         headers: { 'Authorization': `Bearer ${data.access_token}` }
                     })

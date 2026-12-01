@@ -60,7 +60,7 @@ const chargerEspaceArtiste = async () => {
 
     isLoading.value = true
     try {
-        const resMoi = await fetch('http://localhost:8000/api/utilisateurs/moi', {
+        const resMoi = await fetch('/api/utilisateurs/moi', {
             headers: { 'Authorization': `Bearer ${token}` }
         })
         if (!resMoi.ok) {
@@ -82,10 +82,10 @@ const chargerEspaceArtiste = async () => {
         messageDedicaces.value = moi.message_dedicaces || ''
 
         const [resCercle, resStats] = await Promise.all([
-            fetch('http://localhost:8000/api/artiste/cercle-proche', {
+            fetch('/api/artiste/cercle-proche', {
                 headers: { 'Authorization': `Bearer ${token}` }
             }),
-            fetch('http://localhost:8000/api/artiste/mes-statistiques', {
+            fetch('/api/artiste/mes-statistiques', {
                 headers: { 'Authorization': `Bearer ${token}` }
             })
         ])
@@ -114,7 +114,7 @@ const basculerDedicaces = async () => {
 const enregistrerDisponibilite = async (depuisToggle = false) => {
     isSavingDedicaces.value = true
     try {
-        const res = await fetch('http://localhost:8000/api/artiste/dedicaces', {
+        const res = await fetch('/api/artiste/dedicaces', {
             method: 'PUT',
             headers: {
                 'Authorization': `Bearer ${token}`,
@@ -148,7 +148,7 @@ const ajouterAuCercle = async () => {
     if (!p) return
     isAddingMembre.value = true
     try {
-        const res = await fetch('http://localhost:8000/api/artiste/cercle-proche', {
+        const res = await fetch('/api/artiste/cercle-proche', {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${token}`,
@@ -173,7 +173,7 @@ const ajouterAuCercle = async () => {
 
 const retirerDuCercle = async (membre) => {
     try {
-        const res = await fetch(`http://localhost:8000/api/artiste/cercle-proche/${membre.id}`, {
+        const res = await fetch(`/api/artiste/cercle-proche/${membre.id}`, {
             method: 'DELETE',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -261,7 +261,7 @@ const envoyerLivraisonStudio = async () => {
 
         if (modeSource.value === 'upload') {
             resultat = await uploadAudioCustomEndpoint({
-                url: 'http://localhost:8000/api/artiste/livrer-upload',
+                url: '/api/artiste/livrer-upload',
                 fichier: fichierStudio.value,
                 token,
                 extraFields: {
@@ -278,7 +278,7 @@ const envoyerLivraisonStudio = async () => {
                 }
             })
         } else {
-            const res = await fetch('http://localhost:8000/api/artiste/livrer-existant', {
+            const res = await fetch('/api/artiste/livrer-existant', {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -337,7 +337,7 @@ const revoquerLienLivraison = async (lien) => {
     if (!ok) return
 
     try {
-        const res = await fetch(`http://localhost:8000/api/artiste/livraisons/${lien.id}`, {
+        const res = await fetch(`/api/artiste/livraisons/${lien.id}`, {
             method: 'DELETE',
             headers: { 'Authorization': `Bearer ${token}` }
         })

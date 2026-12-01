@@ -89,7 +89,7 @@ const changerTemps = (event) => {
 
 const chargerTransfert = async () => {
     try {
-        const response = await fetch(`http://localhost:8000/api/transferts/${codeTransfert}`)
+        const response = await fetch(`/api/transferts/${codeTransfert}`)
         if (response.ok) {
             transfert.value = await response.json()
             lienExpireOuUtilise.value = false
@@ -121,7 +121,7 @@ const telechargerPiste = async () => {
             headers['Authorization'] = `Bearer ${token}`
         }
 
-        const response = await fetch(`http://localhost:8000/api/transferts/${codeTransfert}/telecharger`, { headers })
+        const response = await fetch(`/api/transferts/${codeTransfert}/telecharger`, { headers })
         if (!response.ok) {
             const err = await response.json().catch(() => ({}))
             if (response.status === 410) {
@@ -293,7 +293,7 @@ onMounted(() => {
                         </div>
                         <audio
                             ref="audioRef"
-                            :src="`http://localhost:8000/api/transferts/${codeTransfert}/ecouter`"
+                            :src="`/api/transferts/${codeTransfert}/ecouter`"
                             preload="metadata"
                             controlslist="nodownload"
                             @loadedmetadata="initAudio"

@@ -43,7 +43,7 @@ const chargerProfil = async () => {
         return
     }
     try {
-        const res = await fetch('http://localhost:8000/api/utilisateurs/moi', {
+        const res = await fetch('/api/utilisateurs/moi', {
             headers: { 'Authorization': `Bearer ${token}` }
         })
         if (!res.ok) {
@@ -69,7 +69,7 @@ const enregistrerEmail = async () => {
     if (!nouvelEmail.value || !mdpPourEmail.value) return
     isSavingEmail.value = true
     try {
-        const res = await fetch('http://localhost:8000/api/utilisateurs/modifier-email', {
+        const res = await fetch('/api/utilisateurs/modifier-email', {
             method: 'PUT',
             headers: {
                 'Authorization': `Bearer ${token}`,
@@ -107,7 +107,7 @@ const enregistrerMotDePasse = async () => {
 
     isSavingMdp.value = true
     try {
-        const res = await fetch('http://localhost:8000/api/utilisateurs/modifier-mot-de-passe', {
+        const res = await fetch('/api/utilisateurs/modifier-mot-de-passe', {
             method: 'PUT',
             headers: {
                 'Authorization': `Bearer ${token}`,
@@ -137,7 +137,7 @@ const enregistrerMotDePasse = async () => {
 const genererCleSecours = async () => {
     isGeneratingKey.value = true
     try {
-        const res = await fetch('http://localhost:8000/api/utilisateurs/cle-secours/generer', {
+        const res = await fetch('/api/utilisateurs/cle-secours/generer', {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${token}` }
         })
@@ -165,7 +165,7 @@ const copierCleSecours = () => {
 const envoyerDemandeArtiste = async () => {
     isSendingDemandeArtiste.value = true
     try {
-        const res = await fetch('http://localhost:8000/api/utilisateurs/demander-statut-artiste', {
+        const res = await fetch('/api/utilisateurs/demander-statut-artiste', {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${token}`,
@@ -202,7 +202,7 @@ const supprimerMonCompte = async () => {
 
     isDeletingAccount.value = true
     try {
-        const res = await fetch('http://localhost:8000/api/utilisateurs/supprimer-compte', {
+        const res = await fetch('/api/utilisateurs/supprimer-compte', {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${token}`,

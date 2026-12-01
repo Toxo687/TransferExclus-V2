@@ -23,7 +23,7 @@ const creerEchange = async () => {
 
     try {
         const tokenActif = await ensureAuthOrGuestToken()
-        const response = await fetch('http://localhost:8000/api/echanges/creer', {
+        const response = await fetch('/api/echanges/creer', {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${tokenActif}`,

@@ -75,7 +75,6 @@ body.base44-theme {
         radial-gradient(ellipse 72% 46% at 12% -6%, rgba(255, 107, 71, 0.20), transparent 66%),
         radial-gradient(ellipse 64% 44% at 88% 2%, rgba(21, 203, 184, 0.17), transparent 66%),
         radial-gradient(ellipse 58% 38% at 50% 102%, rgba(255, 176, 64, 0.09), transparent 70%);
-    background-attachment: fixed;
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     color: var(--text-secondary);
     min-height: 100dvh;
@@ -200,9 +199,7 @@ code,
 .card-yellow,
 .card-green {
     position: relative;
-    background: linear-gradient(180deg, rgba(22, 34, 44, 0.88) 0%, rgba(16, 26, 34, 0.92) 100%);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: linear-gradient(180deg, #16222C 0%, #101A22 100%);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     padding: 28px;

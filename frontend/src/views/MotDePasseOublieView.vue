@@ -21,7 +21,7 @@ const demanderCode = async () => {
     if (!email.value) return
     isSubmitting.value = true
     try {
-        const res = await fetch('http://localhost:8000/api/utilisateurs/mot-de-passe-oublie/demander', {
+        const res = await fetch('/api/utilisateurs/mot-de-passe-oublie/demander', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email: email.value })
@@ -48,7 +48,7 @@ const validerParCode = async () => {
     }
     isSubmitting.value = true
     try {
-        const res = await fetch('http://localhost:8000/api/utilisateurs/mot-de-passe-oublie/confirmer-code', {
+        const res = await fetch('/api/utilisateurs/mot-de-passe-oublie/confirmer-code', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -78,7 +78,7 @@ const validerParCleSecours = async () => {
     }
     isSubmitting.value = true
     try {
-        const res = await fetch('http://localhost:8000/api/utilisateurs/mot-de-passe-oublie/confirmer-cle', {
+        const res = await fetch('/api/utilisateurs/mot-de-passe-oublie/confirmer-cle', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

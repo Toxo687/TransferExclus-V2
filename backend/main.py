@@ -197,8 +197,21 @@ def migrer_colonnes_et_deduplication_bdd():
         "ALTER TABLE fichiers_audio ADD COLUMN nb_echanges_generes INT DEFAULT 0",
         "ALTER TABLE fichiers_audio ADD COLUMN nb_livraisons_initiales INT DEFAULT 0",
         "ALTER TABLE utilisateurs ADD COLUMN date_acceptation_cgu DATETIME NULL",
+        "ALTER TABLE utilisateurs ADD COLUMN premium_jusqu_au DATETIME NULL",
+        "ALTER TABLE utilisateurs ADD COLUMN code_parrainage VARCHAR(20) NULL",
+        "ALTER TABLE utilisateurs ADD COLUMN parrain_id INT NULL",
+        "ALTER TABLE utilisateurs ADD COLUMN parrainage_valide BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE utilisateurs ADD COLUMN paliers_parrainage_recompenses INT DEFAULT 0",
     ]
+    premiere_bascule_offre_gratuite = False
     with engine.connect() as conn:
+        try:
+            conn.execute(text("ALTER TABLE utilisateurs ADD COLUMN premium_permanent BOOLEAN DEFAULT FALSE"))
+            conn.commit()
+            premiere_bascule_offre_gratuite = True
+        except Exception:
+            pass
+
         for sql in migrations:
             try:
                 conn.execute(text(sql))
@@ -207,13 +220,23 @@ def migrer_colonnes_et_deduplication_bdd():
                 pass
 
         try:
-            conn.execute(text("UPDATE utilisateurs SET est_premium = FALSE WHERE est_invite = TRUE"))
-            conn.execute(text("UPDATE utilisateurs SET est_premium = TRUE WHERE est_invite = FALSE AND est_premium IS NULL"))
+            conn.execute(text("ALTER TABLE utilisateurs MODIFY COLUMN est_premium BOOLEAN DEFAULT FALSE"))
+            conn.commit()
+        except Exception:
+            pass
+
+        try:
+            if premiere_bascule_offre_gratuite:
+                conn.execute(text("UPDATE utilisateurs SET premium_permanent = TRUE, est_premium = TRUE WHERE est_admin = TRUE OR est_artiste = TRUE"))
+                conn.execute(text("UPDATE utilisateurs SET premium_permanent = FALSE, est_premium = FALSE WHERE (est_admin = FALSE OR est_admin IS NULL) AND (est_artiste = FALSE OR est_artiste IS NULL)"))
+            conn.execute(text("UPDATE utilisateurs SET est_premium = FALSE, premium_permanent = FALSE WHERE est_invite = TRUE"))
             conn.execute(text("UPDATE utilisateurs SET bibliotheque_publique = TRUE WHERE bibliotheque_publique IS NULL"))
             conn.execute(text("UPDATE utilisateurs SET est_artiste = FALSE WHERE est_artiste IS NULL"))
             conn.execute(text("UPDATE utilisateurs SET statut_demande_artiste = 'aucune' WHERE statut_demande_artiste IS NULL"))
             conn.execute(text("UPDATE utilisateurs SET dedicaces_ouvertes = FALSE WHERE dedicaces_ouvertes IS NULL"))
-            conn.execute(text("UPDATE utilisateurs SET est_premium = TRUE WHERE est_artiste = TRUE"))
+            conn.execute(text("UPDATE utilisateurs SET est_premium = TRUE, premium_permanent = TRUE WHERE est_artiste = TRUE OR est_admin = TRUE"))
+            conn.execute(text("UPDATE utilisateurs SET parrainage_valide = FALSE WHERE parrainage_valide IS NULL"))
+            conn.execute(text("UPDATE utilisateurs SET paliers_parrainage_recompenses = 0 WHERE paliers_parrainage_recompenses IS NULL"))
             conn.execute(text("UPDATE fichiers_audio SET nb_echanges_generes = 0 WHERE nb_echanges_generes IS NULL"))
             conn.execute(text("UPDATE fichiers_audio SET nb_livraisons_initiales = 0 WHERE nb_livraisons_initiales IS NULL"))
             conn.commit()
@@ -416,6 +439,7 @@ app = FastAPI(title="TransferExclus API", version="3.1", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origin_regex=r"https://.*\.trycloudflare\.com",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -444,10 +468,10 @@ def recevoir_fichier_temporaire_et_hasher(request: Request, fichier: UploadFile)
             pass
 
     nom_propre = nettoyer_nom_premier_upload(fichier.filename or "piste.mp3")
-    extensions_valides = [".mp3", ".wav", ".flac"]
+    extensions_valides = [".mp3", ".wav", ".flac", ".m4a", ".aac"]
     ext = os.path.splitext(nom_propre)[1].lower()
     if ext not in extensions_valides:
-        raise HTTPException(status_code=400, detail="Format non autorisé. MP3, WAV et FLAC uniquement.")
+        raise HTTPException(status_code=400, detail="Format non autorisé. MP3, WAV, FLAC, M4A et AAC uniquement.")
 
     chemin_temp = os.path.join(DOSSIER_UPLOADS, f"tmp_{uuid.uuid4().hex}{ext}")
     hasher = hashlib.sha256()
@@ -658,8 +682,16 @@ def compter_references_et_purger_si_orphelin(db: Session, fichier_id: int) -> bo
     ).count()
 
     nb_salles_actives = db.query(models.Echange).filter(
-        models.Echange.statut != "termine",
+        models.Echange.statut == "en_attente",
         (models.Echange.piste_createur_id == fichier_id) | (models.Echange.piste_invite_id == fichier_id)
+    ).count()
+
+    nb_pistes_salles_actives = db.query(models.PisteEchange).join(
+        models.Echange,
+        models.Echange.id == models.PisteEchange.echange_id
+    ).filter(
+        models.Echange.statut == "en_attente",
+        models.PisteEchange.fichier_id == fichier_id
     ).count()
 
     # Nettoyage préalable des transferts expirés pointant sur ce fichier
@@ -682,12 +714,13 @@ def compter_references_et_purger_si_orphelin(db: Session, fichier_id: int) -> bo
         models.LivraisonArtisteLien.est_consomme == False
     ).count()
 
-    total_references = nb_biblio + nb_salles_actives + nb_transferts_actifs + nb_props_actives + nb_livraisons_actives
+    total_references = nb_biblio + nb_salles_actives + nb_pistes_salles_actives + nb_transferts_actifs + nb_props_actives + nb_livraisons_actives
     if total_references > 0:
         return False
 
     # Compteur == 0 : détachement des archives terminées et suppression physique du disque
     db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.fichier_id == fichier_id).delete()
+    db.query(models.PisteEchange).filter(models.PisteEchange.fichier_id == fichier_id).delete()
     db.query(models.Echange).filter(models.Echange.piste_createur_id == fichier_id).update({"piste_createur_id": None})
     db.query(models.Echange).filter(models.Echange.piste_invite_id == fichier_id).update({"piste_invite_id": None})
     db.query(models.PropositionQuete).filter(models.PropositionQuete.fichier_propose_id == fichier_id).update({"fichier_propose_id": None})
@@ -828,6 +861,189 @@ def obtenir_utilisateur_optionnel(
         return None
 
 
+def generer_code_parrainage_unique(db: Session, pseudo: str = "") -> str:
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    racine = re.sub(r"[^A-Z0-9]", "", (pseudo or "").upper())[:4]
+    for _ in range(25):
+        suffixe = "".join(random.choice(alphabet) for _ in range(8 - len(racine)))
+        candidat = f"{racine}{suffixe}"
+        if len(candidat) < 6:
+            candidat += "".join(random.choice(alphabet) for _ in range(6 - len(candidat)))
+        existe = db.query(models.Utilisateur).filter(models.Utilisateur.code_parrainage == candidat).first()
+        if not existe:
+            return candidat
+    return uuid.uuid4().hex[:8].upper()
+
+
+def synchroniser_statut_premium(db: Session, user: Optional[models.Utilisateur], commit: bool = False) -> bool:
+    """
+    Calcule et synchronise dynamiquement le statut Premium d'un utilisateur :
+    - Toujours `False` pour un compte invité éphémère (`est_invite`).
+    - Toujours `True` (permanent) pour un Administrateur, un Artiste Vérifié ou `premium_permanent == True`.
+    - `True` si `premium_jusqu_au` (jours offerts par Parrainage) est dans le futur, sinon repasse automatiquement à `False`.
+    """
+    if not user:
+        return False
+
+    modifie = False
+    if user.est_invite:
+        if user.est_premium or user.premium_permanent:
+            user.est_premium = False
+            user.premium_permanent = False
+            modifie = True
+        if modifie and commit:
+            db.commit()
+        return False
+
+    if not user.code_parrainage:
+        user.code_parrainage = generer_code_parrainage_unique(db, user.pseudo)
+        modifie = True
+
+    if user.id == 1 or (user.pseudo and user.pseudo.lower() == "toxo687"):
+        if not user.est_admin or not user.premium_permanent:
+            user.est_admin = True
+            user.premium_permanent = True
+            modifie = True
+
+    if user.est_artiste and not user.premium_permanent:
+        user.premium_permanent = True
+        modifie = True
+
+    maintenant = datetime.now(timezone.utc)
+    exp_utc = normaliser_utc(user.premium_jusqu_au)
+    premium_temporaire_actif = bool(exp_utc and exp_utc > maintenant)
+
+    actif = bool(user.est_admin or user.est_artiste or user.premium_permanent or premium_temporaire_actif)
+    if bool(user.est_premium) != actif:
+        user.est_premium = actif
+        modifie = True
+
+    if modifie and commit:
+        db.commit()
+    return actif
+
+
+def calculer_jours_premium_restants(user: Optional[models.Utilisateur]) -> Optional[int]:
+    """Retourne `None` si Premium permanent, le nombre entier de jours restants si temporaire, ou `0` si Gratuit."""
+    if not user or user.est_invite:
+        return 0
+    if user.est_admin or user.est_artiste or user.premium_permanent:
+        return None
+    exp_utc = normaliser_utc(user.premium_jusqu_au)
+    maintenant = datetime.now(timezone.utc)
+    if not exp_utc or exp_utc <= maintenant:
+        return 0
+    secondes = (exp_utc - maintenant).total_seconds()
+    return max(1, int((secondes + 86399) // 86400))
+
+
+def compter_echanges_reussis_utilisateur(db: Session, user_id: Optional[int]) -> int:
+    """
+    Calcule le compteur discret de fiabilité d'un membre (« X échanges réussis ») :
+    somme des échanges en salle terminés et des recherches musicales conclues,
+    en excluant les audits fantômes d'administrateurs.
+    """
+    if not user_id:
+        return 0
+    user = db.query(models.Utilisateur).filter(models.Utilisateur.id == user_id).first()
+    if not user:
+        return 0
+
+    admins_ids = {
+        r.id for r in db.query(models.Utilisateur).filter(models.Utilisateur.est_admin == True).all()
+    }
+
+    salles_terminees = db.query(models.Echange).filter(
+        models.Echange.statut == "termine",
+        (models.Echange.createur_id == user_id) | (models.Echange.invite_id == user_id)
+    ).all()
+    nb_salles = 0
+    for s in salles_terminees:
+        if user.est_admin:
+            nb_salles += 1
+        elif s.createur_id not in admins_ids and (s.invite_id not in admins_ids):
+            nb_salles += 1
+
+    nb_recherches = db.query(models.PropositionQuete).join(
+        models.Quete,
+        models.Quete.id == models.PropositionQuete.quete_id
+    ).filter(
+        models.PropositionQuete.statut == "acceptee",
+        (models.Quete.createur_id == user_id) | (models.PropositionQuete.repondant_id == user_id)
+    ).count()
+
+    return nb_salles + nb_recherches
+
+
+PALIER_AMIS_PARRAINAGE = 3
+JOURS_OFFERTS_PAR_PALIER = 7
+
+
+def verifier_et_recompenser_parrainage_utilisateur(db: Session, utilisateur: Optional[models.Utilisateur]):
+    """
+    Valide le parrainage d'un filleul dès son tout premier échange complet :
+    tous les 3 amis validés, le parrain reçoit automatiquement +7 jours de Premium cumulables
+    ainsi qu'une notification dans sa cloche.
+    """
+    if not utilisateur or utilisateur.est_invite or utilisateur.en_quarantaine:
+        return
+    if not utilisateur.parrain_id or utilisateur.parrainage_valide:
+        return
+    if utilisateur.parrain_id == utilisateur.id:
+        return
+
+    parrain = db.query(models.Utilisateur).filter(models.Utilisateur.id == utilisateur.parrain_id).first()
+    if not parrain or parrain.est_invite or parrain.en_quarantaine:
+        return
+
+    utilisateur.parrainage_valide = True
+    db.flush()
+
+    nb_valides = db.query(models.Utilisateur).filter(
+        models.Utilisateur.parrain_id == parrain.id,
+        models.Utilisateur.parrainage_valide == True,
+        models.Utilisateur.est_invite == False,
+        models.Utilisateur.en_quarantaine == False
+    ).count()
+
+    paliers_atteints = nb_valides // PALIER_AMIS_PARRAINAGE
+    deja_recompenses = parrain.paliers_parrainage_recompenses or 0
+
+    if paliers_atteints > deja_recompenses:
+        nouveaux_paliers = paliers_atteints - deja_recompenses
+        jours_gagnes = nouveaux_paliers * JOURS_OFFERTS_PAR_PALIER
+        parrain.paliers_parrainage_recompenses = paliers_atteints
+
+        maintenant = datetime.now(timezone.utc)
+        exp_actuelle = normaliser_utc(parrain.premium_jusqu_au)
+        point_depart = exp_actuelle if (exp_actuelle and exp_actuelle > maintenant) else maintenant
+        parrain.premium_jusqu_au = point_depart + timedelta(days=jours_gagnes)
+        parrain.est_premium = True
+
+        creer_notification(
+            db=db,
+            utilisateur_id=parrain.id,
+            titre=f"{jours_gagnes} jours de Premium offerts",
+            message=(
+                f"{utilisateur.pseudo} vient de terminer son premier échange ! "
+                f"Vos {PALIER_AMIS_PARRAINAGE} amis invités sont validés : vous bénéficiez de {jours_gagnes} jours de TransferExclus Premium offerts."
+            ),
+            lien="/premium"
+        )
+    else:
+        reste_palier = nb_valides % PALIER_AMIS_PARRAINAGE
+        creer_notification(
+            db=db,
+            utilisateur_id=parrain.id,
+            titre=f"Parrainage : {reste_palier}/{PALIER_AMIS_PARRAINAGE} ami validé",
+            message=(
+                f"{utilisateur.pseudo} a réussi son premier échange ! "
+                f"Encore {PALIER_AMIS_PARRAINAGE - reste_palier} ami(s) actif(s) pour débloquer {JOURS_OFFERTS_PAR_PALIER} jours de Premium offerts."
+            ),
+            lien="/premium"
+        )
+
+
 def get_utilisateur_actuel(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
@@ -844,14 +1060,16 @@ def get_utilisateur_actuel(token: str = Depends(oauth2_scheme), db: Session = De
     if user.en_quarantaine:
         raise HTTPException(status_code=403, detail="Votre compte a été placé en quarantaine par un administrateur.")
 
+    synchroniser_statut_premium(db, user, commit=True)
     return user
 
 
-def get_premium_actuel(utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel)):
-    if utilisateur_actuel.est_invite or not utilisateur_actuel.est_premium:
+def get_premium_actuel(utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
+    est_prem = synchroniser_statut_premium(db, utilisateur_actuel, commit=True)
+    if utilisateur_actuel.est_invite or not est_prem:
         raise HTTPException(
             status_code=403,
-            detail="Cette fonctionnalité est réservée aux membres TransferExclus Premium."
+            detail="Cette fonctionnalité fait partie des avantages TransferExclus Premium."
         )
     return utilisateur_actuel
 
@@ -907,14 +1125,33 @@ def inscrire_utilisateur(user: schemas.UtilisateurCreate, db: Session = Depends(
         if (user.lien_reseau_artiste and user.lien_reseau_artiste.strip())
         else None
     )
+    parrain = None
+    if user.code_parrainage and user.code_parrainage.strip():
+        code_ref = user.code_parrainage.strip().upper()
+        candidat_parrain = db.query(models.Utilisateur).filter(
+            models.Utilisateur.code_parrainage == code_ref,
+            models.Utilisateur.est_invite == False,
+            models.Utilisateur.en_quarantaine == False
+        ).first()
+        if candidat_parrain and candidat_parrain.email.lower() != email_propre:
+            parrain = candidat_parrain
+
+    mon_code_parrainage = generer_code_parrainage_unique(db, pseudo_propre)
+
     nouvel_utilisateur = models.Utilisateur(
         pseudo=pseudo_propre,
         email=email_propre,
         mot_de_passe=mot_de_passe_crypte,
         est_admin=est_admin_initial,
         est_invite=False,
-        est_premium=True,
+        est_premium=est_admin_initial,
+        premium_permanent=est_admin_initial,
+        premium_jusqu_au=None,
         bibliotheque_publique=True,
+        code_parrainage=mon_code_parrainage,
+        parrain_id=parrain.id if parrain else None,
+        parrainage_valide=False,
+        paliers_parrainage_recompenses=0,
         est_artiste=False,
         statut_demande_artiste="en_attente" if demande_art else "aucune",
         lien_reseau_artiste=lien_reseau_propre,
@@ -923,6 +1160,15 @@ def inscrire_utilisateur(user: schemas.UtilisateurCreate, db: Session = Depends(
     )
     db.add(nouvel_utilisateur)
     db.flush()
+
+    if parrain:
+        creer_notification(
+            db,
+            parrain.id,
+            "Nouvel ami inscrit via votre lien",
+            f"{pseudo_propre} a rejoint TransferExclus grâce à votre invitation ! Dès qu'il aura terminé son premier échange, il comptera pour vos 7 jours de Premium offerts.",
+            "/premium"
+        )
 
     if demande_art:
         admins = db.query(models.Utilisateur).filter(models.Utilisateur.est_admin == True).all()
@@ -954,15 +1200,7 @@ def connecter_utilisateur(user: schemas.UtilisateurLogin, db: Session = Depends(
     if db_user.en_quarantaine:
         raise HTTPException(status_code=403, detail="Ce compte est actuellement en quarantaine.")
 
-    if db_user.id == 1 or db_user.pseudo.lower() == "toxo687":
-        if not db_user.est_admin or not db_user.est_premium:
-            db_user.est_admin = True
-            db_user.est_premium = True
-            db.commit()
-
-    if db_user.est_artiste and not db_user.est_premium:
-        db_user.est_premium = True
-        db.commit()
+    synchroniser_statut_premium(db, db_user, commit=True)
 
     expiration = datetime.now(timezone.utc) + timedelta(minutes=1440)
     donnees_token = {
@@ -981,26 +1219,26 @@ def connecter_utilisateur(user: schemas.UtilisateurLogin, db: Session = Depends(
         "est_admin": bool(db_user.est_admin),
         "est_premium": bool(db_user.est_premium),
         "est_artiste": bool(db_user.est_artiste),
+        "code_parrainage": db_user.code_parrainage or "",
         "statut_demande_artiste": db_user.statut_demande_artiste or "aucune"
     }
 
 
 @app.get("/api/utilisateurs/moi")
 def obtenir_profil(utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
-    if (utilisateur_actuel.id == 1 or utilisateur_actuel.pseudo.lower() == "toxo687") and not utilisateur_actuel.est_admin:
-        utilisateur_actuel.est_admin = True
-        utilisateur_actuel.est_premium = True
-        db.commit()
-    if utilisateur_actuel.est_artiste and not utilisateur_actuel.est_premium:
-        utilisateur_actuel.est_premium = True
-        db.commit()
+    est_prem = synchroniser_statut_premium(db, utilisateur_actuel, commit=True)
     return {
         "id": utilisateur_actuel.id,
         "pseudo": utilisateur_actuel.pseudo,
         "email": utilisateur_actuel.email,
         "est_admin": bool(utilisateur_actuel.est_admin),
         "est_invite": bool(utilisateur_actuel.est_invite),
-        "est_premium": bool(utilisateur_actuel.est_premium),
+        "est_premium": bool(est_prem),
+        "premium_permanent": bool(utilisateur_actuel.premium_permanent or utilisateur_actuel.est_admin or utilisateur_actuel.est_artiste),
+        "jours_premium_restants": calculer_jours_premium_restants(utilisateur_actuel),
+        "premium_jusqu_au": formater_date_expiration(utilisateur_actuel.premium_jusqu_au),
+        "code_parrainage": utilisateur_actuel.code_parrainage or "",
+        "nb_echanges_reussis": compter_echanges_reussis_utilisateur(db, utilisateur_actuel.id),
         "est_artiste": bool(utilisateur_actuel.est_artiste),
         "statut_demande_artiste": utilisateur_actuel.statut_demande_artiste or "aucune",
         "lien_reseau_artiste": utilisateur_actuel.lien_reseau_artiste or "",
@@ -1009,6 +1247,71 @@ def obtenir_profil(utilisateur_actuel: models.Utilisateur = Depends(get_utilisat
         "bibliotheque_publique": bool(utilisateur_actuel.bibliotheque_publique),
         "a_cle_secours": bool(utilisateur_actuel.cle_secours_hash),
         "date_creation": str(utilisateur_actuel.date_creation).split()[0] if utilisateur_actuel.date_creation else ""
+    }
+
+
+@app.get("/api/parrainage/verifier/{code}")
+def verifier_code_parrainage_public(code: str, db: Session = Depends(get_db)):
+    code_propre = (code or "").strip().upper()
+    if not code_propre:
+        raise HTTPException(status_code=404, detail="Code de parrainage invalide.")
+    parrain = db.query(models.Utilisateur).filter(
+        models.Utilisateur.code_parrainage == code_propre,
+        models.Utilisateur.est_invite == False,
+        models.Utilisateur.en_quarantaine == False
+    ).first()
+    if not parrain:
+        raise HTTPException(status_code=404, detail="Code de parrainage introuvable.")
+    return {
+        "valide": True,
+        "code": parrain.code_parrainage,
+        "parrain_pseudo": parrain.pseudo,
+        "parrain_est_artiste": bool(parrain.est_artiste)
+    }
+
+
+@app.get("/api/parrainage/mon-espace")
+def obtenir_mon_espace_parrainage(
+    utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
+    db: Session = Depends(get_db)
+):
+    if utilisateur_actuel.est_invite:
+        raise HTTPException(status_code=403, detail="Créez un compte gratuit pour obtenir votre lien de parrainage personnel.")
+
+    est_prem = synchroniser_statut_premium(db, utilisateur_actuel, commit=True)
+    filleuls = db.query(models.Utilisateur).filter(
+        models.Utilisateur.parrain_id == utilisateur_actuel.id,
+        models.Utilisateur.est_invite == False
+    ).order_by(models.Utilisateur.date_creation.desc()).all()
+
+    nb_valides = sum(1 for f in filleuls if f.parrainage_valide and not f.en_quarantaine)
+    progression = nb_valides % PALIER_AMIS_PARRAINAGE
+    paliers_gagnes = utilisateur_actuel.paliers_parrainage_recompenses or 0
+
+    return {
+        "code_parrainage": utilisateur_actuel.code_parrainage,
+        "est_premium": bool(est_prem),
+        "premium_permanent": bool(utilisateur_actuel.premium_permanent or utilisateur_actuel.est_admin or utilisateur_actuel.est_artiste),
+        "est_artiste": bool(utilisateur_actuel.est_artiste),
+        "est_admin": bool(utilisateur_actuel.est_admin),
+        "jours_premium_restants": calculer_jours_premium_restants(utilisateur_actuel),
+        "premium_jusqu_au": formater_date_expiration(utilisateur_actuel.premium_jusqu_au),
+        "nb_invites_total": len(filleuls),
+        "nb_invites_valides": nb_valides,
+        "progression_palier": progression,
+        "restant_pour_prochain_palier": PALIER_AMIS_PARRAINAGE - progression,
+        "objectif_palier": PALIER_AMIS_PARRAINAGE,
+        "jours_par_palier": JOURS_OFFERTS_PAR_PALIER,
+        "jours_totaux_gagnes": paliers_gagnes * JOURS_OFFERTS_PAR_PALIER,
+        "filleuls": [
+            {
+                "id": f.id,
+                "pseudo": f.pseudo,
+                "date": str(f.date_creation).split()[0] if f.date_creation else "Récente",
+                "valide": bool(f.parrainage_valide and not f.en_quarantaine)
+            }
+            for f in filleuls
+        ]
     }
 
 
@@ -1124,6 +1427,8 @@ def supprimer_mon_compte(
 
     db.query(models.FichierAudio).filter(models.FichierAudio.premier_uploadeur_id == uid).update({"premier_uploadeur_id": None})
     db.query(models.FichierAudio).filter(models.FichierAudio.artiste_certifie_id == uid).update({"artiste_certifie_id": None})
+    db.query(models.Utilisateur).filter(models.Utilisateur.parrain_id == uid).update({"parrain_id": None})
+    db.query(models.PisteEchange).filter(models.PisteEchange.utilisateur_id == uid).delete()
     db.flush()
 
     for fid in fichiers_lies:
@@ -1430,6 +1735,7 @@ def uploader_piste(
     fichier: UploadFile = File(...),
     est_publique: bool = Form(True),
     autoriser_reutilisation: bool = Form(False),
+    mode_lot: bool = Form(False),
     utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
     db: Session = Depends(get_db)
 ):
@@ -1455,7 +1761,7 @@ def uploader_piste(
     )
 
     # Cas A.3 : Le DJ possède déjà ce fichier_id dans sa propre bibliothèque
-    if deja_possede and not autoriser_reutilisation:
+    if deja_possede and not autoriser_reutilisation and not mode_lot:
         db.commit()
         raise HTTPException(
             status_code=409,
@@ -1467,11 +1773,15 @@ def uploader_piste(
     pseudo_certif = obtenir_pseudo_artiste_certifie(db, fichier_audio)
 
     return {
-        "statut": "succès",
+        "statut": "doublon" if (deja_possede and mode_lot) else "succès",
         "message": (
-            f"Musique reconnue par empreinte SHA-256 et liée instantanément (« {fichier_audio.nom_original} »)."
-            if deja_sur_serveur
-            else "Piste sauvegardée dans le coffre-fort !"
+            f"Déjà présente dans votre bibliothèque (« {fichier_audio.nom_original} »)."
+            if (deja_possede and mode_lot)
+            else (
+                f"Musique reconnue par empreinte SHA-256 et liée instantanément (« {fichier_audio.nom_original} »)."
+                if deja_sur_serveur
+                else "Piste sauvegardée dans le coffre-fort !"
+            )
         ),
         "id_piste": entree_biblio.id,
         "fichier_id": fichier_audio.id,
@@ -1601,6 +1911,25 @@ def supprimer_ma_piste(
     ).delete()
 
     # Retire ce fichier des éventuelles salles NON terminées où CE DJ l'avait déposé
+    salles_touchees_ids = {
+        r.echange_id for r in db.query(models.PisteEchange).join(
+            models.Echange, models.Echange.id == models.PisteEchange.echange_id
+        ).filter(
+            models.Echange.statut != "termine",
+            models.PisteEchange.utilisateur_id == utilisateur_actuel.id,
+            models.PisteEchange.fichier_id == fichier_id
+        ).all()
+    }
+    if salles_touchees_ids:
+        db.query(models.PisteEchange).filter(
+            models.PisteEchange.echange_id.in_(salles_touchees_ids),
+            models.PisteEchange.utilisateur_id == utilisateur_actuel.id,
+            models.PisteEchange.fichier_id == fichier_id
+        ).delete(synchronize_session=False)
+        db.query(models.Echange).filter(
+            models.Echange.id.in_(salles_touchees_ids)
+        ).update({"validation_createur": False, "validation_invite": False}, synchronize_session=False)
+
     db.query(models.Echange).filter(
         models.Echange.statut != "termine",
         models.Echange.createur_id == utilisateur_actuel.id,
@@ -2087,11 +2416,13 @@ def executer_echange_sans_copie_disque(
         visibilite="publique_echangeable"
     )
 
-    # Compteur de propagation Artiste (invisible si un Admin participe à l'échange)
+    # Compteur de propagation Artiste + Validation de Parrainage (invisibles si un Admin participe à l'échange)
     if not demandeur.est_admin and not repondant.est_admin:
         fichier_propose.nb_echanges_generes = (fichier_propose.nb_echanges_generes or 0) + 1
         if fichier_recompense.id != fichier_propose.id:
             fichier_recompense.nb_echanges_generes = (fichier_recompense.nb_echanges_generes or 0) + 1
+        verifier_et_recompenser_parrainage_utilisateur(db, demandeur)
+        verifier_et_recompenser_parrainage_utilisateur(db, repondant)
 
     if annonce.chemin_signature and os.path.exists(annonce.chemin_signature):
         try:
@@ -2484,6 +2815,73 @@ def creer_echange(
     return nouvel_echange
 
 
+MAX_PISTES_SALLE_PREMIUM = 5
+
+
+def assurer_pistes_echange_synchronisees(db: Session, echange: models.Echange) -> Tuple[List[models.PisteEchange], List[models.PisteEchange]]:
+    """
+    Garantit la rétrocompatibilité entre les colonnes historiques (`piste_createur_id` / `piste_invite_id`)
+    et la table multi-pistes `echanges_pistes` (jusqu'à 5 morceaux par côté).
+    """
+    items = db.query(models.PisteEchange).filter(
+        models.PisteEchange.echange_id == echange.id
+    ).order_by(models.PisteEchange.ordre.asc(), models.PisteEchange.id.asc()).all()
+
+    pistes_c = [it for it in items if it.role == "createur"]
+    pistes_i = [it for it in items if it.role == "invite"]
+    modifie = False
+
+    if not pistes_c and echange.piste_createur_id:
+        it_c = models.PisteEchange(
+            echange_id=echange.id,
+            role="createur",
+            utilisateur_id=echange.createur_id,
+            fichier_id=echange.piste_createur_id,
+            ordre=1
+        )
+        db.add(it_c)
+        db.flush()
+        pistes_c = [it_c]
+        modifie = True
+
+    if not pistes_i and echange.piste_invite_id and echange.invite_id:
+        it_i = models.PisteEchange(
+            echange_id=echange.id,
+            role="invite",
+            utilisateur_id=echange.invite_id,
+            fichier_id=echange.piste_invite_id,
+            ordre=1
+        )
+        db.add(it_i)
+        db.flush()
+        pistes_i = [it_i]
+        modifie = True
+
+    premier_c = pistes_c[0].fichier_id if pistes_c else None
+    premier_i = pistes_i[0].fichier_id if pistes_i else None
+    if echange.piste_createur_id != premier_c:
+        echange.piste_createur_id = premier_c
+        modifie = True
+    if echange.piste_invite_id != premier_i:
+        echange.piste_invite_id = premier_i
+        modifie = True
+
+    if modifie:
+        db.flush()
+
+    return pistes_c, pistes_i
+
+
+def salle_autorise_multi_pistes(db: Session, createur: Optional[models.Utilisateur], invite: Optional[models.Utilisateur]) -> bool:
+    """
+    Règle produit : si au moins l'un des deux participants présents dans la salle est Premium,
+    le mode multi-pistes (jusqu'à 5 sons de chaque côté) est débloqué pour toute la salle.
+    """
+    prem_c = synchroniser_statut_premium(db, createur, commit=False) if createur else False
+    prem_i = synchroniser_statut_premium(db, invite, commit=False) if invite else False
+    return bool(prem_c or prem_i)
+
+
 @app.get("/api/echanges/historique/mes-salles")
 def recuperer_historique(utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
     echanges = db.query(models.Echange).filter(
@@ -2510,14 +2908,29 @@ def recuperer_historique(utilisateur_actuel: models.Utilisateur = Depends(get_ut
             if autre_user:
                 autre_dj = autre_user.pseudo
 
-        fich_recu_id = e.piste_invite_id if mon_role == "Créateur" else e.piste_createur_id
-        fich_recu = db.query(models.FichierAudio).filter(models.FichierAudio.id == fich_recu_id).first() if (e.statut == "termine" and fich_recu_id) else None
+        pistes_c, pistes_i = assurer_pistes_echange_synchronisees(db, e)
+        items_recus = pistes_i if mon_role == "Créateur" else pistes_c
+        items_envoyes = pistes_c if mon_role == "Créateur" else pistes_i
+
+        noms_recus = []
+        premier_fich_recu = None
+        if e.statut == "termine":
+            for it in items_recus:
+                f = db.query(models.FichierAudio).filter(models.FichierAudio.id == it.fichier_id).first()
+                if f:
+                    if premier_fich_recu is None:
+                        premier_fich_recu = f
+                    noms_recus.append(f.nom_original)
 
         peut_signaler = (
             not utilisateur_actuel.est_invite
             and autre_id is not None
             and e.statut in ("termine", "annule")
         )
+
+        resume_recu = None
+        if noms_recus:
+            resume_recu = noms_recus[0] if len(noms_recus) == 1 else f"{noms_recus[0]} (+{len(noms_recus) - 1} autre(s))"
 
         resultat.append({
             "id": e.id,
@@ -2527,12 +2940,16 @@ def recuperer_historique(utilisateur_actuel: models.Utilisateur = Depends(get_ut
             "date": str(e.date_creation).split()[0] if e.date_creation else "Récente",
             "mon_role": mon_role,
             "autre_dj": autre_dj,
-            "piste_recue_nom": fich_recu.nom_original if fich_recu else None,
-            "piste_recue_artiste_certifie": obtenir_pseudo_artiste_certifie(db, fich_recu, cache_artistes) if fich_recu else None,
+            "nb_pistes_envoyees": len(items_envoyes),
+            "nb_pistes_recues": len(items_recus),
+            "pistes_recues_noms": noms_recus,
+            "piste_recue_nom": resume_recu,
+            "piste_recue_artiste_certifie": obtenir_pseudo_artiste_certifie(db, premier_fich_recu, cache_artistes) if premier_fich_recu else None,
             "peut_signaler": peut_signaler,
             "deja_signale": e.id in mes_signalements,
             "statut_signalement": mes_signalements.get(e.id)
         })
+    db.commit()
     return resultat
 
 
@@ -2554,18 +2971,47 @@ def obtenir_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(
 
     createur = db.query(models.Utilisateur).filter(models.Utilisateur.id == echange.createur_id).first()
     invite = db.query(models.Utilisateur).filter(models.Utilisateur.id == echange.invite_id).first() if echange.invite_id else None
-    fich_c = db.query(models.FichierAudio).filter(models.FichierAudio.id == echange.piste_createur_id).first() if echange.piste_createur_id else None
-    fich_i = db.query(models.FichierAudio).filter(models.FichierAudio.id == echange.piste_invite_id).first() if echange.piste_invite_id else None
+
+    pistes_c_rows, pistes_i_rows = assurer_pistes_echange_synchronisees(db, echange)
+    db.commit()
 
     mon_role = "createur" if echange.createur_id == utilisateur_actuel.id else "invite"
-    fichier_adverse_id = echange.piste_invite_id if mon_role == "createur" else echange.piste_createur_id
+    multi_debloque = salle_autorise_multi_pistes(db, createur, invite)
 
-    adverse_deja_possedee = False
-    if fichier_adverse_id and echange.statut != "termine":
-        adverse_deja_possedee = db.query(models.EntreeBibliotheque).filter(
-            models.EntreeBibliotheque.utilisateur_id == utilisateur_actuel.id,
-            models.EntreeBibliotheque.fichier_id == fichier_adverse_id
-        ).first() is not None
+    mes_possessions_ids = set()
+    if echange.statut != "termine":
+        mes_possessions_ids = {
+            r.fichier_id for r in db.query(models.EntreeBibliotheque).filter(
+                models.EntreeBibliotheque.utilisateur_id == utilisateur_actuel.id
+            ).all()
+        }
+
+    cache_artistes = {}
+
+    def formater_liste_pistes(rows: List[models.PisteEchange], est_cote_adverse: bool):
+        sortie = []
+        for idx, it in enumerate(rows, start=1):
+            f = db.query(models.FichierAudio).filter(models.FichierAudio.id == it.fichier_id).first()
+            if not f:
+                continue
+            sortie.append({
+                "item_id": it.id,
+                "ordre": idx,
+                "fichier_id": f.id,
+                "nom_fichier": f.nom_original,
+                "taille_mo": round((f.taille_octets or 0) / (1024 * 1024), 2),
+                "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, f, cache_artistes),
+                "deja_possedee": bool(est_cote_adverse and echange.statut != "termine" and (f.id in mes_possessions_ids))
+            })
+        return sortie
+
+    liste_createur = formater_liste_pistes(pistes_c_rows, mon_role == "invite")
+    liste_invite = formater_liste_pistes(pistes_i_rows, mon_role == "createur")
+    liste_adverse = liste_invite if mon_role == "createur" else liste_createur
+    nb_doublons_adverses = sum(1 for p in liste_adverse if p["deja_possedee"])
+
+    fich_c = db.query(models.FichierAudio).filter(models.FichierAudio.id == echange.piste_createur_id).first() if echange.piste_createur_id else None
+    fich_i = db.query(models.FichierAudio).filter(models.FichierAudio.id == echange.piste_invite_id).first() if echange.piste_invite_id else None
 
     return {
         "id": echange.id,
@@ -2574,19 +3020,170 @@ def obtenir_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(
         "statut": echange.statut,
         "createur_pseudo": createur.pseudo if createur else "Inconnu",
         "createur_est_artiste": bool(createur and createur.est_artiste),
+        "createur_est_premium": bool(createur and createur.est_premium),
+        "createur_est_invite_ephemere": bool(createur and createur.est_invite),
+        "createur_echanges_reussis": compter_echanges_reussis_utilisateur(db, createur.id) if createur else 0,
         "invite_pseudo": invite.pseudo if invite else None,
         "invite_est_artiste": bool(invite and invite.est_artiste),
+        "invite_est_premium": bool(invite and invite.est_premium),
+        "invite_est_invite_ephemere": bool(invite and invite.est_invite) if invite else False,
+        "invite_echanges_reussis": compter_echanges_reussis_utilisateur(db, invite.id) if invite else 0,
         "mon_role": mon_role,
+        "multi_pistes_debloque": multi_debloque,
+        "max_pistes_par_cote": MAX_PISTES_SALLE_PREMIUM if multi_debloque else 1,
+        "pistes_createur": liste_createur,
+        "pistes_invite": liste_invite,
+        "nb_doublons_adverses": nb_doublons_adverses,
         "piste_createur_id": echange.piste_createur_id,
         "piste_invite_id": echange.piste_invite_id,
         "piste_createur_nom": fich_c.nom_original if fich_c else None,
         "piste_invite_nom": fich_i.nom_original if fich_i else None,
-        "piste_createur_artiste_certifie": obtenir_pseudo_artiste_certifie(db, fich_c),
-        "piste_invite_artiste_certifie": obtenir_pseudo_artiste_certifie(db, fich_i),
-        "piste_adverse_deja_possedee": adverse_deja_possedee,
+        "piste_createur_artiste_certifie": obtenir_pseudo_artiste_certifie(db, fich_c, cache_artistes),
+        "piste_invite_artiste_certifie": obtenir_pseudo_artiste_certifie(db, fich_i, cache_artistes),
+        "piste_adverse_deja_possedee": nb_doublons_adverses > 0,
         "validation_createur": echange.validation_createur,
         "validation_invite": echange.validation_invite
     }
+
+
+@app.post("/api/echanges/{code}/pistes")
+def ajouter_piste_echange(
+    code: str,
+    choix: schemas.ChoixPiste,
+    utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
+    db: Session = Depends(get_db)
+):
+    """
+    Ajoute un morceau au lot du participant (jusqu'à 5 par côté si au moins 1 DJ de la salle est Premium,
+    sinon limité au 1 contre 1 gratuit). Toute modification réinitialise immédiatement les deux validations.
+    """
+    echange = db.query(models.Echange).filter(models.Echange.code == code).first()
+    if not echange:
+        raise HTTPException(status_code=404, detail="Salle introuvable.")
+    if echange.statut != "en_attente":
+        raise HTTPException(status_code=400, detail="Cet échange n'est plus actif.")
+
+    if echange.createur_id == utilisateur_actuel.id:
+        mon_role = "createur"
+    elif echange.invite_id == utilisateur_actuel.id:
+        mon_role = "invite"
+    else:
+        raise HTTPException(status_code=403, detail="Vous n'êtes pas participant de cette salle.")
+
+    resolu = resoudre_possession_dj(db, utilisateur_actuel.id, choix.piste_id)
+    if not resolu:
+        raise HTTPException(status_code=404, detail="Piste introuvable dans votre bibliothèque.")
+    _, fichier_audio = resolu
+
+    createur = db.query(models.Utilisateur).filter(models.Utilisateur.id == echange.createur_id).first()
+    invite = db.query(models.Utilisateur).filter(models.Utilisateur.id == echange.invite_id).first() if echange.invite_id else None
+    multi_debloque = salle_autorise_multi_pistes(db, createur, invite)
+
+    pistes_c, pistes_i = assurer_pistes_echange_synchronisees(db, echange)
+    mes_items = pistes_c if mon_role == "createur" else pistes_i
+
+    if any(it.fichier_id == fichier_audio.id for it in mes_items):
+        raise HTTPException(status_code=400, detail="Ce morceau est déjà déposé de votre côté.")
+
+    if len(mes_items) >= MAX_PISTES_SALLE_PREMIUM:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Vous avez atteint la limite maximale de {MAX_PISTES_SALLE_PREMIUM} morceaux par côté."
+        )
+
+    if len(mes_items) >= 1 and not multi_debloque:
+        raise HTTPException(
+            status_code=403,
+            detail="MULTI_PISTES_PREMIUM_REQUIS: Les échanges multi-pistes (jusqu'à 5 morceaux par côté) font partie des avantages TransferExclus Premium."
+        )
+
+    nouvel_ordre = (max((it.ordre for it in mes_items), default=0) + 1)
+    nouvel_item = models.PisteEchange(
+        echange_id=echange.id,
+        role=mon_role,
+        utilisateur_id=utilisateur_actuel.id,
+        fichier_id=fichier_audio.id,
+        ordre=nouvel_ordre
+    )
+    db.add(nouvel_item)
+    db.flush()
+
+    assurer_pistes_echange_synchronisees(db, echange)
+    avait_validations = bool(echange.validation_createur or echange.validation_invite)
+    echange.validation_createur = False
+    echange.validation_invite = False
+
+    nb_total_cote = len(mes_items) + 1
+    suffixe_reset = " (validations réinitialisées)" if avait_validations else ""
+    ajouter_message_systeme_echange(
+        db,
+        echange.id,
+        f"{utilisateur_actuel.pseudo} a déposé « {fichier_audio.nom_original} » ({nb_total_cote} piste(s) de son côté){suffixe_reset}."
+    )
+
+    db.commit()
+    return {
+        "statut": "succès",
+        "item_id": nouvel_item.id,
+        "nb_pistes_cote": nb_total_cote,
+        "validations_reinitialisees": avait_validations
+    }
+
+
+@app.delete("/api/echanges/{code}/pistes/{item_id}")
+def retirer_piste_echange(
+    code: str,
+    item_id: int,
+    utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
+    db: Session = Depends(get_db)
+):
+    echange = db.query(models.Echange).filter(models.Echange.code == code).first()
+    if not echange:
+        raise HTTPException(status_code=404, detail="Salle introuvable.")
+    if echange.statut != "en_attente":
+        raise HTTPException(status_code=400, detail="Impossible de modifier un échange clôturé.")
+
+    mon_role = "createur" if echange.createur_id == utilisateur_actuel.id else ("invite" if echange.invite_id == utilisateur_actuel.id else None)
+    if not mon_role:
+        raise HTTPException(status_code=403, detail="Non autorisé.")
+
+    assurer_pistes_echange_synchronisees(db, echange)
+    item = db.query(models.PisteEchange).filter(
+        models.PisteEchange.id == item_id,
+        models.PisteEchange.echange_id == echange.id,
+        models.PisteEchange.role == mon_role
+    ).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Piste introuvable dans votre sélection.")
+
+    fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == item.fichier_id).first()
+    nom_retire = fich.nom_original if fich else "une piste"
+    fid_retire = item.fichier_id
+
+    db.delete(item)
+    db.flush()
+
+    restants = db.query(models.PisteEchange).filter(
+        models.PisteEchange.echange_id == echange.id,
+        models.PisteEchange.role == mon_role
+    ).order_by(models.PisteEchange.ordre.asc(), models.PisteEchange.id.asc()).all()
+    for idx, r in enumerate(restants, start=1):
+        r.ordre = idx
+
+    echange.piste_createur_id = restants[0].fichier_id if (mon_role == "createur" and restants) else (None if mon_role == "createur" else echange.piste_createur_id)
+    echange.piste_invite_id = restants[0].fichier_id if (mon_role == "invite" and restants) else (None if mon_role == "invite" else echange.piste_invite_id)
+    echange.validation_createur = False
+    echange.validation_invite = False
+
+    ajouter_message_systeme_echange(
+        db,
+        echange.id,
+        f"{utilisateur_actuel.pseudo} a retiré « {nom_retire} » de la salle (validations réinitialisées)."
+    )
+    db.flush()
+    compter_references_et_purger_si_orphelin(db, fid_retire)
+    db.commit()
+    return {"statut": "succès", "validations_reinitialisees": True}
 
 
 @app.put("/api/echanges/{code}/choisir-piste")
@@ -2596,6 +3193,7 @@ def choisir_piste_echange(
     utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
     db: Session = Depends(get_db)
 ):
+    """Route rétrocompatible de remplacement direct (1 contre 1) ou premier dépôt."""
     echange = db.query(models.Echange).filter(models.Echange.code == code).first()
     if not echange:
         raise HTTPException(status_code=404, detail="Salle introuvable.")
@@ -2609,16 +3207,41 @@ def choisir_piste_echange(
     _, fichier_audio = resolu
 
     if echange.createur_id == utilisateur_actuel.id:
-        etait_remplacement = echange.piste_createur_id is not None
-        echange.piste_createur_id = fichier_audio.id
+        mon_role = "createur"
     elif echange.invite_id == utilisateur_actuel.id:
-        etait_remplacement = echange.piste_invite_id is not None
-        echange.piste_invite_id = fichier_audio.id
+        mon_role = "invite"
     else:
         raise HTTPException(status_code=403, detail="Vous n'êtes pas participant de cette salle.")
 
+    pistes_c, pistes_i = assurer_pistes_echange_synchronisees(db, echange)
+    mes_items = pistes_c if mon_role == "createur" else pistes_i
+    etait_remplacement = len(mes_items) > 0
+
+    anciens_fids = [it.fichier_id for it in mes_items]
+    for it in mes_items:
+        db.delete(it)
+    db.flush()
+
+    nouvel_item = models.PisteEchange(
+        echange_id=echange.id,
+        role=mon_role,
+        utilisateur_id=utilisateur_actuel.id,
+        fichier_id=fichier_audio.id,
+        ordre=1
+    )
+    db.add(nouvel_item)
+    if mon_role == "createur":
+        echange.piste_createur_id = fichier_audio.id
+    else:
+        echange.piste_invite_id = fichier_audio.id
+
     echange.validation_createur = False
     echange.validation_invite = False
+    db.flush()
+
+    for afid in anciens_fids:
+        if afid != fichier_audio.id:
+            compter_references_et_purger_si_orphelin(db, afid)
 
     if etait_remplacement:
         ajouter_message_systeme_echange(
@@ -2648,10 +3271,11 @@ def valider_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(
     if echange.statut == "annule":
         raise HTTPException(status_code=400, detail="Cet échange a été annulé.")
 
-    if not echange.piste_createur_id or not echange.piste_invite_id:
+    pistes_c, pistes_i = assurer_pistes_echange_synchronisees(db, echange)
+    if not pistes_c or not pistes_i:
         raise HTTPException(
             status_code=400,
-            detail="Les deux participants doivent déposer une piste avant de pouvoir verrouiller l'échange."
+            detail="Chaque participant doit déposer au moins une piste avant de pouvoir verrouiller l'échange."
         )
 
     deja_valide = False
@@ -2669,40 +3293,58 @@ def valider_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(
 
     if echange.validation_createur and echange.validation_invite and echange.statut != "termine":
         echange.statut = "termine"
-        ajouter_message_systeme_echange(db, echange.id, "Double validation confirmée — échange déverrouillé et tchat clôturé.")
+        ajouter_message_systeme_echange(db, echange.id, "Double validation confirmée — l'ensemble des pistes est déverrouillé et le tchat est clôturé.")
 
-        # Cas B : Ajout des références dans `bibliotheque` sans copier 1 seul octet sur le disque !
         createur = db.query(models.Utilisateur).filter(models.Utilisateur.id == echange.createur_id).first()
         invite = db.query(models.Utilisateur).filter(models.Utilisateur.id == echange.invite_id).first()
-        fich_c = db.query(models.FichierAudio).filter(models.FichierAudio.id == echange.piste_createur_id).first()
-        fich_i = db.query(models.FichierAudio).filter(models.FichierAudio.id == echange.piste_invite_id).first()
+
+        fichiers_c = [
+            db.query(models.FichierAudio).filter(models.FichierAudio.id == it.fichier_id).first()
+            for it in pistes_c
+        ]
+        fichiers_c = [f for f in fichiers_c if f is not None]
+
+        fichiers_i = [
+            db.query(models.FichierAudio).filter(models.FichierAudio.id == it.fichier_id).first()
+            for it in pistes_i
+        ]
+        fichiers_i = [f for f in fichiers_i if f is not None]
 
         est_echange_fantome_admin = bool((createur and createur.est_admin) or (invite and invite.est_admin))
         if not est_echange_fantome_admin:
-            if fich_c:
-                fich_c.nb_echanges_generes = (fich_c.nb_echanges_generes or 0) + 1
-            if fich_i and (not fich_c or fich_i.id != fich_c.id):
-                fich_i.nb_echanges_generes = (fich_i.nb_echanges_generes or 0) + 1
+            deja_incrementes = set()
+            for f in (fichiers_c + fichiers_i):
+                if f.id not in deja_incrementes:
+                    f.nb_echanges_generes = (f.nb_echanges_generes or 0) + 1
+                    deja_incrementes.add(f.id)
 
-        if createur and not createur.est_invite and fich_i:
-            lier_fichier_a_bibliotheque_dj(db, createur.id, fich_i, "publique_echangeable")
+        if createur and not createur.est_invite and fichiers_i:
+            for fi in fichiers_i:
+                lier_fichier_a_bibliotheque_dj(db, createur.id, fi, "publique_echangeable")
+            resume_i = f"« {fichiers_i[0].nom_original} »" if len(fichiers_i) == 1 else f"{len(fichiers_i)} pistes (dont « {fichiers_i[0].nom_original} »)"
             creer_notification(
                 db,
                 createur.id,
                 "Échange terminé",
-                f"Vous avez reçu « {fich_i.nom_original} » dans votre bibliothèque suite à l'échange en salle {echange.code}.",
+                f"Vous avez reçu {resume_i} dans votre bibliothèque suite à l'échange en salle {echange.code}.",
                 "/bibliotheque"
             )
 
-        if invite and not invite.est_invite and fich_c:
-            lier_fichier_a_bibliotheque_dj(db, invite.id, fich_c, "publique_echangeable")
+        if invite and not invite.est_invite and fichiers_c:
+            for fc in fichiers_c:
+                lier_fichier_a_bibliotheque_dj(db, invite.id, fc, "publique_echangeable")
+            resume_c = f"« {fichiers_c[0].nom_original} »" if len(fichiers_c) == 1 else f"{len(fichiers_c)} pistes (dont « {fichiers_c[0].nom_original} »)"
             creer_notification(
                 db,
                 invite.id,
                 "Échange terminé",
-                f"Vous avez reçu « {fich_c.nom_original} » dans votre bibliothèque suite à l'échange en salle {echange.code}.",
+                f"Vous avez reçu {resume_c} dans votre bibliothèque suite à l'échange en salle {echange.code}.",
                 "/bibliotheque"
             )
+
+        if not est_echange_fantome_admin:
+            verifier_et_recompenser_parrainage_utilisateur(db, createur)
+            verifier_et_recompenser_parrainage_utilisateur(db, invite)
 
     db.commit()
     return {"statut": "succès"}
@@ -2714,10 +3356,11 @@ def telecharger_piste_echange(code: str, utilisateur_actuel: models.Utilisateur 
     if not echange or echange.statut != "termine":
         raise HTTPException(status_code=403, detail="Échange non terminé.")
 
+    pistes_c, pistes_i = assurer_pistes_echange_synchronisees(db, echange)
     if echange.createur_id == utilisateur_actuel.id:
-        fichier_id = echange.piste_invite_id
+        fichier_id = pistes_i[0].fichier_id if pistes_i else echange.piste_invite_id
     elif echange.invite_id == utilisateur_actuel.id:
-        fichier_id = echange.piste_createur_id
+        fichier_id = pistes_c[0].fichier_id if pistes_c else echange.piste_createur_id
     else:
         raise HTTPException(status_code=403, detail="Non autorisé.")
 
@@ -2725,11 +3368,81 @@ def telecharger_piste_echange(code: str, utilisateur_actuel: models.Utilisateur 
     if not fichier_audio or not os.path.exists(fichier_audio.chemin_disque):
         raise HTTPException(status_code=404, detail="La musique n'existe plus sur le serveur.")
 
-    # Nom 100 % pur tel que le premier utilisateur l'a uploadé (sans EXCLU_ ni ID)
     return FileResponse(
         path=fichier_audio.chemin_disque,
         filename=fichier_audio.nom_original,
         media_type="application/octet-stream"
+    )
+
+
+@app.get("/api/echanges/{code}/telecharger-piste/{item_id}")
+def telecharger_piste_multi_echange(
+    code: str,
+    item_id: int,
+    utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
+    db: Session = Depends(get_db)
+):
+    """Télécharge un morceau précis déverrouillé à l'issue d'un échange (1 contre 1 ou multi-pistes)."""
+    echange = db.query(models.Echange).filter(models.Echange.code == code).first()
+    if not echange or echange.statut != "termine":
+        raise HTTPException(status_code=403, detail="Échange non terminé.")
+
+    if echange.createur_id == utilisateur_actuel.id:
+        role_autorise = "invite"
+    elif echange.invite_id == utilisateur_actuel.id:
+        role_autorise = "createur"
+    else:
+        raise HTTPException(status_code=403, detail="Non autorisé.")
+
+    assurer_pistes_echange_synchronisees(db, echange)
+    item = db.query(models.PisteEchange).filter(
+        models.PisteEchange.id == item_id,
+        models.PisteEchange.echange_id == echange.id,
+        models.PisteEchange.role == role_autorise
+    ).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Piste introuvable dans cet échange.")
+
+    fichier_audio = db.query(models.FichierAudio).filter(models.FichierAudio.id == item.fichier_id).first()
+    if not fichier_audio or not os.path.exists(fichier_audio.chemin_disque):
+        raise HTTPException(status_code=404, detail="La musique n'existe plus sur le serveur.")
+
+    return FileResponse(
+        path=fichier_audio.chemin_disque,
+        filename=fichier_audio.nom_original,
+        media_type="application/octet-stream"
+    )
+
+
+@app.get("/api/echanges/{code}/ecouter-piste/{item_id}")
+def ecouter_piste_multi_echange(code: str, item_id: int, token: str, db: Session = Depends(get_db)):
+    """Renvoie strictement l'extrait tronqué de 20 secondes côté serveur pour chaque piste déposée."""
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        user_id = int(payload.get("sub"))
+    except Exception:
+        raise HTTPException(status_code=401, detail="Token invalide")
+
+    echange = db.query(models.Echange).filter(models.Echange.code == code).first()
+    if not echange:
+        raise HTTPException(status_code=404, detail="Salle introuvable.")
+    if user_id not in [echange.createur_id, echange.invite_id]:
+        raise HTTPException(status_code=403, detail="Non autorisé.")
+
+    assurer_pistes_echange_synchronisees(db, echange)
+    item = db.query(models.PisteEchange).filter(
+        models.PisteEchange.id == item_id,
+        models.PisteEchange.echange_id == echange.id
+    ).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Piste introuvable.")
+
+    fichier_audio = db.query(models.FichierAudio).filter(models.FichierAudio.id == item.fichier_id).first()
+    chemin_extrait = obtenir_ou_creer_extrait_20s(fichier_audio, db)
+    return FileResponse(
+        path=chemin_extrait,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store"}
     )
 
 
@@ -2777,17 +3490,21 @@ def annuler_echange(
     if echange.statut == "annule":
         return {"statut": "annule"}
 
-    f1, f2 = echange.piste_createur_id, echange.piste_invite_id
+    pistes_c, pistes_i = assurer_pistes_echange_synchronisees(db, echange)
+    fids = {it.fichier_id for it in (pistes_c + pistes_i)}
+    if echange.piste_createur_id:
+        fids.add(echange.piste_createur_id)
+    if echange.piste_invite_id:
+        fids.add(echange.piste_invite_id)
+
     echange.statut = "annule"
     echange.validation_createur = False
     echange.validation_invite = False
     ajouter_message_systeme_echange(db, echange.id, f"Échange annulé par {utilisateur_actuel.pseudo}.")
     db.flush()
 
-    if f1:
-        compter_references_et_purger_si_orphelin(db, f1)
-    if f2:
-        compter_references_et_purger_si_orphelin(db, f2)
+    for fid in fids:
+        compter_references_et_purger_si_orphelin(db, fid)
 
     db.commit()
     return {"statut": "annule", "message": "L'échange a été annulé et le tchat a été fermé."}
@@ -3867,7 +4584,9 @@ def obtenir_donnees_admin(admin: models.Utilisateur = Depends(get_admin_actuel),
                 "email": u.email,
                 "est_admin": bool(u.est_admin),
                 "est_invite": bool(u.est_invite),
-                "est_premium": bool(u.est_premium),
+                "est_premium": bool(synchroniser_statut_premium(db, u, commit=False)),
+                "premium_permanent": bool(u.premium_permanent or u.est_admin or u.est_artiste),
+                "jours_premium_restants": calculer_jours_premium_restants(u),
                 "est_artiste": bool(u.est_artiste),
                 "statut_demande_artiste": u.statut_demande_artiste or "aucune",
                 "lien_reseau_artiste": u.lien_reseau_artiste or "",
@@ -4087,35 +4806,50 @@ def sanctionner_arnaqueur_en_un_clic(
         raise HTTPException(status_code=400, detail="Impossible d'appliquer une sanction automatique sur un administrateur.")
 
     piste_retiree = False
-    fid_vole = sig.fichier_obtenu_par_accuse_id
-    if accuse and fid_vole:
-        nb_del = db.query(models.EntreeBibliotheque).filter(
-            models.EntreeBibliotheque.utilisateur_id == accuse.id,
-            models.EntreeBibliotheque.fichier_id == fid_vole
-        ).delete()
-        piste_retiree = nb_del > 0
+    fids_voles = set()
+    if sig.fichier_obtenu_par_accuse_id:
+        fids_voles.add(sig.fichier_obtenu_par_accuse_id)
+    if sig.type_source == "echange_direct" and sig.echange_id:
+        for it in db.query(models.PisteEchange).filter(
+            models.PisteEchange.echange_id == sig.echange_id,
+            models.PisteEchange.utilisateur_id == sig.plaignant_id
+        ).all():
+            fids_voles.add(it.fichier_id)
 
-        db.query(models.Transfert).filter(
-            models.Transfert.createur_id == accuse.id,
-            models.Transfert.piste_id == fid_vole
-        ).delete()
-        db.query(models.LivraisonArtisteLien).filter(
-            models.LivraisonArtisteLien.artiste_id == accuse.id,
-            models.LivraisonArtisteLien.fichier_id == fid_vole
-        ).delete()
+    if accuse and fids_voles:
+        for fid_vole in fids_voles:
+            nb_del = db.query(models.EntreeBibliotheque).filter(
+                models.EntreeBibliotheque.utilisateur_id == accuse.id,
+                models.EntreeBibliotheque.fichier_id == fid_vole
+            ).delete()
+            if nb_del > 0:
+                piste_retiree = True
 
-        db.query(models.Echange).filter(
-            models.Echange.statut == "en_attente",
-            models.Echange.createur_id == accuse.id,
-            models.Echange.piste_createur_id == fid_vole
-        ).update({"piste_createur_id": None, "validation_createur": False, "validation_invite": False})
-        db.query(models.Echange).filter(
-            models.Echange.statut == "en_attente",
-            models.Echange.invite_id == accuse.id,
-            models.Echange.piste_invite_id == fid_vole
-        ).update({"piste_invite_id": None, "validation_createur": False, "validation_invite": False})
-        db.flush()
-        compter_references_et_purger_si_orphelin(db, fid_vole)
+            db.query(models.Transfert).filter(
+                models.Transfert.createur_id == accuse.id,
+                models.Transfert.piste_id == fid_vole
+            ).delete()
+            db.query(models.LivraisonArtisteLien).filter(
+                models.LivraisonArtisteLien.artiste_id == accuse.id,
+                models.LivraisonArtisteLien.fichier_id == fid_vole
+            ).delete()
+            db.query(models.PisteEchange).filter(
+                models.PisteEchange.utilisateur_id == accuse.id,
+                models.PisteEchange.fichier_id == fid_vole
+            ).delete()
+
+            db.query(models.Echange).filter(
+                models.Echange.statut == "en_attente",
+                models.Echange.createur_id == accuse.id,
+                models.Echange.piste_createur_id == fid_vole
+            ).update({"piste_createur_id": None, "validation_createur": False, "validation_invite": False})
+            db.query(models.Echange).filter(
+                models.Echange.statut == "en_attente",
+                models.Echange.invite_id == accuse.id,
+                models.Echange.piste_invite_id == fid_vole
+            ).update({"piste_invite_id": None, "validation_createur": False, "validation_invite": False})
+            db.flush()
+            compter_references_et_purger_si_orphelin(db, fid_vole)
 
     if accuse:
         accuse.en_quarantaine = True
@@ -4182,9 +4916,34 @@ def basculer_premium_admin(user_id: int, admin: models.Utilisateur = Depends(get
     user = db.query(models.Utilisateur).filter(models.Utilisateur.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
-    user.est_premium = not user.est_premium
+    if user.est_admin or user.est_artiste:
+        raise HTTPException(
+            status_code=400,
+            detail="Les comptes Administrateur et Artiste Vérifié bénéficient automatiquement du Premium."
+        )
+
+    actuel = synchroniser_statut_premium(db, user, commit=False)
+    if actuel:
+        user.est_premium = False
+        user.premium_permanent = False
+        user.premium_jusqu_au = None
+    else:
+        user.est_premium = True
+        user.premium_permanent = True
+        creer_notification(
+            db,
+            user.id,
+            "Statut Premium activé",
+            "Votre compte bénéficie désormais des avantages TransferExclus Premium (multi-pistes jusqu'à 5 sons, Annuaire et Recherches).",
+            "/premium"
+        )
+
     db.commit()
-    return {"statut": "succès", "est_premium": bool(user.est_premium)}
+    return {
+        "statut": "succès",
+        "est_premium": bool(user.est_premium),
+        "premium_permanent": bool(user.premium_permanent)
+    }
 
 
 @app.put("/api/admin/utilisateurs/{user_id}/artiste")
@@ -4207,6 +4966,7 @@ def gerer_statut_artiste_admin(
     if action == "valider":
         user.est_artiste = True
         user.statut_demande_artiste = "verifie"
+        user.premium_permanent = True
         user.est_premium = True
         creer_notification(
             db,
@@ -4218,6 +4978,7 @@ def gerer_statut_artiste_admin(
     elif action == "refuser":
         user.est_artiste = False
         user.statut_demande_artiste = "refuse"
+        synchroniser_statut_premium(db, user, commit=False)
         creer_notification(
             db,
             user.id,
@@ -4228,6 +4989,9 @@ def gerer_statut_artiste_admin(
     elif action == "retirer":
         user.est_artiste = False
         user.statut_demande_artiste = "aucune"
+        if not user.est_admin:
+            user.premium_permanent = False
+        synchroniser_statut_premium(db, user, commit=False)
     else:
         raise HTTPException(status_code=400, detail="Action invalide (valider, refuser ou retirer).")
 
@@ -4250,6 +5014,7 @@ def supprimer_piste_admin(fichier_id: int, admin: models.Utilisateur = Depends(g
     db.query(models.EntreeBibliotheque).filter(models.EntreeBibliotheque.fichier_id == fichier_id).delete()
     db.query(models.Transfert).filter(models.Transfert.piste_id == fichier_id).delete()
     db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.fichier_id == fichier_id).delete()
+    db.query(models.PisteEchange).filter(models.PisteEchange.fichier_id == fichier_id).delete()
     db.query(models.PropositionQuete).filter(models.PropositionQuete.fichier_propose_id == fichier_id).delete()
     db.query(models.PropositionQuete).filter(models.PropositionQuete.piste_recompense_id == fichier_id).update({"piste_recompense_id": None})
     db.query(models.Echange).filter(models.Echange.piste_createur_id == fichier_id).update({"piste_createur_id": None})
@@ -4268,15 +5033,21 @@ def supprimer_echange_admin(echange_id: int, admin: models.Utilisateur = Depends
     echange = db.query(models.Echange).filter(models.Echange.id == echange_id).first()
     if not echange:
         raise HTTPException(status_code=404, detail="Salle introuvable.")
-    f1, f2 = echange.piste_createur_id, echange.piste_invite_id
+    fids = {
+        r.fichier_id for r in db.query(models.PisteEchange).filter(models.PisteEchange.echange_id == echange_id).all()
+    }
+    if echange.piste_createur_id:
+        fids.add(echange.piste_createur_id)
+    if echange.piste_invite_id:
+        fids.add(echange.piste_invite_id)
+
+    db.query(models.PisteEchange).filter(models.PisteEchange.echange_id == echange_id).delete()
     db.query(models.MessageEchange).filter(models.MessageEchange.echange_id == echange_id).delete()
     db.query(models.Signalement).filter(models.Signalement.echange_id == echange_id).update({"echange_id": None})
     db.delete(echange)
     db.flush()
-    if f1:
-        compter_references_et_purger_si_orphelin(db, f1)
-    if f2:
-        compter_references_et_purger_si_orphelin(db, f2)
+    for fid in fids:
+        compter_references_et_purger_si_orphelin(db, fid)
     db.commit()
     return {"statut": "succès"}
 
