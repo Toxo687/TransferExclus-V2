@@ -1,0 +1,907 @@
+import os
+import random
+import string
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import jwt
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+import core
+import migrations
+import models
+import schemas
+import storage
+from database import get_db
+
+router = APIRouter()
+
+
+@router.post("/api/utilisateurs/inscription", response_model=schemas.UtilisateurResponse)
+def inscrire_utilisateur(user: schemas.UtilisateurCreate, db: Session = Depends(get_db)):
+    if not user.accepte_cgu:
+        raise HTTPException(
+            status_code=400,
+            detail="Vous devez accepter les Conditions Générales d'Utilisation et la Politique de confidentialité.",
+        )
+
+    pseudo_propre = user.pseudo.strip()
+    email_propre = user.email.strip().lower()
+    if len(user.mot_de_passe) < 6:
+        raise HTTPException(
+            status_code=400,
+            detail="Le mot de passe doit contenir au moins 6 caractères.",
+        )
+
+    utilisateur_existant = (
+        db.query(models.Utilisateur)
+        .filter(
+            (models.Utilisateur.pseudo == pseudo_propre)
+            | (models.Utilisateur.email == email_propre)
+        )
+        .first()
+    )
+    if utilisateur_existant:
+        raise HTTPException(
+            status_code=400, detail="Ce pseudo ou cet email est déjà utilisé."
+        )
+
+    mot_de_passe_crypte = core.pwd_context.hash(user.mot_de_passe)
+    est_admin_initial = pseudo_propre.lower() == "toxo687"
+    demande_art = bool(user.demande_artiste)
+    lien_reseau_propre = (
+        user.lien_reseau_artiste.strip()[:300]
+        if (user.lien_reseau_artiste and user.lien_reseau_artiste.strip())
+        else None
+    )
+
+    parrain = None
+    if user.code_parrainage and user.code_parrainage.strip():
+        code_ref = user.code_parrainage.strip().upper()
+        candidat_parrain = (
+            db.query(models.Utilisateur)
+            .filter(
+                models.Utilisateur.code_parrainage == code_ref,
+                models.Utilisateur.est_invite == False,
+                models.Utilisateur.en_quarantaine == False,
+            )
+            .first()
+        )
+        if candidat_parrain and candidat_parrain.email.lower() != email_propre:
+            parrain = candidat_parrain
+
+    mon_code_parrainage = core.generer_code_parrainage_unique(db, pseudo_propre)
+    maintenant = datetime.now(timezone.utc)
+
+    nouvel_utilisateur = models.Utilisateur(
+        pseudo=pseudo_propre,
+        email=email_propre,
+        mot_de_passe=mot_de_passe_crypte,
+        est_admin=est_admin_initial,
+        est_invite=False,
+        est_premium=est_admin_initial,
+        premium_permanent=est_admin_initial,
+        premium_jusqu_au=None,
+        bibliotheque_publique=True,
+        code_parrainage=mon_code_parrainage,
+        parrain_id=parrain.id if parrain else None,
+        parrainage_valide=False,
+        paliers_parrainage_recompenses=0,
+        est_artiste=False,
+        statut_demande_artiste="en_attente" if demande_art else "aucune",
+        lien_reseau_artiste=lien_reseau_propre,
+        dedicaces_ouvertes=False,
+        date_acceptation_cgu=maintenant,
+    )
+    db.add(nouvel_utilisateur)
+    db.flush()
+
+    # Fusion intelligente : un ami inscrit via le lien personnel devient ami d'office ET compte pour le Parrainage !
+    if parrain:
+        blocage = (
+            db.query(models.BlocageUtilisateur)
+            .filter(
+                (
+                    (models.BlocageUtilisateur.bloqueur_id == parrain.id)
+                    & (models.BlocageUtilisateur.bloque_id == nouvel_utilisateur.id)
+                )
+                | (
+                    (models.BlocageUtilisateur.bloqueur_id == nouvel_utilisateur.id)
+                    & (models.BlocageUtilisateur.bloque_id == parrain.id)
+                )
+            )
+            .first()
+        )
+        if not blocage:
+            db.add(
+                models.Amitie(
+                    demandeur_id=parrain.id,
+                    destinataire_id=nouvel_utilisateur.id,
+                    statut="acceptee",
+                    date_acceptation=maintenant,
+                )
+            )
+        core.creer_notification(
+            db,
+            parrain.id,
+            "Nouvel ami inscrit via votre lien",
+            f"{pseudo_propre} a rejoint TransferExclus grâce à votre lien ! Vous êtes désormais amis et son premier échange comptera pour vos 7 jours de Premium offerts.",
+            "/amis",
+        )
+
+    if demande_art:
+        admins = (
+            db.query(models.Utilisateur)
+            .filter(models.Utilisateur.est_admin == True)
+            .all()
+        )
+        for adm in admins:
+            if adm.id != nouvel_utilisateur.id:
+                core.creer_notification(
+                    db,
+                    adm.id,
+                    "Nouvelle demande Artiste Vérifié",
+                    f"{pseudo_propre} a coché « Je suis artiste » à l'inscription et attend votre validation.",
+                    "/admin",
+                )
+
+    db.commit()
+    db.refresh(nouvel_utilisateur)
+    return nouvel_utilisateur
+
+
+@router.post("/api/utilisateurs/connexion")
+def connecter_utilisateur(user: schemas.UtilisateurLogin, db: Session = Depends(get_db)):
+    email_propre = user.email.strip().lower()
+    db_user = (
+        db.query(models.Utilisateur)
+        .filter(models.Utilisateur.email == email_propre)
+        .first()
+    )
+    if not db_user:
+        db_user = (
+            db.query(models.Utilisateur)
+            .filter(models.Utilisateur.email == user.email.strip())
+            .first()
+        )
+
+    if not db_user or not core.pwd_context.verify(user.mot_de_passe, db_user.mot_de_passe):
+        raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect.")
+
+    if db_user.en_quarantaine:
+        raise HTTPException(
+            status_code=403, detail="Ce compte est actuellement en quarantaine."
+        )
+
+    core.synchroniser_statut_premium(db, db_user, commit=True)
+
+    expiration = datetime.now(timezone.utc) + timedelta(minutes=1440)
+    donnees_token = {
+        "sub": str(db_user.id),
+        "pseudo": db_user.pseudo,
+        "est_admin": bool(db_user.est_admin),
+        "est_premium": bool(db_user.est_premium),
+        "est_artiste": bool(db_user.est_artiste),
+        "exp": expiration,
+    }
+    token = jwt.encode(donnees_token, core.SECRET_KEY, algorithm=core.ALGORITHM)
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "pseudo": db_user.pseudo,
+        "est_admin": bool(db_user.est_admin),
+        "est_premium": bool(db_user.est_premium),
+        "est_artiste": bool(db_user.est_artiste),
+        "code_parrainage": db_user.code_parrainage or "",
+        "statut_demande_artiste": db_user.statut_demande_artiste or "aucune",
+    }
+
+
+@router.get("/api/utilisateurs/moi")
+def obtenir_profil(
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    est_prem = core.synchroniser_statut_premium(db, utilisateur_actuel, commit=True)
+    return {
+        "id": utilisateur_actuel.id,
+        "pseudo": utilisateur_actuel.pseudo,
+        "email": utilisateur_actuel.email,
+        "est_admin": bool(utilisateur_actuel.est_admin),
+        "est_invite": bool(utilisateur_actuel.est_invite),
+        "est_premium": bool(est_prem),
+        "premium_permanent": bool(
+            utilisateur_actuel.premium_permanent
+            or utilisateur_actuel.est_admin
+            or utilisateur_actuel.est_artiste
+        ),
+        "jours_premium_restants": core.calculer_jours_premium_restants(utilisateur_actuel),
+        "premium_jusqu_au": core.formater_date_expiration(
+            utilisateur_actuel.premium_jusqu_au
+        ),
+        "code_parrainage": utilisateur_actuel.code_parrainage or "",
+        "nb_echanges_reussis": core.compter_echanges_reussis_utilisateur(
+            db, utilisateur_actuel.id
+        ),
+        "est_artiste": bool(utilisateur_actuel.est_artiste),
+        "statut_demande_artiste": utilisateur_actuel.statut_demande_artiste or "aucune",
+        "lien_reseau_artiste": utilisateur_actuel.lien_reseau_artiste or "",
+        "dedicaces_ouvertes": bool(utilisateur_actuel.dedicaces_ouvertes),
+        "message_dedicaces": utilisateur_actuel.message_dedicaces or "",
+        "bibliotheque_publique": bool(utilisateur_actuel.bibliotheque_publique),
+        "a_cle_secours": bool(utilisateur_actuel.cle_secours_hash),
+        "date_creation": str(utilisateur_actuel.date_creation).split()[0]
+        if utilisateur_actuel.date_creation
+        else "",
+    }
+
+
+@router.get("/api/parrainage/verifier/{code}")
+def verifier_code_parrainage_public(code: str, db: Session = Depends(get_db)):
+    code_propre = (code or "").strip().upper()
+    if not code_propre:
+        raise HTTPException(status_code=404, detail="Code d'invitation invalide.")
+    parrain = (
+        db.query(models.Utilisateur)
+        .filter(
+            models.Utilisateur.code_parrainage == code_propre,
+            models.Utilisateur.est_invite == False,
+            models.Utilisateur.en_quarantaine == False,
+        )
+        .first()
+    )
+    if not parrain:
+        raise HTTPException(status_code=404, detail="Code d'invitation introuvable.")
+    return {
+        "valide": True,
+        "code": parrain.code_parrainage,
+        "parrain_id": parrain.id,
+        "parrain_pseudo": parrain.pseudo,
+        "parrain_est_artiste": bool(parrain.est_artiste),
+        "parrain_echanges_reussis": core.compter_echanges_reussis_utilisateur(
+            db, parrain.id
+        ),
+    }
+
+
+@router.get("/api/parrainage/mon-espace")
+def obtenir_mon_espace_parrainage(
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    if utilisateur_actuel.est_invite:
+        raise HTTPException(
+            status_code=403,
+            detail="Créez un compte gratuit pour obtenir votre lien d'invitation personnel.",
+        )
+
+    est_prem = core.synchroniser_statut_premium(db, utilisateur_actuel, commit=True)
+    filleuls = (
+        db.query(models.Utilisateur)
+        .filter(
+            models.Utilisateur.parrain_id == utilisateur_actuel.id,
+            models.Utilisateur.est_invite == False,
+        )
+        .order_by(models.Utilisateur.date_creation.desc())
+        .all()
+    )
+
+    nb_valides = sum(1 for f in filleuls if f.parrainage_valide and not f.en_quarantaine)
+    progression = nb_valides % core.PALIER_AMIS_PARRAINAGE
+    paliers_gagnes = utilisateur_actuel.paliers_parrainage_recompenses or 0
+
+    return {
+        "code_parrainage": utilisateur_actuel.code_parrainage,
+        "est_premium": bool(est_prem),
+        "premium_permanent": bool(
+            utilisateur_actuel.premium_permanent
+            or utilisateur_actuel.est_admin
+            or utilisateur_actuel.est_artiste
+        ),
+        "est_artiste": bool(utilisateur_actuel.est_artiste),
+        "est_admin": bool(utilisateur_actuel.est_admin),
+        "jours_premium_restants": core.calculer_jours_premium_restants(utilisateur_actuel),
+        "premium_jusqu_au": core.formater_date_expiration(
+            utilisateur_actuel.premium_jusqu_au
+        ),
+        "nb_invites_total": len(filleuls),
+        "nb_invites_valides": nb_valides,
+        "progression_palier": progression,
+        "restant_pour_prochain_palier": core.PALIER_AMIS_PARRAINAGE - progression,
+        "objectif_palier": core.PALIER_AMIS_PARRAINAGE,
+        "jours_par_palier": core.JOURS_OFFERTS_PAR_PALIER,
+        "jours_totaux_gagnes": paliers_gagnes * core.JOURS_OFFERTS_PAR_PALIER,
+        "filleuls": [
+            {
+                "id": f.id,
+                "pseudo": f.pseudo,
+                "date": str(f.date_creation).split()[0] if f.date_creation else "Récente",
+                "valide": bool(f.parrainage_valide and not f.en_quarantaine),
+            }
+            for f in filleuls
+        ],
+    }
+
+
+@router.post("/api/utilisateurs/demander-statut-artiste")
+def demander_statut_artiste(
+    donnees: schemas.DemandeStatutArtisteRequest,
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    if utilisateur_actuel.est_invite:
+        raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
+    if utilisateur_actuel.est_artiste:
+        return {
+            "statut": "succès",
+            "statut_demande_artiste": "verifie",
+            "message": "Votre compte possède déjà le statut Artiste Vérifié.",
+        }
+
+    lien_propre = (
+        donnees.lien_reseau_artiste.strip()[:300]
+        if (donnees.lien_reseau_artiste and donnees.lien_reseau_artiste.strip())
+        else None
+    )
+    utilisateur_actuel.statut_demande_artiste = "en_attente"
+    if lien_propre is not None:
+        utilisateur_actuel.lien_reseau_artiste = lien_propre
+
+    admins = (
+        db.query(models.Utilisateur).filter(models.Utilisateur.est_admin == True).all()
+    )
+    for adm in admins:
+        if adm.id != utilisateur_actuel.id:
+            core.creer_notification(
+                db,
+                adm.id,
+                "Demande Artiste Vérifié",
+                f"{utilisateur_actuel.pseudo} a soumis une demande de statut Artiste Vérifié.",
+                "/admin",
+            )
+
+    db.commit()
+    return {
+        "statut": "succès",
+        "statut_demande_artiste": "en_attente",
+        "lien_reseau_artiste": utilisateur_actuel.lien_reseau_artiste or "",
+        "message": "Votre demande de certification Artiste a été transmise à l'administration.",
+    }
+
+
+@router.post("/api/utilisateurs/supprimer-compte")
+def supprimer_mon_compte(
+    donnees: schemas.SuppressionCompteRequest,
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    if utilisateur_actuel.est_invite:
+        raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
+    if utilisateur_actuel.est_admin:
+        raise HTTPException(
+            status_code=400, detail="Un compte administrateur ne peut pas être supprimé ici."
+        )
+    if not core.pwd_context.verify(donnees.mot_de_passe, utilisateur_actuel.mot_de_passe):
+        raise HTTPException(status_code=401, detail="Mot de passe incorrect.")
+
+    signalement_en_cours = (
+        db.query(models.Signalement)
+        .filter(
+            models.Signalement.accuse_id == utilisateur_actuel.id,
+            models.Signalement.statut == "ouvert",
+        )
+        .first()
+    )
+    if signalement_en_cours:
+        raise HTTPException(
+            status_code=403,
+            detail="Un signalement concernant un échange récent est en cours d'examen. La suppression est suspendue jusqu'à sa clôture.",
+        )
+
+    uid = utilisateur_actuel.id
+    fichiers_lies = set()
+
+    for ent in (
+        db.query(models.EntreeBibliotheque)
+        .filter(models.EntreeBibliotheque.utilisateur_id == uid)
+        .all()
+    ):
+        fichiers_lies.add(ent.fichier_id)
+        db.delete(ent)
+
+    for tr in (
+        db.query(models.Transfert).filter(models.Transfert.createur_id == uid).all()
+    ):
+        fichiers_lies.add(tr.piste_id)
+        db.delete(tr)
+
+    for liv in (
+        db.query(models.LivraisonArtisteLien)
+        .filter(models.LivraisonArtisteLien.artiste_id == uid)
+        .all()
+    ):
+        fichiers_lies.add(liv.fichier_id)
+        db.delete(liv)
+
+    db.query(models.LivraisonArtisteLien).filter(
+        models.LivraisonArtisteLien.reclame_par_utilisateur_id == uid
+    ).update({"reclame_par_utilisateur_id": None})
+
+    db.query(models.MembreCercleProche).filter(
+        (models.MembreCercleProche.artiste_id == uid)
+        | (models.MembreCercleProche.membre_id == uid)
+    ).delete()
+    db.query(models.MessageAmi).filter(
+        (models.MessageAmi.expediteur_id == uid)
+        | (models.MessageAmi.destinataire_id == uid)
+    ).delete()
+    db.query(models.Amitie).filter(
+        (models.Amitie.demandeur_id == uid) | (models.Amitie.destinataire_id == uid)
+    ).delete()
+    db.query(models.BlocageUtilisateur).filter(
+        (models.BlocageUtilisateur.bloqueur_id == uid)
+        | (models.BlocageUtilisateur.bloque_id == uid)
+    ).delete()
+    db.query(models.Notification).filter(models.Notification.utilisateur_id == uid).delete()
+
+    for q in (
+        db.query(models.Quete)
+        .filter(models.Quete.createur_id == uid, models.Quete.statut == "active")
+        .all()
+    ):
+        q.statut = "annulee"
+        if q.chemin_signature and os.path.exists(q.chemin_signature):
+            try:
+                os.remove(q.chemin_signature)
+            except Exception:
+                pass
+
+    for ech in (
+        db.query(models.Echange)
+        .filter(
+            models.Echange.statut == "en_attente",
+            (models.Echange.createur_id == uid) | (models.Echange.invite_id == uid),
+        )
+        .all()
+    ):
+        ech.statut = "annule"
+
+    db.query(models.FichierAudio).filter(
+        models.FichierAudio.premier_uploadeur_id == uid
+    ).update({"premier_uploadeur_id": None})
+    db.query(models.FichierAudio).filter(
+        models.FichierAudio.artiste_certifie_id == uid
+    ).update({"artiste_certifie_id": None})
+    db.query(models.Utilisateur).filter(models.Utilisateur.parrain_id == uid).update(
+        {"parrain_id": None}
+    )
+    db.query(models.PisteEchange).filter(
+        models.PisteEchange.utilisateur_id == uid
+    ).delete()
+    db.flush()
+
+    for fid in fichiers_lies:
+        storage.compter_references_et_purger_si_orphelin(db, fid)
+
+    a_historique = (
+        db.query(models.Echange)
+        .filter((models.Echange.createur_id == uid) | (models.Echange.invite_id == uid))
+        .count()
+        > 0
+        or db.query(models.PropositionQuete)
+        .filter(models.PropositionQuete.repondant_id == uid)
+        .count()
+        > 0
+        or db.query(models.Quete).filter(models.Quete.createur_id == uid).count() > 0
+        or db.query(models.Signalement)
+        .filter(
+            (models.Signalement.plaignant_id == uid)
+            | (models.Signalement.accuse_id == uid)
+        )
+        .count()
+        > 0
+    )
+
+    if a_historique:
+        jeton_anonyme = uuid.uuid4().hex[:8]
+        utilisateur_actuel.pseudo = f"CompteSupprimé_{uid}"
+        utilisateur_actuel.email = f"deleted_{uid}_{jeton_anonyme}@deleted.local"
+        utilisateur_actuel.mot_de_passe = core.pwd_context.hash(uuid.uuid4().hex)
+        utilisateur_actuel.est_invite = True
+        utilisateur_actuel.est_premium = False
+        utilisateur_actuel.premium_permanent = False
+        utilisateur_actuel.premium_jusqu_au = None
+        utilisateur_actuel.code_parrainage = None
+        utilisateur_actuel.est_artiste = False
+        utilisateur_actuel.statut_demande_artiste = "aucune"
+        utilisateur_actuel.lien_reseau_artiste = None
+        utilisateur_actuel.dedicaces_ouvertes = False
+        utilisateur_actuel.message_dedicaces = None
+        utilisateur_actuel.bibliotheque_publique = False
+        utilisateur_actuel.en_quarantaine = True
+    else:
+        db.query(models.MessageEchange).filter(
+            models.MessageEchange.auteur_id == uid
+        ).update({"auteur_id": None})
+        db.delete(utilisateur_actuel)
+
+    db.commit()
+    return {
+        "statut": "succès",
+        "message": "Votre compte et vos données personnelles ont été supprimés.",
+    }
+
+
+@router.put("/api/utilisateurs/modifier-email")
+def modifier_email(
+    donnees: schemas.ModifierEmailRequest,
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    if utilisateur_actuel.est_invite:
+        raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
+
+    if not core.pwd_context.verify(
+        donnees.mot_de_passe_actuel, utilisateur_actuel.mot_de_passe
+    ):
+        raise HTTPException(status_code=401, detail="Mot de passe actuel incorrect.")
+
+    nouvel_email = donnees.nouvel_email.strip().lower()
+    if not nouvel_email or "@" not in nouvel_email:
+        raise HTTPException(status_code=400, detail="Adresse email invalide.")
+
+    deja_pris = (
+        db.query(models.Utilisateur)
+        .filter(
+            models.Utilisateur.email == nouvel_email,
+            models.Utilisateur.id != utilisateur_actuel.id,
+        )
+        .first()
+    )
+    if deja_pris:
+        raise HTTPException(
+            status_code=400,
+            detail="Cette adresse email est déjà utilisée par un autre compte.",
+        )
+
+    utilisateur_actuel.email = nouvel_email
+    db.commit()
+    return {
+        "statut": "succès",
+        "email": nouvel_email,
+        "message": "Adresse email mise à jour avec succès.",
+    }
+
+
+@router.put("/api/utilisateurs/modifier-mot-de-passe")
+def modifier_mot_de_passe(
+    donnees: schemas.ModifierMotDePasseRequest,
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    if utilisateur_actuel.est_invite:
+        raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
+
+    if not core.pwd_context.verify(
+        donnees.mot_de_passe_actuel, utilisateur_actuel.mot_de_passe
+    ):
+        raise HTTPException(status_code=401, detail="Mot de passe actuel incorrect.")
+
+    if len(donnees.nouveau_mot_de_passe) < 6:
+        raise HTTPException(
+            status_code=400,
+            detail="Le nouveau mot de passe doit contenir au moins 6 caractères.",
+        )
+
+    utilisateur_actuel.mot_de_passe = core.pwd_context.hash(donnees.nouveau_mot_de_passe)
+    db.commit()
+    return {
+        "statut": "succès",
+        "message": "Votre mot de passe a été modifié avec succès.",
+    }
+
+
+@router.post("/api/utilisateurs/cle-secours/generer")
+def generer_cle_secours(
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    if utilisateur_actuel.est_invite:
+        raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
+
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    bloc1 = "".join(random.choice(alphabet) for _ in range(4))
+    bloc2 = "".join(random.choice(alphabet) for _ in range(4))
+    cle_claire = f"DJ-{bloc1}-{bloc2}"
+
+    utilisateur_actuel.cle_secours_hash = core.pwd_context.hash(cle_claire)
+    db.commit()
+    return {
+        "statut": "succès",
+        "cle_secours": cle_claire,
+        "message": "Conservez précieusement cette clé : elle vous permet de récupérer votre compte à tout moment.",
+    }
+
+
+@router.post("/api/utilisateurs/mot-de-passe-oublie/demander")
+def demander_reset_mot_de_passe(
+    donnees: schemas.DemandeResetMotDePasse, db: Session = Depends(get_db)
+):
+    email_propre = donnees.email.strip().lower()
+    user = (
+        db.query(models.Utilisateur)
+        .filter(models.Utilisateur.email == email_propre)
+        .first()
+    )
+    if not user:
+        user = (
+            db.query(models.Utilisateur)
+            .filter(models.Utilisateur.email == donnees.email.strip())
+            .first()
+        )
+
+    if user and not user.est_invite:
+        code_6_chiffres = "".join(random.choice(string.digits) for _ in range(6))
+        user.code_reset_hash = core.pwd_context.hash(code_6_chiffres)
+        user.expiration_reset = datetime.now(timezone.utc) + timedelta(minutes=15)
+        db.commit()
+        envoye_smtp = core.envoyer_email_reset_si_configure(
+            user.email, user.pseudo, code_6_chiffres
+        )
+        return {
+            "statut": "succès",
+            "mode_envoi": "email" if envoye_smtp else "console_serveur",
+            "message": (
+                "Un code à 6 chiffres a été envoyé sur votre adresse email."
+                if envoye_smtp
+                else "Code de sécurité généré (valable 15 min). En mode local sans SMTP, consultez le terminal FastAPI."
+            ),
+        }
+
+    return {
+        "statut": "succès",
+        "mode_envoi": "neutre",
+        "message": "Si un compte correspond à cet email, un code de réinitialisation valable 15 minutes a été généré.",
+    }
+
+
+@router.post("/api/utilisateurs/mot-de-passe-oublie/confirmer-code")
+def confirmer_reset_par_code(
+    donnees: schemas.ConfirmerResetCode, db: Session = Depends(get_db)
+):
+    if len(donnees.nouveau_mot_de_passe) < 6:
+        raise HTTPException(
+            status_code=400,
+            detail="Le nouveau mot de passe doit contenir au moins 6 caractères.",
+        )
+
+    email_propre = donnees.email.strip().lower()
+    user = (
+        db.query(models.Utilisateur)
+        .filter(models.Utilisateur.email == email_propre)
+        .first()
+    )
+    if not user:
+        user = (
+            db.query(models.Utilisateur)
+            .filter(models.Utilisateur.email == donnees.email.strip())
+            .first()
+        )
+
+    if not user or not user.code_reset_hash or not user.expiration_reset:
+        raise HTTPException(
+            status_code=400, detail="Code invalide ou aucune demande en cours."
+        )
+
+    exp_utc = core.normaliser_utc(user.expiration_reset)
+    if not exp_utc or datetime.now(timezone.utc) > exp_utc:
+        raise HTTPException(
+            status_code=400,
+            detail="Ce code a expiré (validité 15 minutes). Demandez-en un nouveau.",
+        )
+
+    if not core.pwd_context.verify(donnees.code.strip(), user.code_reset_hash):
+        raise HTTPException(status_code=400, detail="Code à 6 chiffres incorrect.")
+
+    user.mot_de_passe = core.pwd_context.hash(donnees.nouveau_mot_de_passe)
+    user.code_reset_hash = None
+    user.expiration_reset = None
+    db.commit()
+    return {"statut": "succès", "message": "Mot de passe réinitialisé avec succès."}
+
+
+@router.post("/api/utilisateurs/mot-de-passe-oublie/confirmer-cle")
+def confirmer_reset_par_cle_secours(
+    donnees: schemas.ConfirmerResetCleSecours, db: Session = Depends(get_db)
+):
+    if len(donnees.nouveau_mot_de_passe) < 6:
+        raise HTTPException(
+            status_code=400,
+            detail="Le nouveau mot de passe doit contenir au moins 6 caractères.",
+        )
+
+    email_propre = donnees.email.strip().lower()
+    user = (
+        db.query(models.Utilisateur)
+        .filter(models.Utilisateur.email == email_propre)
+        .first()
+    )
+    if not user:
+        user = (
+            db.query(models.Utilisateur)
+            .filter(models.Utilisateur.email == donnees.email.strip())
+            .first()
+        )
+
+    cle_normalisee = donnees.cle_secours.strip().upper()
+    if (
+        not user
+        or not user.cle_secours_hash
+        or not core.pwd_context.verify(cle_normalisee, user.cle_secours_hash)
+    ):
+        raise HTTPException(
+            status_code=400, detail="Email ou Clé de Secours DJ invalide."
+        )
+
+    user.mot_de_passe = core.pwd_context.hash(donnees.nouveau_mot_de_passe)
+    user.code_reset_hash = None
+    user.expiration_reset = None
+    db.commit()
+    return {
+        "statut": "succès",
+        "message": "Mot de passe réinitialisé via votre Clé de Secours.",
+    }
+
+
+@router.post("/api/utilisateurs/invite")
+def creer_session_invite(db: Session = Depends(get_db)):
+    pseudo_invite = "Invité"
+    email_invite = ""
+    for _ in range(10):
+        suffixe = "".join(random.choice(string.digits) for _ in range(4))
+        sel = "".join(random.choice(string.ascii_lowercase) for _ in range(4))
+        pseudo_candidat = f"Invité_{suffixe}"
+        existe = (
+            db.query(models.Utilisateur)
+            .filter(models.Utilisateur.pseudo == pseudo_candidat)
+            .first()
+        )
+        if not existe:
+            pseudo_invite = pseudo_candidat
+            email_invite = f"invite_{suffixe}_{sel}@invite.local"
+            break
+
+    mot_de_passe_crypte = core.pwd_context.hash(os.urandom(16).hex())
+    invite_user = models.Utilisateur(
+        pseudo=pseudo_invite,
+        email=email_invite,
+        mot_de_passe=mot_de_passe_crypte,
+        est_admin=False,
+        est_invite=True,
+        est_premium=False,
+        bibliotheque_publique=False,
+    )
+    db.add(invite_user)
+    db.commit()
+    db.refresh(invite_user)
+
+    expiration = datetime.now(timezone.utc) + timedelta(minutes=1440)
+    donnees_token = {
+        "sub": str(invite_user.id),
+        "pseudo": invite_user.pseudo,
+        "est_admin": False,
+        "est_invite": True,
+        "est_premium": False,
+        "exp": expiration,
+    }
+    token = jwt.encode(donnees_token, core.SECRET_KEY, algorithm=core.ALGORITHM)
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "pseudo": invite_user.pseudo,
+        "est_invite": True,
+        "est_premium": False,
+    }
+
+
+# ==========================================
+# CLOCHE DE NOTIFICATIONS + COMPTEUR AMIS EN DIRECT
+# ==========================================
+
+@router.get("/api/notifications")
+def lister_notifications(
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    if utilisateur_actuel.est_invite:
+        return {"non_lues": 0, "amis_non_lus": 0, "notifications": []}
+
+    migrations.purger_messages_amis_lus_48h(db)
+
+    notifs = (
+        db.query(models.Notification)
+        .filter(models.Notification.utilisateur_id == utilisateur_actuel.id)
+        .order_by(models.Notification.date_creation.desc())
+        .limit(30)
+        .all()
+    )
+
+    non_lues = (
+        db.query(models.Notification)
+        .filter(
+            models.Notification.utilisateur_id == utilisateur_actuel.id,
+            models.Notification.est_lue == False,
+        )
+        .count()
+    )
+
+    nb_demandes_amis = (
+        db.query(models.Amitie)
+        .filter(
+            models.Amitie.destinataire_id == utilisateur_actuel.id,
+            models.Amitie.statut == "en_attente",
+        )
+        .count()
+    )
+    nb_messages_amis_non_lus = (
+        db.query(models.MessageAmi)
+        .join(models.Amitie, models.Amitie.id == models.MessageAmi.amitie_id)
+        .filter(
+            models.MessageAmi.destinataire_id == utilisateur_actuel.id,
+            models.MessageAmi.lu_par_destinataire_le.is_(None),
+            models.Amitie.statut == "acceptee",
+        )
+        .count()
+    )
+
+    return {
+        "non_lues": non_lues,
+        "amis_non_lus": nb_demandes_amis + nb_messages_amis_non_lus,
+        "demandes_amis_attente": nb_demandes_amis,
+        "messages_amis_non_lus": nb_messages_amis_non_lus,
+        "notifications": [
+            {
+                "id": n.id,
+                "titre": n.titre,
+                "message": n.message,
+                "lien": n.lien,
+                "est_lue": bool(n.est_lue),
+                "date": n.date_creation.strftime("%d/%m %H:%M") if n.date_creation else "",
+            }
+            for n in notifs
+        ],
+    }
+
+
+@router.put("/api/notifications/tout-lire")
+def marquer_toutes_notifications_lues(
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    db.query(models.Notification).filter(
+        models.Notification.utilisateur_id == utilisateur_actuel.id,
+        models.Notification.est_lue == False,
+    ).update({"est_lue": True})
+    db.commit()
+    return {"statut": "succès"}
+
+
+@router.put("/api/notifications/{notif_id}/lire")
+def marquer_notification_lue(
+    notif_id: int,
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    notif = (
+        db.query(models.Notification)
+        .filter(
+            models.Notification.id == notif_id,
+            models.Notification.utilisateur_id == utilisateur_actuel.id,
+        )
+        .first()
+    )
+    if notif:
+        notif.est_lue = True
+        db.commit()
+    return {"statut": "succès"}

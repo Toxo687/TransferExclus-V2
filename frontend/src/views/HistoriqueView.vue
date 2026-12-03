@@ -79,6 +79,30 @@ const retournerSalle = (code) => {
     router.push(`/e/${code}`)
 }
 
+const ajouterAmiDepuisHistorique = async (item) => {
+    const token = localStorage.getItem('token')
+    if (!token || !item.autre_dj_id) return
+    try {
+        const res = await fetch('/api/amis/demander', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ cible_utilisateur_id: item.autre_dj_id })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (res.ok) {
+            item.statut_amitie = data.statut === 'acceptee' ? 'ami' : 'demande_envoyee'
+            showToast(data.message || "Demande d'ami envoyée.", 'success')
+        } else {
+            showToast(data.detail || "Action impossible.", 'warning')
+        }
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    }
+}
+
 const ouvrirTransfert = (code) => {
     router.push(`/t/${code}`)
 }
@@ -264,6 +288,20 @@ onMounted(() => {
                             <div class="biblio-actions">
                                 <span class="mono" style="color: #657B8A; font-size: 0.8rem;">{{ salle.date }}</span>
 
+                                <button
+                                    v-if="salle.statut === 'termine' && salle.autre_dj_id && (salle.statut_amitie === 'aucune' || salle.statut_amitie === 'demande_recue')"
+                                    type="button"
+                                    @click="ajouterAmiDepuisHistorique(salle)"
+                                    class="btn btn-ghost"
+                                    style="padding: 8px 12px !important; font-size: 0.8rem !important;"
+                                >
+                                    <UiIcon name="user-plus" :size="14" />
+                                    <span>+ Ami</span>
+                                </button>
+                                <span v-else-if="salle.statut_amitie === 'demande_envoyee'" class="status-pill pill-muted">
+                                    Invitation envoyée
+                                </span>
+
                                 <span v-if="salle.deja_signale" class="status-pill pill-gold">
                                     <UiIcon name="flag" :size="12" />
                                     <span>{{ libelleStatutSignalement(salle.statut_signalement) }}</span>
@@ -325,6 +363,20 @@ onMounted(() => {
 
                             <div class="biblio-actions">
                                 <span class="mono" style="color: #657B8A; font-size: 0.8rem;">{{ er.date }}</span>
+
+                                <button
+                                    v-if="er.autre_dj_id && (er.statut_amitie === 'aucune' || er.statut_amitie === 'demande_recue')"
+                                    type="button"
+                                    @click="ajouterAmiDepuisHistorique(er)"
+                                    class="btn btn-ghost"
+                                    style="padding: 8px 12px !important; font-size: 0.8rem !important;"
+                                >
+                                    <UiIcon name="user-plus" :size="14" />
+                                    <span>+ Ami</span>
+                                </button>
+                                <span v-else-if="er.statut_amitie === 'demande_envoyee'" class="status-pill pill-muted">
+                                    Invitation envoyée
+                                </span>
 
                                 <span v-if="er.deja_signale" class="status-pill pill-gold">
                                     <UiIcon name="flag" :size="12" />

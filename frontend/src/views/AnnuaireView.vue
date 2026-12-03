@@ -6,6 +6,13 @@ import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 import PremiumGateCard from '../components/PremiumGateCard.vue'
 
+const props = defineProps({
+    embedded: {
+        type: Boolean,
+        default: false
+    }
+})
+
 const router = useRouter()
 const token = localStorage.getItem('token')
 
@@ -70,8 +77,8 @@ onMounted(() => {
 </script>
 
 <template>
-    <div class="page-shell">
-        <header class="main-header">
+    <div :class="embedded ? '' : 'page-shell'">
+        <header v-if="!embedded" class="main-header">
             <h1>Annuaire</h1>
             <p>Parcourez les catalogues publics des DJs et vérifiez la disponibilité des artistes certifiés.</p>
         </header>

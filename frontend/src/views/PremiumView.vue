@@ -13,8 +13,9 @@ const peutPartagerNatif = typeof navigator !== 'undefined' && typeof navigator.s
 
 const avantagesGratuit = [
     "Échanges sécurisés 1 contre 1 illimités",
+    "Système d'Amis, tchat éphémère (48h) et bouton '+' avec cartes cliquables",
     "Extrait anti-vol de 20 secondes découpé côté serveur",
-    "Tchat éphémère en salle et profil de fiabilité",
+    "Tchat de salle éphémère et profil de fiabilité",
     "Transferts simples par lien, QR Code ou usage unique",
     "Bibliothèque personnelle et import multiple en lot sur téléphone"
 ]

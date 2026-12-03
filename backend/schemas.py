@@ -164,3 +164,25 @@ class DecisionSignalementAdmin(BaseModel):
 
 class SuppressionCompteRequest(BaseModel):
     mot_de_passe: str
+
+
+class DemandeAmiRequest(BaseModel):
+    cible_utilisateur_id: Optional[int] = None
+    cible_pseudo: Optional[str] = None
+    code_invitation: Optional[str] = None
+    message_accroche: Optional[str] = None
+
+
+class MessageAmiCreate(BaseModel):
+    contenu: str
+
+
+class ActionSalleAmiRequest(BaseModel):
+    nom: Optional[str] = None
+    texte: Optional[str] = None
+
+
+class ActionTransfertAmiRequest(BaseModel):
+    piste_id: int
+    usage_unique: bool = False
+    texte: Optional[str] = None

@@ -655,7 +655,12 @@ onMounted(() => {
 
 @media (max-width: 820px) {
     .home-hero {
-        margin-bottom: 18px;
+        margin-bottom: 14px;
+    }
+
+    .home-hero p {
+        font-size: 0.86rem;
+        line-height: 1.45;
     }
 
     .mobile-mode-switcher {
@@ -667,25 +672,24 @@ onMounted(() => {
     }
 
     .console-panel {
-        padding: 20px 16px;
+        padding: 18px 16px;
     }
 
     .console-panel.is-hidden-mobile {
         display: none;
     }
 
-    .community-cards-grid {
-        grid-template-columns: 1fr;
-        gap: 12px;
-    }
-
-    .explore-card {
-        padding: 18px 16px;
+    /* Sur téléphone, la barre du bas donne déjà accès direct à Explorer, Amis et Bibliothèque :
+       on évite d'empiler des cartes supplémentaires sous la console d'échange. */
+    .community-hub {
+        display: none;
     }
 
     .guest-strip {
         flex-direction: column;
         align-items: stretch;
+        margin-top: 14px;
+        padding: 14px;
     }
 
     .guest-strip-actions .btn {

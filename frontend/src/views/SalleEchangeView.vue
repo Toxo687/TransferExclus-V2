@@ -23,6 +23,7 @@ const uploadDetail = ref('')
 const showAddBox = ref(false)
 const showPremiumMultiModal = ref(false)
 const isDownloadingAll = ref(false)
+const isAddingFriend = ref(false)
 
 let intervalId = null
 
@@ -568,6 +569,32 @@ const toutTelecharger = async () => {
     }
 }
 
+const ajouterPartenaireEnAmi = async () => {
+    if (!echange.value?.autre_dj_id || isAddingFriend.value) return
+    isAddingFriend.value = true
+    try {
+        const res = await fetch('/api/amis/demander', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${tokenStr.value}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ cible_utilisateur_id: echange.value.autre_dj_id })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (res.ok) {
+            echange.value.statut_amitie_autre = data.statut === 'acceptee' ? 'ami' : 'demande_envoyee'
+            showToast(data.message || "Demande d'ami envoyée !", 'success')
+        } else {
+            showToast(data.detail || "Impossible d'envoyer la demande d'ami.", 'warning')
+        }
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        isAddingFriend.value = false
+    }
+}
+
 onMounted(async () => {
     try {
         tokenStr.value = await ensureAuthOrGuestToken()
@@ -786,6 +813,31 @@ onUnmounted(() => {
                             <UiIcon name="download" :size="17" />
                             <span>{{ isDownloadingAll ? 'Téléchargements en cours...' : `Tout télécharger (${pistesAdverses.length} pistes)` }}</span>
                         </button>
+                        <button
+                            v-if="aUnCompte && echange?.autre_dj_id && (echange?.statut_amitie_autre === 'aucune' || echange?.statut_amitie_autre === 'demande_recue')"
+                            type="button"
+                            class="btn btn-yellow"
+                            :disabled="isAddingFriend"
+                            @click="ajouterPartenaireEnAmi"
+                        >
+                            <UiIcon name="user-plus" :size="16" />
+                            <span>+ Ajouter en ami</span>
+                        </button>
+                        <span
+                            v-else-if="aUnCompte && echange?.statut_amitie_autre === 'demande_envoyee'"
+                            class="status-pill pill-gold"
+                            style="padding: 10px 16px;"
+                        >
+                            Demande d'ami envoyée
+                        </span>
+                        <RouterLink
+                            v-else-if="aUnCompte && echange?.statut_amitie_autre === 'ami'"
+                            to="/amis"
+                            class="btn btn-ghost"
+                        >
+                            <UiIcon name="message-square" :size="16" />
+                            <span>Discuter dans Amis</span>
+                        </RouterLink>
                         <RouterLink v-if="aUnCompte" to="/bibliotheque" class="btn btn-ghost">
                             <UiIcon name="disc" :size="16" />
                             <span>Ouvrir ma bibliothèque</span>

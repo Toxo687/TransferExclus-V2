@@ -16,6 +16,7 @@ const isArtiste = ref(false)
 const showNotifMenu = ref(false)
 const showAccountMenu = ref(false)
 const nonLues = ref(0)
+const amisNonLus = ref(0)
 const notifications = ref([])
 const bellWrapperRef = ref(null)
 const accountWrapperRef = ref(null)
@@ -28,6 +29,18 @@ const masquerBarre = computed(() => {
 
 const estSurAccueilOuEchange = computed(() => {
     return route.path === '/' || route.path.startsWith('/e/') || route.path.startsWith('/t/') || route.path === '/transfert-simple'
+})
+
+const estSurExplorer = computed(() => {
+    return route.path.startsWith('/explorer') || route.path.startsWith('/annuaire') || route.path.startsWith('/recherches')
+})
+
+const estSurAmis = computed(() => {
+    return route.path.startsWith('/amis') || route.path.startsWith('/ami/')
+})
+
+const estSurProfilOuSecondaire = computed(() => {
+    return ['/profil', '/mes-echanges', '/parametres', '/premium', '/admin'].includes(route.path)
 })
 
 const rafraichirSessionLocale = async () => {
@@ -85,6 +98,7 @@ const chargerNotifications = async (silencieux = true) => {
         }
 
         nonLues.value = data.non_lues || 0
+        amisNonLus.value = data.amis_non_lus || 0
         notifications.value = data.notifications || []
         dejaInitialise = true
     } catch (e) {
@@ -204,26 +218,23 @@ onUnmounted(() => {
                     <span class="brand-wordmark">TransferExclus</span>
                 </RouterLink>
 
-                <!-- LIENS CENTRAUX SUR ORDINATEUR UNIQUEMENT -->
+                <!-- LIENS CENTRAUX ÉPURÉS SUR ORDINATEUR -->
                 <nav v-if="isLoggedIn" class="desktop-nav" aria-label="Navigation principale">
                     <RouterLink to="/" class="desktop-nav-link" :class="{ 'is-active': estSurAccueilOuEchange }">
                         Échanger
                     </RouterLink>
-                    <RouterLink to="/recherches" class="desktop-nav-link" :class="{ 'is-active': route.path.startsWith('/recherches') }">
-                        Recherches
+                    <RouterLink to="/explorer" class="desktop-nav-link" :class="{ 'is-active': estSurExplorer }">
+                        Explorer
                     </RouterLink>
-                    <RouterLink to="/annuaire" class="desktop-nav-link" :class="{ 'is-active': route.path.startsWith('/annuaire') }">
-                        Annuaire
+                    <RouterLink to="/amis" class="desktop-nav-link" :class="{ 'is-active': estSurAmis }">
+                        <span>Amis</span>
+                        <span v-if="amisNonLus > 0" class="nav-inline-pill">{{ amisNonLus > 9 ? '9+' : amisNonLus }}</span>
                     </RouterLink>
                     <RouterLink to="/bibliotheque" class="desktop-nav-link" :class="{ 'is-active': route.path === '/bibliotheque' }">
                         Bibliothèque
                     </RouterLink>
                     <RouterLink to="/mes-echanges" class="desktop-nav-link" :class="{ 'is-active': route.path === '/mes-echanges' }">
                         Activité
-                    </RouterLink>
-                    <RouterLink to="/premium" class="desktop-nav-link desktop-nav-artiste" :class="{ 'is-active': route.path === '/premium' }">
-                        <UiIcon name="gift" :size="14" />
-                        <span>Parrainage</span>
                     </RouterLink>
                     <RouterLink
                         v-if="isArtiste"
@@ -347,7 +358,7 @@ onUnmounted(() => {
             </div>
         </header>
 
-        <!-- BARRE D'ONGLETS NATIVE FIXE EN BAS SUR MOBILE (<= 820PX) -->
+        <!-- BARRE D'ONGLETS NATIVE FIXE EN BAS SUR MOBILE : 5 PILIERS CLAIRS -->
         <nav class="mobile-bottom-nav" aria-label="Navigation mobile">
             <template v-if="isLoggedIn">
                 <RouterLink to="/" class="mobile-tab" :class="{ 'is-active': estSurAccueilOuEchange }">
@@ -355,9 +366,19 @@ onUnmounted(() => {
                     <span>Échanger</span>
                 </RouterLink>
 
-                <RouterLink to="/recherches" class="mobile-tab" :class="{ 'is-active': route.path.startsWith('/recherches') }">
-                    <UiIcon name="radar" :size="19" />
-                    <span>Recherches</span>
+                <RouterLink to="/explorer" class="mobile-tab" :class="{ 'is-active': estSurExplorer }">
+                    <UiIcon name="compass" :size="19" />
+                    <span>Explorer</span>
+                </RouterLink>
+
+                <RouterLink to="/amis" class="mobile-tab" :class="{ 'is-active': estSurAmis }">
+                    <span class="mobile-tab-icon-wrap">
+                        <UiIcon name="message-square" :size="19" />
+                        <span v-if="amisNonLus > 0" class="mobile-tab-badge">
+                            {{ amisNonLus > 9 ? '9+' : amisNonLus }}
+                        </span>
+                    </span>
+                    <span>Amis</span>
                 </RouterLink>
 
                 <RouterLink to="/bibliotheque" class="mobile-tab" :class="{ 'is-active': route.path === '/bibliotheque' }">
@@ -365,28 +386,13 @@ onUnmounted(() => {
                     <span>Bibliothèque</span>
                 </RouterLink>
 
-                <RouterLink to="/annuaire" class="mobile-tab" :class="{ 'is-active': route.path.startsWith('/annuaire') }">
-                    <UiIcon name="users" :size="19" />
-                    <span>Annuaire</span>
-                </RouterLink>
-
                 <RouterLink
-                    v-if="isArtiste"
-                    to="/espace-artiste"
+                    to="/profil"
                     class="mobile-tab"
-                    :class="{ 'is-active': route.path.startsWith('/espace-artiste') }"
+                    :class="{ 'is-active': estSurProfilOuSecondaire || route.path.startsWith('/espace-artiste') }"
                 >
-                    <UiIcon name="badge-check" :size="19" />
-                    <span>Studio</span>
-                </RouterLink>
-                <RouterLink
-                    v-else
-                    to="/mes-echanges"
-                    class="mobile-tab"
-                    :class="{ 'is-active': route.path === '/mes-echanges' }"
-                >
-                    <UiIcon name="clock" :size="19" />
-                    <span>Activité</span>
+                    <UiIcon :name="isArtiste ? 'badge-check' : 'user'" :size="19" />
+                    <span>{{ isArtiste ? 'Profil' : 'Profil' }}</span>
                 </RouterLink>
             </template>
 
@@ -490,6 +496,44 @@ onUnmounted(() => {
 
 .desktop-nav-artiste {
     color: #FFC04D;
+}
+
+.nav-inline-pill {
+    min-width: 17px;
+    height: 17px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #FF6B47;
+    color: #FFFFFF;
+    font-size: 0.65rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mobile-tab-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mobile-tab-badge {
+    position: absolute;
+    top: -5px;
+    right: -9px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #FF5A5F;
+    color: #FFFFFF;
+    font-size: 0.62rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .header-actions {

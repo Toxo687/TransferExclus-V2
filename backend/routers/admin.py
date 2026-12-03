@@ -1,0 +1,739 @@
+import os
+import re
+import random
+import string
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional, Tuple
+
+import jwt
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
+from sqlalchemy.orm import Session
+
+import audio_matcher
+import core
+import migrations
+import models
+import schemas
+import storage
+from core import (
+    ALGORITHM,
+    DOSSIER_FINGERPRINTS,
+    DOSSIER_PREVIEWS,
+    DOSSIER_UPLOADS,
+    MAX_PISTES_SALLE_PREMIUM,
+    MOTIFS_SIGNALEMENT_AUTORISES,
+    REGEX_LIENS_INTERDITS,
+    SECRET_KEY,
+    calculer_jours_premium_restants,
+    compter_echanges_reussis_utilisateur,
+    contient_lien_ou_contact_externe,
+    creer_notification,
+    formater_date_expiration,
+    get_admin_actuel,
+    get_artiste_actuel,
+    get_premium_actuel,
+    get_utilisateur_actuel,
+    normaliser_utc,
+    obtenir_utilisateur_optionnel,
+    synchroniser_statut_premium,
+    verifier_et_recompenser_parrainage_utilisateur,
+    verifier_expiration_transfert,
+)
+from database import get_db
+from migrations import purger_tchats_expires_sans_signalement
+from routers.amis import decrire_statut_relation
+from storage import (
+    compter_references_et_purger_si_orphelin,
+    enregistrer_dans_coffre_fort_sha256,
+    lier_fichier_a_bibliotheque_dj,
+    obtenir_ou_creer_extrait_20s,
+    obtenir_pseudo_artiste_certifie,
+    recevoir_fichier_temporaire_et_hasher,
+    resoudre_possession_dj,
+    supprimer_fichiers_physiques_coffre,
+)
+
+router = APIRouter()
+
+@router.post("/api/signalements/creer")
+def creer_signalement_echange(
+    donnees: schemas.SignalementCreate,
+    utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
+    db: Session = Depends(get_db)
+):
+    """
+    Ouvre un dossier de signalement UNIQUEMENT sur un échange sécurisé :
+    - `echange_direct` (Salle d'échange en direct)
+    - `recherche_auto` (Échange conclu sur les Recherches musicales)
+    Aucun signalement n'est possible sur un Transfert Simple.
+    """
+    if utilisateur_actuel.est_invite:
+        raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
+
+    if donnees.type_source not in ("echange_direct", "recherche_auto"):
+        raise HTTPException(
+            status_code=400,
+            detail="Les signalements sont strictement réservés aux échanges sécurisés (jamais aux transferts directs)."
+        )
+
+    if donnees.motif not in MOTIFS_SIGNALEMENT_AUTORISES:
+        raise HTTPException(status_code=400, detail="Veuillez sélectionner un motif de signalement valide.")
+
+    details_propres = (donnees.details or "").strip()[:1200] or None
+
+    echange_id = None
+    proposition_id = None
+    accuse_id = None
+    fichier_recu_id = None
+    fichier_vole_id = None
+
+    if donnees.type_source == "echange_direct":
+        ech = db.query(models.Echange).filter(models.Echange.id == donnees.source_id).first()
+        if not ech:
+            raise HTTPException(status_code=404, detail="Échange introuvable.")
+        if utilisateur_actuel.id not in (ech.createur_id, ech.invite_id):
+            raise HTTPException(status_code=403, detail="Vous n'avez pas participé à cet échange.")
+        if ech.statut not in ("termine", "annule"):
+            raise HTTPException(status_code=400, detail="Vous ne pouvez signaler un échange qu'une fois terminé ou clôturé.")
+
+        deja = db.query(models.Signalement).filter(
+            models.Signalement.plaignant_id == utilisateur_actuel.id,
+            models.Signalement.echange_id == ech.id
+        ).first()
+        if deja:
+            raise HTTPException(status_code=409, detail="Vous avez déjà ouvert un signalement pour cet échange.")
+
+        echange_id = ech.id
+        if utilisateur_actuel.id == ech.createur_id:
+            accuse_id = ech.invite_id
+            fichier_recu_id = ech.piste_invite_id
+            fichier_vole_id = ech.piste_createur_id
+        else:
+            accuse_id = ech.createur_id
+            fichier_recu_id = ech.piste_createur_id
+            fichier_vole_id = ech.piste_invite_id
+
+        if not accuse_id:
+            raise HTTPException(status_code=400, detail="Aucun participant adverse n'avait rejoint cette salle.")
+
+    else:
+        prop = db.query(models.PropositionQuete).filter(
+            models.PropositionQuete.id == donnees.source_id,
+            models.PropositionQuete.statut == "acceptee"
+        ).first()
+        if not prop:
+            raise HTTPException(status_code=404, detail="Échange de recherche introuvable.")
+        annonce = db.query(models.Quete).filter(models.Quete.id == prop.quete_id).first()
+        if not annonce or utilisateur_actuel.id not in (annonce.createur_id, prop.repondant_id):
+            raise HTTPException(status_code=403, detail="Vous n'avez pas participé à cet échange.")
+
+        deja = db.query(models.Signalement).filter(
+            models.Signalement.plaignant_id == utilisateur_actuel.id,
+            models.Signalement.proposition_quete_id == prop.id
+        ).first()
+        if deja:
+            raise HTTPException(status_code=409, detail="Vous avez déjà ouvert un signalement pour cet échange.")
+
+        proposition_id = prop.id
+        if utilisateur_actuel.id == annonce.createur_id:
+            accuse_id = prop.repondant_id
+            fichier_recu_id = prop.fichier_propose_id
+            fichier_vole_id = prop.piste_recompense_id
+        else:
+            accuse_id = annonce.createur_id
+            fichier_recu_id = prop.piste_recompense_id
+            fichier_vole_id = prop.fichier_propose_id
+
+    accuse = db.query(models.Utilisateur).filter(models.Utilisateur.id == accuse_id).first()
+    if not accuse:
+        raise HTTPException(status_code=404, detail="Compte mis en cause introuvable.")
+
+    nouveau_sig = models.Signalement(
+        type_source=donnees.type_source,
+        echange_id=echange_id,
+        proposition_quete_id=proposition_id,
+        plaignant_id=utilisateur_actuel.id,
+        accuse_id=accuse_id,
+        fichier_recu_par_plaignant_id=fichier_recu_id,
+        fichier_obtenu_par_accuse_id=fichier_vole_id,
+        motif=donnees.motif,
+        details=details_propres,
+        statut="ouvert"
+    )
+    db.add(nouveau_sig)
+    db.flush()
+
+    libelle_motif = MOTIFS_SIGNALEMENT_AUTORISES[donnees.motif]
+    admins = db.query(models.Utilisateur).filter(models.Utilisateur.est_admin == True).all()
+    for adm in admins:
+        if adm.id != utilisateur_actuel.id:
+            creer_notification(
+                db,
+                adm.id,
+                "Nouveau signalement d'échange",
+                f"{utilisateur_actuel.pseudo} signale {accuse.pseudo} : {libelle_motif}.",
+                "/admin"
+            )
+
+    db.commit()
+    return {
+        "statut": "succès",
+        "id": nouveau_sig.id,
+        "message": "Votre signalement a été transmis à l'administration avec les preuves de l'échange."
+    }
+
+
+# ==========================================
+# PANNEAU D'ADMINISTRATION (COFFRE-FORT + ENQUÊTE INVISIBLE & SANCTION 1 CLIC)
+# ==========================================
+
+@router.get("/api/admin/dashboard")
+def obtenir_donnees_admin(admin: models.Utilisateur = Depends(get_admin_actuel), db: Session = Depends(get_db)):
+    purger_tchats_expires_sans_signalement(db)
+
+    utilisateurs = db.query(models.Utilisateur).order_by(models.Utilisateur.date_creation.desc()).all()
+    fichiers_uniques = db.query(models.FichierAudio).order_by(models.FichierAudio.date_creation.desc()).all()
+    possessions = db.query(models.EntreeBibliotheque).all()
+    echanges = db.query(models.Echange).order_by(models.Echange.date_creation.desc()).all()
+    transferts = db.query(models.Transfert).order_by(models.Transfert.date_creation.desc()).all()
+    quetes = db.query(models.Quete).order_by(models.Quete.date_creation.desc()).all()
+    signalements = db.query(models.Signalement).order_by(models.Signalement.date_creation.desc()).all()
+
+    users_dict = {u.id: u.pseudo for u in utilisateurs}
+    fichiers_dict = {f.id: f.nom_original for f in fichiers_uniques}
+    echanges_dict = {e.id: e.code for e in echanges}
+
+    possesseurs_par_fichier = {}
+    for pos in possessions:
+        possesseurs_par_fichier.setdefault(pos.fichier_id, []).append(users_dict.get(pos.utilisateur_id, "Inconnu"))
+
+    nb_djs_inscrits = sum(1 for u in utilisateurs if not u.est_invite)
+    nb_quetes_actives = sum(1 for q in quetes if q.statut == "active")
+    nb_demandes_artistes = sum(
+        1 for u in utilisateurs if u.statut_demande_artiste == "en_attente" and not u.est_artiste
+    )
+    nb_signalements_ouverts = sum(1 for s in signalements if s.statut == "ouvert")
+    espace_total_mo = round(sum((f.taille_octets or 0) for f in fichiers_uniques) / (1024 * 1024), 1)
+
+    artistes_verifies_dict = {u.id: u.pseudo for u in utilisateurs if u.est_artiste}
+
+    return {
+        "stats": {
+            "total_utilisateurs": nb_djs_inscrits,
+            "total_pistes": len(fichiers_uniques),
+            "espace_total_mo": espace_total_mo,
+            "total_echanges": len(echanges),
+            "total_transferts": len(transferts),
+            "total_quetes_actives": nb_quetes_actives,
+            "demandes_artistes_attente": nb_demandes_artistes,
+            "signalements_ouverts": nb_signalements_ouverts
+        },
+        "signalements": [
+            {
+                "id": s.id,
+                "type_source": s.type_source,
+                "reference": (
+                    f"Salle #{echanges_dict.get(s.echange_id, '?')}"
+                    if s.type_source == "echange_direct"
+                    else f"Recherche #{s.proposition_quete_id}"
+                ),
+                "plaignant": users_dict.get(s.plaignant_id, "Inconnu"),
+                "accuse": users_dict.get(s.accuse_id, "Inconnu"),
+                "motif": s.motif,
+                "motif_libelle": MOTIFS_SIGNALEMENT_AUTORISES.get(s.motif, s.motif),
+                "statut": s.statut,
+                "date": str(s.date_creation).split()[0] if s.date_creation else ""
+            } for s in signalements
+        ],
+        "utilisateurs": [
+            {
+                "id": u.id,
+                "pseudo": u.pseudo,
+                "email": u.email,
+                "est_admin": bool(u.est_admin),
+                "est_invite": bool(u.est_invite),
+                "est_premium": bool(synchroniser_statut_premium(db, u, commit=False)),
+                "premium_permanent": bool(u.premium_permanent or u.est_admin or u.est_artiste),
+                "jours_premium_restants": calculer_jours_premium_restants(u),
+                "est_artiste": bool(u.est_artiste),
+                "statut_demande_artiste": u.statut_demande_artiste or "aucune",
+                "lien_reseau_artiste": u.lien_reseau_artiste or "",
+                "en_quarantaine": bool(u.en_quarantaine),
+                "date": str(u.date_creation).split()[0] if u.date_creation else ""
+            } for u in utilisateurs
+        ],
+        "pistes": [
+            {
+                "id": f.id,
+                "nom_fichier": f.nom_original,
+                "artiste_certifie_pseudo": artistes_verifies_dict.get(f.artiste_certifie_id) if f.artiste_certifie_id else None,
+                "hash_court": f.hash_sha256[:12],
+                "taille_mo": round((f.taille_octets or 0) / (1024 * 1024), 2),
+                "proprietaire": users_dict.get(f.premier_uploadeur_id, "Inconnu"),
+                "nb_possesseurs": len(possesseurs_par_fichier.get(f.id, [])),
+                "possesseurs": ", ".join(possesseurs_par_fichier.get(f.id, [])) or "Aucun",
+                "date": str(f.date_creation).split()[0] if f.date_creation else ""
+            } for f in fichiers_uniques
+        ],
+        "echanges": [
+            {
+                "id": e.id,
+                "code": e.code,
+                "nom": e.nom,
+                "createur": users_dict.get(e.createur_id, "Inconnu"),
+                "invite": users_dict.get(e.invite_id, "En attente...") if e.invite_id else "En attente...",
+                "statut": e.statut,
+                "date": str(e.date_creation).split()[0] if e.date_creation else ""
+            } for e in echanges
+        ],
+        "transferts": [
+            {
+                "id": t.id,
+                "code": t.code,
+                "createur": users_dict.get(t.createur_id, "Inconnu"),
+                "nom_fichier": fichiers_dict.get(t.piste_id, "Fichier supprimé"),
+                "telechargements": t.telechargements,
+                "max_telechargements": t.max_telechargements,
+                "est_expire": verifier_expiration_transfert(t) is not None,
+                "date": str(t.date_creation).split()[0] if t.date_creation else ""
+            } for t in transferts
+        ],
+        "quetes": [
+            {
+                "id": q.id,
+                "titre_recherche": q.titre_recherche,
+                "createur": users_dict.get(q.createur_id, "Inconnu"),
+                "verification_auto": bool(q.verification_auto),
+                "statut": q.statut,
+                "date": str(q.date_creation).split()[0] if q.date_creation else ""
+            } for q in quetes
+        ]
+    }
+
+
+@router.get("/api/admin/pistes/{fichier_id}/telecharger")
+def telecharger_piste_admin(fichier_id: int, admin: models.Utilisateur = Depends(get_admin_actuel), db: Session = Depends(get_db)):
+    fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == fichier_id).first()
+    if not fich or not os.path.exists(fich.chemin_disque):
+        raise HTTPException(status_code=404, detail="Fichier audio introuvable sur le serveur.")
+    return FileResponse(path=fich.chemin_disque, filename=fich.nom_original, media_type="application/octet-stream")
+
+
+@router.get("/api/admin/pistes/{fichier_id}/ecouter-complet")
+def ecouter_piste_complete_admin_invisible(
+    fichier_id: int,
+    request: Request,
+    token: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    """
+    Écoute intégrale (du début à la fin, sans découpe 20s) réservée à l'Admin en mode 100 % fantôme :
+    permet de détecter immédiatement un fichier coupé/silencieux après 0:50 sans toucher à aucune statistique.
+    """
+    appelant = obtenir_utilisateur_optionnel(request, db, token)
+    if not appelant or not appelant.est_admin:
+        raise HTTPException(status_code=403, detail="Accès réservé aux administrateurs.")
+
+    fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == fichier_id).first()
+    if not fich or not os.path.exists(fich.chemin_disque):
+        raise HTTPException(status_code=404, detail="Fichier audio introuvable sur le serveur.")
+
+    ext = os.path.splitext(fich.chemin_disque)[1].lower()
+    mime = "audio/wav" if ext == ".wav" else ("audio/flac" if ext == ".flac" else "audio/mpeg")
+    return FileResponse(
+        path=fich.chemin_disque,
+        media_type=mime,
+        headers={"Cache-Control": "no-store"}
+    )
+
+
+@router.get("/api/admin/signalements/{sig_id}")
+def consulter_dossier_signalement_admin(
+    sig_id: int,
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db)
+):
+    """
+    Ouvre le dossier complet d'enquête Admin :
+    - Motif, détails, plaignant et accusé
+    - Archive intégrale du tchat de la salle (déverrouillée uniquement dans le cadre d'un signalement)
+    - Métadonnées des deux pistes pour écoute complète 100 % invisible
+    """
+    sig = db.query(models.Signalement).filter(models.Signalement.id == sig_id).first()
+    if not sig:
+        raise HTTPException(status_code=404, detail="Dossier de signalement introuvable.")
+
+    plaignant = db.query(models.Utilisateur).filter(models.Utilisateur.id == sig.plaignant_id).first()
+    accuse = db.query(models.Utilisateur).filter(models.Utilisateur.id == sig.accuse_id).first()
+
+    def decrire_fichier(fid: Optional[int], verifier_possession_accuse: bool = False):
+        if not fid:
+            return None
+        f = db.query(models.FichierAudio).filter(models.FichierAudio.id == fid).first()
+        if not f:
+            return None
+        encore_possede = False
+        if verifier_possession_accuse and accuse:
+            encore_possede = db.query(models.EntreeBibliotheque).filter(
+                models.EntreeBibliotheque.utilisateur_id == accuse.id,
+                models.EntreeBibliotheque.fichier_id == f.id
+            ).first() is not None
+        return {
+            "id": f.id,
+            "nom_fichier": f.nom_original,
+            "taille_mo": round((f.taille_octets or 0) / (1024 * 1024), 2),
+            "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, f),
+            "disponible": bool(f.chemin_disque and os.path.exists(f.chemin_disque)),
+            "encore_dans_biblio_accuse": encore_possede
+        }
+
+    contexte = {}
+    messages_archives = []
+
+    if sig.type_source == "echange_direct" and sig.echange_id:
+        ech = db.query(models.Echange).filter(models.Echange.id == sig.echange_id).first()
+        if ech:
+            contexte = {
+                "code": ech.code,
+                "nom": ech.nom or "",
+                "statut_echange": ech.statut
+            }
+        msgs = db.query(models.MessageEchange).filter(
+            models.MessageEchange.echange_id == sig.echange_id
+        ).order_by(models.MessageEchange.id.asc()).all()
+        messages_archives = [
+            {
+                "id": m.id,
+                "auteur_id": m.auteur_id,
+                "auteur_pseudo": m.auteur_pseudo,
+                "est_accuse": bool(accuse and m.auteur_id == accuse.id),
+                "type_message": m.type_message,
+                "contenu": m.contenu,
+                "horodatage": m.date_creation.strftime("%d/%m/%Y %H:%M:%S") if m.date_creation else ""
+            }
+            for m in msgs
+        ]
+    elif sig.type_source == "recherche_auto" and sig.proposition_quete_id:
+        prop = db.query(models.PropositionQuete).filter(models.PropositionQuete.id == sig.proposition_quete_id).first()
+        annonce = db.query(models.Quete).filter(models.Quete.id == prop.quete_id).first() if prop else None
+        contexte = {
+            "quete_titre": annonce.titre_recherche if annonce else "Recherche supprimée",
+            "lien_tiktok": annonce.lien_tiktok if annonce else None,
+            "verification_auto": bool(annonce and annonce.verification_auto),
+            "score_confiance": round(float(prop.score_confiance or 0.0), 1) if prop else 0.0
+        }
+
+    return {
+        "id": sig.id,
+        "type_source": sig.type_source,
+        "motif": sig.motif,
+        "motif_libelle": MOTIFS_SIGNALEMENT_AUTORISES.get(sig.motif, sig.motif),
+        "details": sig.details or "",
+        "statut": sig.statut,
+        "note_admin": sig.note_admin or "",
+        "date": sig.date_creation.strftime("%d/%m/%Y %H:%M") if sig.date_creation else "",
+        "date_traitement": sig.date_traitement.strftime("%d/%m/%Y %H:%M") if sig.date_traitement else None,
+        "plaignant": {
+            "id": plaignant.id if plaignant else sig.plaignant_id,
+            "pseudo": plaignant.pseudo if plaignant else "Inconnu",
+            "email": plaignant.email if plaignant else ""
+        },
+        "accuse": {
+            "id": accuse.id if accuse else sig.accuse_id,
+            "pseudo": accuse.pseudo if accuse else "Inconnu",
+            "email": accuse.email if accuse else "",
+            "en_quarantaine": bool(accuse and accuse.en_quarantaine)
+        },
+        "contexte": contexte,
+        "piste_suspecte_recue": decrire_fichier(sig.fichier_recu_par_plaignant_id, False),
+        "piste_victime_obtenue": decrire_fichier(sig.fichier_obtenu_par_accuse_id, True),
+        "messages_archives": messages_archives
+    }
+
+
+@router.post("/api/admin/signalements/{sig_id}/sanctionner")
+def sanctionner_arnaqueur_en_un_clic(
+    sig_id: int,
+    donnees: Optional[schemas.DecisionSignalementAdmin] = Body(default=None),
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db)
+):
+    """
+    Sanction directe en 1 clic :
+    1. Retire immédiatement la musique obtenue frauduleusement de la bibliothèque de l'arnaqueur
+       (ainsi que tout lien de transfert ou salle en cours qu'il aurait ouverts avec).
+    2. Place le compte de l'arnaqueur en quarantaine / bannissement immédiat (et clôture ses recherches actives).
+    3. Marque le dossier comme `sanctionne` et notifie la victime.
+    """
+    sig = db.query(models.Signalement).filter(models.Signalement.id == sig_id).first()
+    if not sig:
+        raise HTTPException(status_code=404, detail="Dossier de signalement introuvable.")
+
+    accuse = db.query(models.Utilisateur).filter(models.Utilisateur.id == sig.accuse_id).first()
+    if accuse and accuse.est_admin:
+        raise HTTPException(status_code=400, detail="Impossible d'appliquer une sanction automatique sur un administrateur.")
+
+    piste_retiree = False
+    fids_voles = set()
+    if sig.fichier_obtenu_par_accuse_id:
+        fids_voles.add(sig.fichier_obtenu_par_accuse_id)
+    if sig.type_source == "echange_direct" and sig.echange_id:
+        for it in db.query(models.PisteEchange).filter(
+            models.PisteEchange.echange_id == sig.echange_id,
+            models.PisteEchange.utilisateur_id == sig.plaignant_id
+        ).all():
+            fids_voles.add(it.fichier_id)
+
+    if accuse and fids_voles:
+        for fid_vole in fids_voles:
+            nb_del = db.query(models.EntreeBibliotheque).filter(
+                models.EntreeBibliotheque.utilisateur_id == accuse.id,
+                models.EntreeBibliotheque.fichier_id == fid_vole
+            ).delete()
+            if nb_del > 0:
+                piste_retiree = True
+
+            db.query(models.Transfert).filter(
+                models.Transfert.createur_id == accuse.id,
+                models.Transfert.piste_id == fid_vole
+            ).delete()
+            db.query(models.LivraisonArtisteLien).filter(
+                models.LivraisonArtisteLien.artiste_id == accuse.id,
+                models.LivraisonArtisteLien.fichier_id == fid_vole
+            ).delete()
+            db.query(models.PisteEchange).filter(
+                models.PisteEchange.utilisateur_id == accuse.id,
+                models.PisteEchange.fichier_id == fid_vole
+            ).delete()
+
+            db.query(models.Echange).filter(
+                models.Echange.statut == "en_attente",
+                models.Echange.createur_id == accuse.id,
+                models.Echange.piste_createur_id == fid_vole
+            ).update({"piste_createur_id": None, "validation_createur": False, "validation_invite": False})
+            db.query(models.Echange).filter(
+                models.Echange.statut == "en_attente",
+                models.Echange.invite_id == accuse.id,
+                models.Echange.piste_invite_id == fid_vole
+            ).update({"piste_invite_id": None, "validation_createur": False, "validation_invite": False})
+            db.flush()
+            compter_references_et_purger_si_orphelin(db, fid_vole)
+
+    if accuse:
+        accuse.en_quarantaine = True
+        db.query(models.MessageAmi).filter((models.MessageAmi.expediteur_id == accuse.id) | (models.MessageAmi.destinataire_id == accuse.id)).delete()
+        db.query(models.Amitie).filter((models.Amitie.demandeur_id == accuse.id) | (models.Amitie.destinataire_id == accuse.id)).delete()
+        db.query(models.Quete).filter(
+            models.Quete.createur_id == accuse.id,
+            models.Quete.statut == "active"
+        ).update({"statut": "annulee"})
+
+    sig.statut = "sanctionne"
+    sig.date_traitement = datetime.now(timezone.utc)
+    if donnees and donnees.note_admin:
+        sig.note_admin = donnees.note_admin.strip()[:400]
+
+    creer_notification(
+        db,
+        sig.plaignant_id,
+        "Signalement traité et sanction appliquée",
+        "Après vérification par l'administration, la piste issue de l'échange a été retirée de la bibliothèque du compte mis en cause et ce dernier a été banni.",
+        "/mes-echanges"
+    )
+
+    db.commit()
+    return {
+        "statut": "succès",
+        "piste_retiree": piste_retiree,
+        "compte_banni": bool(accuse and accuse.en_quarantaine),
+        "message": "Piste retirée de la bibliothèque du fraudeur et compte banni avec succès."
+    }
+
+
+@router.post("/api/admin/signalements/{sig_id}/classer")
+def classer_signalement_sans_suite(
+    sig_id: int,
+    donnees: Optional[schemas.DecisionSignalementAdmin] = Body(default=None),
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db)
+):
+    sig = db.query(models.Signalement).filter(models.Signalement.id == sig_id).first()
+    if not sig:
+        raise HTTPException(status_code=404, detail="Dossier de signalement introuvable.")
+
+    sig.statut = "classe"
+    sig.date_traitement = datetime.now(timezone.utc)
+    if donnees and donnees.note_admin:
+        sig.note_admin = donnees.note_admin.strip()[:400]
+    db.commit()
+    return {"statut": "succès", "message": "Signalement classé sans suite."}
+
+
+@router.put("/api/admin/utilisateurs/{user_id}/quarantaine")
+def basculer_quarantaine(user_id: int, admin: models.Utilisateur = Depends(get_admin_actuel), db: Session = Depends(get_db)):
+    if user_id == admin.id:
+        raise HTTPException(status_code=400, detail="Vous ne pouvez pas vous mettre vous-même en quarantaine.")
+    user = db.query(models.Utilisateur).filter(models.Utilisateur.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
+    user.en_quarantaine = not user.en_quarantaine
+    db.commit()
+    return {"statut": "succès", "en_quarantaine": user.en_quarantaine}
+
+
+@router.put("/api/admin/utilisateurs/{user_id}/premium")
+def basculer_premium_admin(user_id: int, admin: models.Utilisateur = Depends(get_admin_actuel), db: Session = Depends(get_db)):
+    user = db.query(models.Utilisateur).filter(models.Utilisateur.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
+    if user.est_admin or user.est_artiste:
+        raise HTTPException(
+            status_code=400,
+            detail="Les comptes Administrateur et Artiste Vérifié bénéficient automatiquement du Premium."
+        )
+
+    actuel = synchroniser_statut_premium(db, user, commit=False)
+    if actuel:
+        user.est_premium = False
+        user.premium_permanent = False
+        user.premium_jusqu_au = None
+    else:
+        user.est_premium = True
+        user.premium_permanent = True
+        creer_notification(
+            db,
+            user.id,
+            "Statut Premium activé",
+            "Votre compte bénéficie désormais des avantages TransferExclus Premium (multi-pistes jusqu'à 5 sons, Annuaire et Recherches).",
+            "/premium"
+        )
+
+    db.commit()
+    return {
+        "statut": "succès",
+        "est_premium": bool(user.est_premium),
+        "premium_permanent": bool(user.premium_permanent)
+    }
+
+
+@router.put("/api/admin/utilisateurs/{user_id}/artiste")
+def gerer_statut_artiste_admin(
+    user_id: int,
+    action: str = Body(..., embed=True),
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db)
+):
+    """
+    Validation manuelle des comptes Artistes par l'administrateur :
+    - `valider` : active `est_artiste = True`, `statut_demande_artiste = 'verifie'` ET `est_premium = True` par défaut.
+    - `refuser` : refuse une demande en attente (`est_artiste = False`, `statut_demande_artiste = 'refuse'`).
+    - `retirer` : retire le statut Artiste Vérifié d'un compte.
+    """
+    user = db.query(models.Utilisateur).filter(models.Utilisateur.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
+
+    if action == "valider":
+        user.est_artiste = True
+        user.statut_demande_artiste = "verifie"
+        user.premium_permanent = True
+        user.est_premium = True
+        creer_notification(
+            db,
+            user.id,
+            "Statut Artiste Vérifié activé",
+            "Votre compte Artiste Officiel et votre statut Premium sont actifs. Ouvrez votre Espace Artiste pour livrer vos morceaux certifiés.",
+            "/espace-artiste"
+        )
+    elif action == "refuser":
+        user.est_artiste = False
+        user.statut_demande_artiste = "refuse"
+        synchroniser_statut_premium(db, user, commit=False)
+        creer_notification(
+            db,
+            user.id,
+            "Demande Artiste non retenue",
+            "Votre demande de statut Artiste Vérifié n'a pas pu être confirmée. Vous pouvez préciser votre profil réseau depuis vos paramètres.",
+            "/parametres"
+        )
+    elif action == "retirer":
+        user.est_artiste = False
+        user.statut_demande_artiste = "aucune"
+        if not user.est_admin:
+            user.premium_permanent = False
+        synchroniser_statut_premium(db, user, commit=False)
+    else:
+        raise HTTPException(status_code=400, detail="Action invalide (valider, refuser ou retirer).")
+
+    db.commit()
+    return {
+        "statut": "succès",
+        "est_artiste": bool(user.est_artiste),
+        "est_premium": bool(user.est_premium),
+        "statut_demande_artiste": user.statut_demande_artiste
+    }
+
+
+@router.delete("/api/admin/pistes/{fichier_id}")
+def supprimer_piste_admin(fichier_id: int, admin: models.Utilisateur = Depends(get_admin_actuel), db: Session = Depends(get_db)):
+    """Suppression Admin globale : retire le fichier physique du serveur pour TOUS les DJs."""
+    fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == fichier_id).first()
+    if not fich:
+        raise HTTPException(status_code=404, detail="Fichier introuvable.")
+
+    db.query(models.EntreeBibliotheque).filter(models.EntreeBibliotheque.fichier_id == fichier_id).delete()
+    db.query(models.Transfert).filter(models.Transfert.piste_id == fichier_id).delete()
+    db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.fichier_id == fichier_id).delete()
+    db.query(models.PisteEchange).filter(models.PisteEchange.fichier_id == fichier_id).delete()
+    db.query(models.PropositionQuete).filter(models.PropositionQuete.fichier_propose_id == fichier_id).delete()
+    db.query(models.PropositionQuete).filter(models.PropositionQuete.piste_recompense_id == fichier_id).update({"piste_recompense_id": None})
+    db.query(models.Echange).filter(models.Echange.piste_createur_id == fichier_id).update({"piste_createur_id": None})
+    db.query(models.Echange).filter(models.Echange.piste_invite_id == fichier_id).update({"piste_invite_id": None})
+    db.query(models.Signalement).filter(models.Signalement.fichier_recu_par_plaignant_id == fichier_id).update({"fichier_recu_par_plaignant_id": None})
+    db.query(models.Signalement).filter(models.Signalement.fichier_obtenu_par_accuse_id == fichier_id).update({"fichier_obtenu_par_accuse_id": None})
+
+    supprimer_fichiers_physiques_coffre(fich)
+    db.delete(fich)
+    db.commit()
+    return {"statut": "succès"}
+
+
+@router.delete("/api/admin/echanges/{echange_id}")
+def supprimer_echange_admin(echange_id: int, admin: models.Utilisateur = Depends(get_admin_actuel), db: Session = Depends(get_db)):
+    echange = db.query(models.Echange).filter(models.Echange.id == echange_id).first()
+    if not echange:
+        raise HTTPException(status_code=404, detail="Salle introuvable.")
+    fids = {
+        r.fichier_id for r in db.query(models.PisteEchange).filter(models.PisteEchange.echange_id == echange_id).all()
+    }
+    if echange.piste_createur_id:
+        fids.add(echange.piste_createur_id)
+    if echange.piste_invite_id:
+        fids.add(echange.piste_invite_id)
+
+    db.query(models.PisteEchange).filter(models.PisteEchange.echange_id == echange_id).delete()
+    db.query(models.MessageEchange).filter(models.MessageEchange.echange_id == echange_id).delete()
+    db.query(models.Signalement).filter(models.Signalement.echange_id == echange_id).update({"echange_id": None})
+    db.delete(echange)
+    db.flush()
+    for fid in fids:
+        compter_references_et_purger_si_orphelin(db, fid)
+    db.commit()
+    return {"statut": "succès"}
+
+
+@router.delete("/api/admin/transferts/{transfert_id}")
+def supprimer_transfert_admin(transfert_id: int, admin: models.Utilisateur = Depends(get_admin_actuel), db: Session = Depends(get_db)):
+    transfert = db.query(models.Transfert).filter(models.Transfert.id == transfert_id).first()
+    if not transfert:
+        raise HTTPException(status_code=404, detail="Transfert introuvable.")
+    fid = transfert.piste_id
+    db.delete(transfert)
+    db.flush()
+    if fid:
+        compter_references_et_purger_si_orphelin(db, fid)
+    db.commit()
+    return {"statut": "succès"}
+

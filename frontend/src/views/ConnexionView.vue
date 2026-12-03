@@ -58,6 +58,14 @@ const seConnecter = async () => {
                 return
             }
 
+            const codeAmiEnAttente = localStorage.getItem('parrain_code')
+            if (codeAmiEnAttente) {
+                localStorage.removeItem('parrain_code')
+                showToast(`Bienvenue, ${data.pseudo}.`, 'success')
+                router.push(`/ami/${encodeURIComponent(codeAmiEnAttente)}`)
+                return
+            }
+
             showToast(`Bienvenue, ${data.pseudo}.`, 'success')
             router.push(data.est_artiste ? '/espace-artiste' : '/bibliotheque')
         }

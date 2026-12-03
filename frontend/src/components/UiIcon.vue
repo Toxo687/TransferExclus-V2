@@ -308,6 +308,23 @@ defineProps({
             <polyline points="2 12 12 17 22 12" />
         </template>
 
+        <template v-else-if="name === 'user-plus'">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+            <circle cx="8.5" cy="7" r="4" />
+            <line x1="20" y1="8" x2="20" y2="14" />
+            <line x1="23" y1="11" x2="17" y2="11" />
+        </template>
+
+        <template v-else-if="name === 'compass'">
+            <circle cx="12" cy="12" r="9" />
+            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+        </template>
+
+        <template v-else-if="name === 'ban'">
+            <circle cx="12" cy="12" r="9" />
+            <line x1="5.7" y1="5.7" x2="18.3" y2="18.3" />
+        </template>
+
         <template v-else>
             <circle cx="12" cy="12" r="8" />
         </template>

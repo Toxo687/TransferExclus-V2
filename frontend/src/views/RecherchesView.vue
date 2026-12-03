@@ -7,6 +7,13 @@ import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 import PremiumGateCard from '../components/PremiumGateCard.vue'
 
+const props = defineProps({
+    embedded: {
+        type: Boolean,
+        default: false
+    }
+})
+
 const route = useRoute()
 const router = useRouter()
 const token = localStorage.getItem('token')
@@ -423,8 +430,8 @@ onMounted(() => {
 </script>
 
 <template>
-    <div class="page-shell">
-        <header class="main-header" style="display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+    <div :class="embedded ? '' : 'page-shell'">
+        <header v-if="!embedded" class="main-header" style="display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
             <div>
                 <h1>Recherches musicales</h1>
                 <p>Publiez un titre rare avec son lien TikTok pour activer la reconnaissance sonore et l'échange automatique.</p>
@@ -434,6 +441,13 @@ onMounted(() => {
                 <span>Publier une recherche</span>
             </button>
         </header>
+
+        <div v-else-if="!accesRefusePremium" style="display: flex; justify-content: flex-end; margin-bottom: 14px;">
+            <button type="button" @click="showPublishModal = true" class="btn btn-primary" style="width: 100%; max-width: 280px;">
+                <UiIcon name="plus" :size="16" />
+                <span>Publier une recherche</span>
+            </button>
+        </div>
 
         <!-- PRÉSENTATION CLAIRE DE L'AVANTAGE PREMIUM -->
         <div v-if="accesRefusePremium" style="padding: 8px 0 24px 0;">
