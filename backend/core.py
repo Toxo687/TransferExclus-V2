@@ -1,4 +1,5 @@
 import ipaddress
+import json
 import os
 import re
 import secrets
@@ -7,13 +8,15 @@ import socket
 import threading
 import time
 import urllib.parse
+import urllib.request
 import uuid
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
-from typing import Optional
+from typing import Dict, Optional
 
 import jwt
+from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
 from passlib.context import CryptContext
@@ -21,6 +24,11 @@ from sqlalchemy.orm import Session
 
 import models
 from database import get_db
+
+# Charge automatiquement backend/.env (pour GOOGLE_CLIENT_ID, JWT_SECRET_KEY, SMTP, etc.)
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+
+GOOGLE_CLIENT_ID = (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -243,6 +251,60 @@ def valider_url_externe_sure(
         raise HTTPException(status_code=400, detail="Adresse web externe invalide.")
 
     return texte[:max_len]
+
+
+def verifier_id_token_google(credential: str) -> Dict[str, str]:
+    """
+    Vérifie cryptographiquement un ID Token Google côté serveur via l'endpoint officiel
+    https://oauth2.googleapis.com/tokeninfo et contrôle strictement `iss`, `aud` et `email_verified`.
+    """
+    client_id = (os.getenv("GOOGLE_CLIENT_ID") or GOOGLE_CLIENT_ID or "").strip()
+    if not client_id:
+        raise HTTPException(
+            status_code=503,
+            detail="La connexion Google n'est pas encore configurée sur le serveur (GOOGLE_CLIENT_ID manquant dans backend/.env).",
+        )
+
+    token_brut = (credential or "").strip()
+    if not token_brut or len(token_brut) > 4096:
+        raise HTTPException(status_code=400, detail="Jeton d'authentification Google invalide.")
+
+    url_verif = f"https://oauth2.googleapis.com/tokeninfo?id_token={urllib.parse.quote(token_brut, safe='')}"
+    try:
+        req = urllib.request.Request(url_verif, headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        raise HTTPException(
+            status_code=401,
+            detail="Jeton Google expiré ou invalide. Veuillez réessayer.",
+        )
+
+    iss = str(payload.get("iss") or "")
+    aud = str(payload.get("aud") or "")
+    sub = str(payload.get("sub") or "").strip()
+    email = str(payload.get("email") or "").strip().lower()
+    email_verifie = str(payload.get("email_verified") or "").lower() == "true"
+
+    if iss not in ("https://accounts.google.com", "accounts.google.com"):
+        raise HTTPException(status_code=401, detail="Émetteur de jeton Google non reconnu.")
+    if aud != client_id:
+        raise HTTPException(status_code=401, detail="Ce jeton Google n'est pas destiné à TransferExclus.")
+    if not sub or not email or not email_verifie:
+        raise HTTPException(
+            status_code=401,
+            detail="Votre compte Google doit disposer d'une adresse email vérifiée.",
+        )
+
+    nom_complet = nettoyer_texte_utilisateur(
+        payload.get("given_name") or payload.get("name") or email.split("@")[0],
+        max_len=35,
+    )
+    return {
+        "sub": sub[:64],
+        "email": email[:100],
+        "nom": nom_complet,
+    }
 
 
 def normaliser_utc(dt: Optional[datetime]) -> Optional[datetime]:

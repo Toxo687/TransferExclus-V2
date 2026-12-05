@@ -35,6 +35,7 @@ class Utilisateur(Base):
     code_reset_hash = Column(String(255), nullable=True)
     expiration_reset = Column(DateTime(timezone=True), nullable=True)
     cle_secours_hash = Column(String(255), nullable=True)
+    google_sub = Column(String(64), unique=True, index=True, nullable=True)
     date_acceptation_cgu = Column(DateTime(timezone=True), nullable=True)
     date_creation = Column(DateTime(timezone=True), server_default=func.now())
 

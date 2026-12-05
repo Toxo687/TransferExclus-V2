@@ -28,6 +28,15 @@ class UtilisateurLogin(BaseModel):
     mot_de_passe: str
 
 
+class GoogleAuthRequest(BaseModel):
+    credential: str
+    pseudo_choisi: Optional[str] = None
+    accepte_cgu: bool = False
+    demande_artiste: bool = False
+    lien_reseau_artiste: Optional[str] = None
+    code_parrainage: Optional[str] = None
+
+
 class DemandeStatutArtisteRequest(BaseModel):
     lien_reseau_artiste: Optional[str] = None
 

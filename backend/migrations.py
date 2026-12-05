@@ -44,6 +44,7 @@ def migrer_colonnes_et_deduplication_bdd():
         "ALTER TABLE fichiers_audio ADD COLUMN youtube_titre VARCHAR(300) NULL",
         "ALTER TABLE fichiers_audio ADD COLUMN youtube_chaine_nom VARCHAR(150) NULL",
         "ALTER TABLE fichiers_audio ADD COLUMN youtube_date_detection DATETIME NULL",
+        "ALTER TABLE utilisateurs ADD COLUMN google_sub VARCHAR(64) NULL",
     ]
     premiere_bascule_offre_gratuite = False
     with database.engine.connect() as conn:

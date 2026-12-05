@@ -221,6 +221,219 @@ def connecter_utilisateur(
     }
 
 
+def _construire_reponse_session_jwt(db: Session, db_user: models.Utilisateur, nouveau_compte: bool = False):
+    core.synchroniser_statut_premium(db, db_user, commit=True)
+    expiration = datetime.now(timezone.utc) + timedelta(minutes=1440)
+    donnees_token = {
+        "sub": str(db_user.id),
+        "pseudo": db_user.pseudo,
+        "est_admin": bool(db_user.est_admin),
+        "est_premium": bool(db_user.est_premium),
+        "est_artiste": bool(db_user.est_artiste),
+        "exp": expiration,
+    }
+    token = jwt.encode(donnees_token, core.SECRET_KEY, algorithm=core.ALGORITHM)
+    return {
+        "besoin_finalisation": False,
+        "nouveau_compte": nouveau_compte,
+        "access_token": token,
+        "token_type": "bearer",
+        "pseudo": db_user.pseudo,
+        "est_admin": bool(db_user.est_admin),
+        "est_premium": bool(db_user.est_premium),
+        "est_artiste": bool(db_user.est_artiste),
+        "code_parrainage": db_user.code_parrainage or "",
+        "statut_demande_artiste": db_user.statut_demande_artiste or "aucune",
+    }
+
+
+def _generer_pseudo_suggere_libre(db: Session, base_brute: str) -> str:
+    import re as _re
+    propre = _re.sub(r"[^a-zA-Z0-9_\- ]", "", (base_brute or "")).strip()[:24]
+    if len(propre) < 2:
+        propre = "DJ"
+    candidat = propre
+    for i in range(1, 50):
+        existe = (
+            db.query(models.Utilisateur)
+            .filter(func.lower(models.Utilisateur.pseudo) == candidat.lower())
+            .first()
+        )
+        if not existe:
+            return candidat
+        candidat = f"{propre[:20]}_{secrets.randbelow(900) + 100}"
+    return f"DJ_{uuid.uuid4().hex[:6]}"
+
+
+@router.get("/api/utilisateurs/config-oauth")
+def obtenir_config_oauth():
+    client_id = (os.getenv("GOOGLE_CLIENT_ID") or core.GOOGLE_CLIENT_ID or "").strip()
+    return {
+        "google_active": bool(client_id),
+        "google_client_id": client_id,
+    }
+
+
+@router.post("/api/utilisateurs/google")
+def authentifier_avec_google(
+    request: Request,
+    donnees: schemas.GoogleAuthRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Connexion ou inscription en 1 clic avec « Continuer avec Google » :
+    - Si un compte existe déjà (via `google_sub` ou email vérifié) : connexion immédiate.
+    - Si c'est un nouveau compte sans pseudo/CGU : renvoie `besoin_finalisation: true`
+      pour laisser le membre choisir son pseudo DJ et accepter les CGU avant création.
+    """
+    ip_client = core.extraire_ip_client(request)
+    core.verifier_limite_requetes(
+        f"google_auth:{ip_client}",
+        max_essais=15,
+        fenetre_secondes=300,
+        message_erreur="Trop de tentatives de connexion Google. Patientez quelques minutes.",
+    )
+
+    infos_google = core.verifier_id_token_google(donnees.credential)
+    g_sub = infos_google["sub"]
+    g_email = infos_google["email"]
+    g_nom = infos_google["nom"]
+
+    # 1. Recherche d'un compte existant (par google_sub puis par email vérifié)
+    db_user = (
+        db.query(models.Utilisateur)
+        .filter(models.Utilisateur.google_sub == g_sub, models.Utilisateur.est_invite == False)
+        .first()
+    )
+    if not db_user:
+        db_user = (
+            db.query(models.Utilisateur)
+            .filter(
+                func.lower(models.Utilisateur.email) == g_email,
+                models.Utilisateur.est_invite == False,
+            )
+            .first()
+        )
+
+    if db_user:
+        if db_user.en_quarantaine:
+            raise HTTPException(
+                status_code=403, detail="Ce compte est actuellement en quarantaine."
+            )
+        if not db_user.google_sub:
+            db_user.google_sub = g_sub
+            db.commit()
+        return _construire_reponse_session_jwt(db, db_user, nouveau_compte=False)
+
+    # 2. Nouveau membre : vérifier que le pseudo DJ est choisi et les CGU acceptées
+    pseudo_brut = (donnees.pseudo_choisi or "").strip()
+    if not donnees.accepte_cgu or not pseudo_brut:
+        return {
+            "besoin_finalisation": True,
+            "email": g_email,
+            "pseudo_suggere": _generer_pseudo_suggere_libre(db, g_nom),
+        }
+
+    pseudo_propre = core.valider_pseudo_securise(pseudo_brut)
+    pseudo_pris = (
+        db.query(models.Utilisateur)
+        .filter(func.lower(models.Utilisateur.pseudo) == pseudo_propre.lower())
+        .first()
+    )
+    if pseudo_pris:
+        raise HTTPException(
+            status_code=400, detail="Ce pseudo est déjà utilisé. Choisissez-en un autre."
+        )
+
+    nb_admins_existants = (
+        db.query(models.Utilisateur)
+        .filter(models.Utilisateur.est_admin == True)
+        .count()
+    )
+    est_admin_initial = (nb_admins_existants == 0) and (pseudo_propre.lower() == "toxo687")
+    demande_art = bool(donnees.demande_artiste)
+    lien_reseau_propre = core.valider_url_externe_sure(
+        donnees.lien_reseau_artiste, max_len=300, autoriser_sans_schema=True
+    )
+
+    parrain = None
+    if donnees.code_parrainage and donnees.code_parrainage.strip():
+        code_ref = donnees.code_parrainage.strip().upper()
+        candidat = (
+            db.query(models.Utilisateur)
+            .filter(
+                models.Utilisateur.code_parrainage == code_ref,
+                models.Utilisateur.est_invite == False,
+                models.Utilisateur.en_quarantaine == False,
+            )
+            .first()
+        )
+        if candidat and candidat.email.lower() != g_email:
+            parrain = candidat
+
+    maintenant = datetime.now(timezone.utc)
+    nouvel_utilisateur = models.Utilisateur(
+        pseudo=pseudo_propre,
+        email=g_email,
+        mot_de_passe=core.pwd_context.hash(secrets.token_urlsafe(32)),
+        google_sub=g_sub,
+        est_admin=est_admin_initial,
+        est_invite=False,
+        est_premium=est_admin_initial,
+        premium_permanent=est_admin_initial,
+        premium_jusqu_au=None,
+        bibliotheque_publique=True,
+        code_parrainage=core.generer_code_parrainage_unique(db, pseudo_propre),
+        parrain_id=parrain.id if parrain else None,
+        parrainage_valide=False,
+        paliers_parrainage_recompenses=0,
+        est_artiste=False,
+        statut_demande_artiste="en_attente" if demande_art else "aucune",
+        lien_reseau_artiste=lien_reseau_propre,
+        dedicaces_ouvertes=False,
+        date_acceptation_cgu=maintenant,
+    )
+    db.add(nouvel_utilisateur)
+    db.flush()
+
+    if parrain:
+        db.add(
+            models.Amitie(
+                demandeur_id=parrain.id,
+                destinataire_id=nouvel_utilisateur.id,
+                statut="acceptee",
+                date_acceptation=maintenant,
+            )
+        )
+        core.creer_notification(
+            db,
+            parrain.id,
+            "Nouvel ami inscrit via votre lien",
+            f"{pseudo_propre} a rejoint TransferExclus grâce à votre lien ! Vous êtes désormais amis et son premier échange comptera pour vos 7 jours de Premium offerts.",
+            "/amis",
+        )
+
+    if demande_art:
+        admins = (
+            db.query(models.Utilisateur)
+            .filter(models.Utilisateur.est_admin == True)
+            .all()
+        )
+        for adm in admins:
+            if adm.id != nouvel_utilisateur.id:
+                core.creer_notification(
+                    db,
+                    adm.id,
+                    "Nouvelle demande Artiste Vérifié",
+                    f"{pseudo_propre} a coché « Je suis artiste » via Google et attend votre validation.",
+                    "/admin",
+                )
+
+    db.commit()
+    db.refresh(nouvel_utilisateur)
+    return _construire_reponse_session_jwt(db, nouvel_utilisateur, nouveau_compte=True)
+
+
 @router.get("/api/utilisateurs/moi")
 def obtenir_profil(
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),

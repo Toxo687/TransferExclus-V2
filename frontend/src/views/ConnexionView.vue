@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { showToast } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
+import GoogleAuthButton from '../components/GoogleAuthButton.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -102,6 +103,8 @@ const seConnecter = async () => {
             <div v-if="errorMessage" style="color: #E35050; background: rgba(227, 80, 80, 0.08); padding: 12px 14px; border: 1px solid rgba(227, 80, 80, 0.32); border-radius: 10px; margin-bottom: 20px; text-align: center; font-weight: 600; font-size: 0.88rem;">
                 {{ errorMessage }}
             </div>
+
+            <GoogleAuthButton mode="connexion" :code-livraison="codeLivraison" />
 
             <form @submit.prevent="seConnecter" style="display: flex; flex-direction: column; gap: 15px;">
                 <input v-model="email" type="email" placeholder="Adresse email" class="input-field green-focus" required>
