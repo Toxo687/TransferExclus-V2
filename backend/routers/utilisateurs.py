@@ -1,11 +1,12 @@
 import os
-import random
+import secrets
 import string
 import uuid
 from datetime import datetime, timedelta, timezone
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 import core
@@ -19,26 +20,38 @@ router = APIRouter()
 
 
 @router.post("/api/utilisateurs/inscription", response_model=schemas.UtilisateurResponse)
-def inscrire_utilisateur(user: schemas.UtilisateurCreate, db: Session = Depends(get_db)):
+def inscrire_utilisateur(
+    request: Request,
+    user: schemas.UtilisateurCreate,
+    db: Session = Depends(get_db),
+):
+    ip_client = core.extraire_ip_client(request)
+    core.verifier_limite_requetes(
+        f"inscription:{ip_client}",
+        max_essais=6,
+        fenetre_secondes=900,
+        message_erreur="Trop de créations de compte récentes depuis cet appareil. Réessayez dans 15 minutes.",
+    )
+
     if not user.accepte_cgu:
         raise HTTPException(
             status_code=400,
             detail="Vous devez accepter les Conditions Générales d'Utilisation et la Politique de confidentialité.",
         )
 
-    pseudo_propre = user.pseudo.strip()
-    email_propre = user.email.strip().lower()
-    if len(user.mot_de_passe) < 6:
+    pseudo_propre = core.valider_pseudo_securise(user.pseudo)
+    email_propre = core.valider_email_securise(user.email)
+    if len(user.mot_de_passe or "") < 6 or len(user.mot_de_passe or "") > 128:
         raise HTTPException(
             status_code=400,
-            detail="Le mot de passe doit contenir au moins 6 caractères.",
+            detail="Le mot de passe doit contenir entre 6 et 128 caractères.",
         )
 
     utilisateur_existant = (
         db.query(models.Utilisateur)
         .filter(
-            (models.Utilisateur.pseudo == pseudo_propre)
-            | (models.Utilisateur.email == email_propre)
+            (func.lower(models.Utilisateur.pseudo) == pseudo_propre.lower())
+            | (func.lower(models.Utilisateur.email) == email_propre)
         )
         .first()
     )
@@ -48,12 +61,17 @@ def inscrire_utilisateur(user: schemas.UtilisateurCreate, db: Session = Depends(
         )
 
     mot_de_passe_crypte = core.pwd_context.hash(user.mot_de_passe)
-    est_admin_initial = pseudo_propre.lower() == "toxo687"
+    # Sécurité anti-élévation de privilèges : le statut Admin initial n'est accordé
+    # que s'il n'existe ENCORE AUCUN administrateur en base.
+    nb_admins_existants = (
+        db.query(models.Utilisateur)
+        .filter(models.Utilisateur.est_admin == True)
+        .count()
+    )
+    est_admin_initial = (nb_admins_existants == 0) and (pseudo_propre.lower() == "toxo687")
     demande_art = bool(user.demande_artiste)
-    lien_reseau_propre = (
-        user.lien_reseau_artiste.strip()[:300]
-        if (user.lien_reseau_artiste and user.lien_reseau_artiste.strip())
-        else None
+    lien_reseau_propre = core.valider_url_externe_sure(
+        user.lien_reseau_artiste, max_len=300, autoriser_sans_schema=True
     )
 
     parrain = None
@@ -152,19 +170,24 @@ def inscrire_utilisateur(user: schemas.UtilisateurCreate, db: Session = Depends(
 
 
 @router.post("/api/utilisateurs/connexion")
-def connecter_utilisateur(user: schemas.UtilisateurLogin, db: Session = Depends(get_db)):
-    email_propre = user.email.strip().lower()
+def connecter_utilisateur(
+    request: Request,
+    user: schemas.UtilisateurLogin,
+    db: Session = Depends(get_db),
+):
+    ip_client = core.extraire_ip_client(request)
+    email_propre = (user.email or "").strip().lower()
+    core.verifier_limite_requetes(
+        f"connexion:{ip_client}:{email_propre}",
+        max_essais=12,
+        fenetre_secondes=300,
+        message_erreur="Trop de tentatives de connexion. Patientez 5 minutes avant de réessayer.",
+    )
     db_user = (
         db.query(models.Utilisateur)
-        .filter(models.Utilisateur.email == email_propre)
+        .filter(func.lower(models.Utilisateur.email) == email_propre)
         .first()
     )
-    if not db_user:
-        db_user = (
-            db.query(models.Utilisateur)
-            .filter(models.Utilisateur.email == user.email.strip())
-            .first()
-        )
 
     if not db_user or not core.pwd_context.verify(user.mot_de_passe, db_user.mot_de_passe):
         raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect.")
@@ -339,10 +362,8 @@ def demander_statut_artiste(
             "message": "Votre compte possède déjà le statut Artiste Vérifié.",
         }
 
-    lien_propre = (
-        donnees.lien_reseau_artiste.strip()[:300]
-        if (donnees.lien_reseau_artiste and donnees.lien_reseau_artiste.strip())
-        else None
+    lien_propre = core.valider_url_externe_sure(
+        donnees.lien_reseau_artiste, max_len=300, autoriser_sans_schema=True
     )
     utilisateur_actuel.statut_demande_artiste = "en_attente"
     if lien_propre is not None:
@@ -402,11 +423,28 @@ def supprimer_mon_compte(
     uid = utilisateur_actuel.id
     fichiers_lies = set()
 
+    mes_dossiers_ids = [
+        d.id
+        for d in db.query(models.DossierBibliotheque)
+        .filter(models.DossierBibliotheque.utilisateur_id == uid)
+        .all()
+    ]
+    if mes_dossiers_ids:
+        db.query(models.DossierPiste).filter(
+            models.DossierPiste.dossier_id.in_(mes_dossiers_ids)
+        ).delete(synchronize_session=False)
+        db.query(models.DossierBibliotheque).filter(
+            models.DossierBibliotheque.utilisateur_id == uid
+        ).delete(synchronize_session=False)
+
     for ent in (
         db.query(models.EntreeBibliotheque)
         .filter(models.EntreeBibliotheque.utilisateur_id == uid)
         .all()
     ):
+        db.query(models.DossierPiste).filter(
+            models.DossierPiste.entree_bibliotheque_id == ent.id
+        ).delete(synchronize_session=False)
         fichiers_lies.add(ent.fichier_id)
         db.delete(ent)
 
@@ -611,8 +649,8 @@ def generer_cle_secours(
         raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
 
     alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    bloc1 = "".join(random.choice(alphabet) for _ in range(4))
-    bloc2 = "".join(random.choice(alphabet) for _ in range(4))
+    bloc1 = "".join(secrets.choice(alphabet) for _ in range(4))
+    bloc2 = "".join(secrets.choice(alphabet) for _ in range(4))
     cle_claire = f"DJ-{bloc1}-{bloc2}"
 
     utilisateur_actuel.cle_secours_hash = core.pwd_context.hash(cle_claire)
@@ -626,23 +664,26 @@ def generer_cle_secours(
 
 @router.post("/api/utilisateurs/mot-de-passe-oublie/demander")
 def demander_reset_mot_de_passe(
-    donnees: schemas.DemandeResetMotDePasse, db: Session = Depends(get_db)
+    request: Request,
+    donnees: schemas.DemandeResetMotDePasse,
+    db: Session = Depends(get_db),
 ):
-    email_propre = donnees.email.strip().lower()
+    ip_client = core.extraire_ip_client(request)
+    core.verifier_limite_requetes(
+        f"reset_req:{ip_client}",
+        max_essais=5,
+        fenetre_secondes=900,
+        message_erreur="Trop de demandes de réinitialisation. Patientez 15 minutes.",
+    )
+    email_propre = (donnees.email or "").strip().lower()
     user = (
         db.query(models.Utilisateur)
-        .filter(models.Utilisateur.email == email_propre)
+        .filter(func.lower(models.Utilisateur.email) == email_propre)
         .first()
     )
-    if not user:
-        user = (
-            db.query(models.Utilisateur)
-            .filter(models.Utilisateur.email == donnees.email.strip())
-            .first()
-        )
 
     if user and not user.est_invite:
-        code_6_chiffres = "".join(random.choice(string.digits) for _ in range(6))
+        code_6_chiffres = "".join(secrets.choice(string.digits) for _ in range(6))
         user.code_reset_hash = core.pwd_context.hash(code_6_chiffres)
         user.expiration_reset = datetime.now(timezone.utc) + timedelta(minutes=15)
         db.commit()
@@ -668,26 +709,29 @@ def demander_reset_mot_de_passe(
 
 @router.post("/api/utilisateurs/mot-de-passe-oublie/confirmer-code")
 def confirmer_reset_par_code(
-    donnees: schemas.ConfirmerResetCode, db: Session = Depends(get_db)
+    request: Request,
+    donnees: schemas.ConfirmerResetCode,
+    db: Session = Depends(get_db),
 ):
-    if len(donnees.nouveau_mot_de_passe) < 6:
+    ip_client = core.extraire_ip_client(request)
+    email_propre = (donnees.email or "").strip().lower()
+    core.verifier_limite_requetes(
+        f"reset_code:{ip_client}:{email_propre}",
+        max_essais=5,
+        fenetre_secondes=900,
+        message_erreur="Trop de tentatives sur ce code. Demandez un nouveau code dans 15 minutes.",
+    )
+    if len(donnees.nouveau_mot_de_passe or "") < 6 or len(donnees.nouveau_mot_de_passe or "") > 128:
         raise HTTPException(
             status_code=400,
-            detail="Le nouveau mot de passe doit contenir au moins 6 caractères.",
+            detail="Le nouveau mot de passe doit contenir entre 6 et 128 caractères.",
         )
 
-    email_propre = donnees.email.strip().lower()
     user = (
         db.query(models.Utilisateur)
-        .filter(models.Utilisateur.email == email_propre)
+        .filter(func.lower(models.Utilisateur.email) == email_propre)
         .first()
     )
-    if not user:
-        user = (
-            db.query(models.Utilisateur)
-            .filter(models.Utilisateur.email == donnees.email.strip())
-            .first()
-        )
 
     if not user or not user.code_reset_hash or not user.expiration_reset:
         raise HTTPException(
@@ -713,26 +757,29 @@ def confirmer_reset_par_code(
 
 @router.post("/api/utilisateurs/mot-de-passe-oublie/confirmer-cle")
 def confirmer_reset_par_cle_secours(
-    donnees: schemas.ConfirmerResetCleSecours, db: Session = Depends(get_db)
+    request: Request,
+    donnees: schemas.ConfirmerResetCleSecours,
+    db: Session = Depends(get_db),
 ):
-    if len(donnees.nouveau_mot_de_passe) < 6:
+    ip_client = core.extraire_ip_client(request)
+    email_propre = (donnees.email or "").strip().lower()
+    core.verifier_limite_requetes(
+        f"reset_cle:{ip_client}:{email_propre}",
+        max_essais=5,
+        fenetre_secondes=900,
+        message_erreur="Trop de tentatives sur la clé de secours. Patientez 15 minutes.",
+    )
+    if len(donnees.nouveau_mot_de_passe or "") < 6 or len(donnees.nouveau_mot_de_passe or "") > 128:
         raise HTTPException(
             status_code=400,
-            detail="Le nouveau mot de passe doit contenir au moins 6 caractères.",
+            detail="Le nouveau mot de passe doit contenir entre 6 et 128 caractères.",
         )
 
-    email_propre = donnees.email.strip().lower()
     user = (
         db.query(models.Utilisateur)
-        .filter(models.Utilisateur.email == email_propre)
+        .filter(func.lower(models.Utilisateur.email) == email_propre)
         .first()
     )
-    if not user:
-        user = (
-            db.query(models.Utilisateur)
-            .filter(models.Utilisateur.email == donnees.email.strip())
-            .first()
-        )
 
     cle_normalisee = donnees.cle_secours.strip().upper()
     if (
@@ -755,12 +802,19 @@ def confirmer_reset_par_cle_secours(
 
 
 @router.post("/api/utilisateurs/invite")
-def creer_session_invite(db: Session = Depends(get_db)):
+def creer_session_invite(request: Request, db: Session = Depends(get_db)):
+    ip_client = core.extraire_ip_client(request)
+    core.verifier_limite_requetes(
+        f"invite:{ip_client}",
+        max_essais=15,
+        fenetre_secondes=900,
+        message_erreur="Trop de sessions invitées ouvertes récemment. Réessayez dans quelques minutes.",
+    )
     pseudo_invite = "Invité"
     email_invite = ""
     for _ in range(10):
-        suffixe = "".join(random.choice(string.digits) for _ in range(4))
-        sel = "".join(random.choice(string.ascii_lowercase) for _ in range(4))
+        suffixe = "".join(secrets.choice(string.digits) for _ in range(4))
+        sel = "".join(secrets.choice(string.ascii_lowercase) for _ in range(4))
         pseudo_candidat = f"Invité_{suffixe}"
         existe = (
             db.query(models.Utilisateur)

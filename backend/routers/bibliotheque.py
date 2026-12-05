@@ -1,4 +1,5 @@
-from typing import List
+import os
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
@@ -9,8 +10,95 @@ import models
 import schemas
 import storage
 from database import get_db
+from routers.dossiers import charger_map_dossiers_par_entree
 
 router = APIRouter()
+
+
+def determiner_mime_audio(chemin: str) -> str:
+    ext = os.path.splitext(chemin or "")[1].lower()
+    if ext == ".wav":
+        return "audio/wav"
+    if ext == ".flac":
+        return "audio/flac"
+    if ext == ".m4a":
+        return "audio/mp4"
+    if ext == ".aac":
+        return "audio/aac"
+    return "audio/mpeg"
+
+
+def retirer_entree_bibliotheque_proprement(
+    db: Session,
+    utilisateur_id: int,
+    entree: models.EntreeBibliotheque,
+) -> int:
+    """
+    Retire une entrée de la bibliothèque de l'utilisateur ET de tous ses dossiers manuels,
+    puis nettoie ses liens de transfert ou dépôts en salles d'échange non terminées.
+    Retourne `fichier_id` afin de vérifier ensuite si le fichier physique est devenu orphelin.
+    """
+    fichier_id = entree.fichier_id
+
+    db.query(models.DossierPiste).filter(
+        models.DossierPiste.entree_bibliotheque_id == entree.id
+    ).delete(synchronize_session=False)
+
+    db.query(models.Transfert).filter(
+        models.Transfert.createur_id == utilisateur_id,
+        models.Transfert.piste_id == fichier_id,
+    ).delete(synchronize_session=False)
+
+    db.query(models.LivraisonArtisteLien).filter(
+        models.LivraisonArtisteLien.artiste_id == utilisateur_id,
+        models.LivraisonArtisteLien.fichier_id == fichier_id,
+    ).delete(synchronize_session=False)
+
+    salles_touchees_ids = {
+        r.echange_id
+        for r in db.query(models.PisteEchange)
+        .join(models.Echange, models.Echange.id == models.PisteEchange.echange_id)
+        .filter(
+            models.Echange.statut != "termine",
+            models.PisteEchange.utilisateur_id == utilisateur_id,
+            models.PisteEchange.fichier_id == fichier_id,
+        )
+        .all()
+    }
+    if salles_touchees_ids:
+        db.query(models.PisteEchange).filter(
+            models.PisteEchange.echange_id.in_(salles_touchees_ids),
+            models.PisteEchange.utilisateur_id == utilisateur_id,
+            models.PisteEchange.fichier_id == fichier_id,
+        ).delete(synchronize_session=False)
+        db.query(models.Echange).filter(
+            models.Echange.id.in_(salles_touchees_ids)
+        ).update(
+            {"validation_createur": False, "validation_invite": False},
+            synchronize_session=False,
+        )
+
+    db.query(models.Echange).filter(
+        models.Echange.statut != "termine",
+        models.Echange.createur_id == utilisateur_id,
+        models.Echange.piste_createur_id == fichier_id,
+    ).update(
+        {"piste_createur_id": None, "validation_createur": False, "validation_invite": False},
+        synchronize_session=False,
+    )
+
+    db.query(models.Echange).filter(
+        models.Echange.statut != "termine",
+        models.Echange.invite_id == utilisateur_id,
+        models.Echange.piste_invite_id == fichier_id,
+    ).update(
+        {"piste_invite_id": None, "validation_createur": False, "validation_invite": False},
+        synchronize_session=False,
+    )
+
+    db.delete(entree)
+    db.flush()
+    return fichier_id
 
 
 @router.post("/api/bibliotheque/upload")
@@ -81,6 +169,9 @@ def recuperer_mes_pistes(
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
+    est_prem = core.synchroniser_statut_premium(db, utilisateur_actuel, commit=False)
+    map_dossiers = charger_map_dossiers_par_entree(db, utilisateur_actuel.id)
+
     possessions = (
         db.query(models.EntreeBibliotheque)
         .filter(models.EntreeBibliotheque.utilisateur_id == utilisateur_actuel.id)
@@ -98,6 +189,8 @@ def recuperer_mes_pistes(
         )
         if not fich:
             continue
+        # Invisibilité totale du scanner YouTube pour les comptes Gratuits
+        yt_visible = bool(est_prem and fich.youtube_detecte)
         sortie.append(
             {
                 "id": entree.id,
@@ -110,6 +203,11 @@ def recuperer_mes_pistes(
                 "artiste_certifie_pseudo": storage.obtenir_pseudo_artiste_certifie(
                     db, fich, cache_artistes
                 ),
+                "dossiers_ids": map_dossiers.get(entree.id, []),
+                "youtube_detecte": yt_visible,
+                "youtube_url": fich.youtube_url if yt_visible else None,
+                "youtube_titre": fich.youtube_titre if yt_visible else None,
+                "youtube_chaine_nom": fich.youtube_chaine_nom if yt_visible else None,
                 "date_ajout": entree.date_ajout,
             }
         )
@@ -161,6 +259,31 @@ def modifier_visibilite_piste(
     return {"statut": "succès", "visibilite": entree.visibilite}
 
 
+@router.get("/api/bibliotheque/ecouter/{piste_id}")
+def ecouter_ma_piste_complete(
+    piste_id: int,
+    request: Request,
+    token: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """
+    Flux audio intégral (compatible requêtes HTTP Range / 206 Partial Content) pour le Lecteur
+    dédié, le mini-lecteur en arrière-plan, l'écran verrouillé et le Bluetooth voiture/écouteurs.
+    """
+    appelant = core.obtenir_utilisateur_optionnel(request, db, token)
+    if not appelant or appelant.en_quarantaine:
+        raise HTTPException(status_code=401, detail="Authentification requise pour l'écoute.")
+
+    resolu = storage.resoudre_possession_dj(db, appelant.id, piste_id)
+    if not resolu:
+        raise HTTPException(status_code=404, detail="Piste introuvable dans votre bibliothèque.")
+    _, fichier_audio = resolu
+    return FileResponse(
+        path=fichier_audio.chemin_disque,
+        media_type=determiner_mime_audio(fichier_audio.chemin_disque),
+    )
+
+
 @router.get("/api/bibliotheque/telecharger/{piste_id}")
 def telecharger_piste(
     piste_id: int,
@@ -176,6 +299,56 @@ def telecharger_piste(
         filename=fichier_audio.nom_original,
         media_type="application/octet-stream",
     )
+
+
+@router.delete("/api/bibliotheque/nettoyer-ex-exclus-youtube")
+def nettoyer_toutes_mes_ex_exclus_youtube(
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_premium_actuel),
+    db: Session = Depends(get_db),
+):
+    """
+    Option de nettoyage global réservée aux membres Premium :
+    supprime d'un seul coup tous les morceaux détectés sur YouTube de la bibliothèque
+    ET de tous les dossiers dans lesquels ils étaient rangés, sans laisser d'entrée fantôme.
+    """
+    lignes = (
+        db.query(models.EntreeBibliotheque)
+        .join(
+            models.FichierAudio,
+            models.FichierAudio.id == models.EntreeBibliotheque.fichier_id,
+        )
+        .filter(
+            models.EntreeBibliotheque.utilisateur_id == utilisateur_actuel.id,
+            models.FichierAudio.youtube_detecte == True,
+        )
+        .all()
+    )
+    if not lignes:
+        return {
+            "statut": "succès",
+            "nb_supprimees": 0,
+            "message": "Aucune ex-exclu YouTube à nettoyer dans votre bibliothèque.",
+        }
+
+    fichiers_ids = []
+    for entree in lignes:
+        fid = retirer_entree_bibliotheque_proprement(db, utilisateur_actuel.id, entree)
+        fichiers_ids.append(fid)
+
+    nb_purges_disque = 0
+    for fid in set(fichiers_ids):
+        if storage.compter_references_et_purger_si_orphelin(db, fid):
+            nb_purges_disque += 1
+
+    db.commit()
+    nb_suppr = len(fichiers_ids)
+    pluriel = "s" if nb_suppr > 1 else ""
+    return {
+        "statut": "succès",
+        "nb_supprimees": nb_suppr,
+        "fichiers_physiques_supprimes": nb_purges_disque,
+        "message": f"{nb_suppr} ex-exclu{pluriel} retirée{pluriel} de votre bibliothèque et de tous vos dossiers.",
+    }
 
 
 @router.delete("/api/bibliotheque/pistes/{piste_id}")
@@ -197,65 +370,12 @@ def supprimer_ma_piste(
             status_code=404, detail="Piste introuvable dans votre bibliothèque."
         )
 
-    fichier_id = entree.fichier_id
-
-    db.query(models.Transfert).filter(
-        models.Transfert.createur_id == utilisateur_actuel.id,
-        models.Transfert.piste_id == fichier_id,
-    ).delete()
-    db.query(models.LivraisonArtisteLien).filter(
-        models.LivraisonArtisteLien.artiste_id == utilisateur_actuel.id,
-        models.LivraisonArtisteLien.fichier_id == fichier_id,
-    ).delete()
-
-    salles_touchees_ids = {
-        r.echange_id
-        for r in db.query(models.PisteEchange)
-        .join(models.Echange, models.Echange.id == models.PisteEchange.echange_id)
-        .filter(
-            models.Echange.statut != "termine",
-            models.PisteEchange.utilisateur_id == utilisateur_actuel.id,
-            models.PisteEchange.fichier_id == fichier_id,
-        )
-        .all()
-    }
-    if salles_touchees_ids:
-        db.query(models.PisteEchange).filter(
-            models.PisteEchange.echange_id.in_(salles_touchees_ids),
-            models.PisteEchange.utilisateur_id == utilisateur_actuel.id,
-            models.PisteEchange.fichier_id == fichier_id,
-        ).delete(synchronize_session=False)
-        db.query(models.Echange).filter(
-            models.Echange.id.in_(salles_touchees_ids)
-        ).update(
-            {"validation_createur": False, "validation_invite": False},
-            synchronize_session=False,
-        )
-
-    db.query(models.Echange).filter(
-        models.Echange.statut != "termine",
-        models.Echange.createur_id == utilisateur_actuel.id,
-        models.Echange.piste_createur_id == fichier_id,
-    ).update(
-        {"piste_createur_id": None, "validation_createur": False, "validation_invite": False}
-    )
-
-    db.query(models.Echange).filter(
-        models.Echange.statut != "termine",
-        models.Echange.invite_id == utilisateur_actuel.id,
-        models.Echange.piste_invite_id == fichier_id,
-    ).update(
-        {"piste_invite_id": None, "validation_createur": False, "validation_invite": False}
-    )
-
-    db.delete(entree)
-    db.flush()
-
+    fichier_id = retirer_entree_bibliotheque_proprement(db, utilisateur_actuel.id, entree)
     disque_libere = storage.compter_references_et_purger_si_orphelin(db, fichier_id)
     db.commit()
 
     return {
         "statut": "succès",
         "fichier_physique_supprime": disque_libere,
-        "message": "Piste retirée de votre bibliothèque.",
+        "message": "Piste retirée de votre bibliothèque et de vos dossiers.",
     }

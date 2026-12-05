@@ -690,19 +690,22 @@ def proposer_piste_recherche_sans_tiktok(
 
 
 @router.get("/api/quetes/propositions/{prop_id}/ecouter")
-def ecouter_extrait_proposition_recherche(prop_id: int, token: str, db: Session = Depends(get_db)):
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id = int(payload.get("sub"))
-    except Exception:
-        raise HTTPException(status_code=401, detail="Token invalide.")
+def ecouter_extrait_proposition_recherche(
+    prop_id: int,
+    request: Request,
+    token: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    appelant = obtenir_utilisateur_optionnel(request, db, token)
+    if not appelant or appelant.en_quarantaine:
+        raise HTTPException(status_code=401, detail="Authentification invalide ou compte suspendu.")
 
     prop = db.query(models.PropositionQuete).filter(models.PropositionQuete.id == prop_id).first()
     if not prop or not prop.fichier_propose_id:
         raise HTTPException(status_code=404, detail="Proposition introuvable.")
 
     annonce = db.query(models.Quete).filter(models.Quete.id == prop.quete_id).first()
-    if not annonce or annonce.createur_id != user_id:
+    if not annonce or annonce.createur_id != appelant.id:
         raise HTTPException(status_code=403, detail="Non autorisé.")
 
     fichier_audio = db.query(models.FichierAudio).filter(models.FichierAudio.id == prop.fichier_propose_id).first()

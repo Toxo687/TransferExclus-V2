@@ -17,6 +17,7 @@ import LegalView from '../views/LegalView.vue'
 import PremiumView from '../views/PremiumView.vue'
 import AmisView from '../views/AmisView.vue'
 import ProfilHubView from '../views/ProfilHubView.vue'
+import LecteurView from '../views/LecteurView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -89,6 +90,11 @@ const router = createRouter({
       path: '/bibliotheque',
       name: 'bibliotheque',
       component: BibliothequeView,
+    },
+    {
+      path: '/lecteur',
+      name: 'lecteur',
+      component: LecteurView,
     },
     {
       path: '/mes-echanges',

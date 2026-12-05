@@ -59,8 +59,12 @@ def resoudre_url_et_id_tiktok(url_brute: str) -> Tuple[str, Optional[str]]:
     if vid_id:
         return url, vid_id
 
-    # Résolution des liens courts (vm.tiktok.com / vt.tiktok.com)
+    # Résolution sécurisée anti-SSRF des liens courts (vm.tiktok.com / vt.tiktok.com)
     try:
+        import core as _core_sec
+        hote_cible = (urllib.parse.urlparse(url).hostname or "").lower()
+        if not _core_sec.est_hote_public_sur(hote_cible):
+            raise ValueError("Hôte non autorisé.")
         req = urllib.request.Request(
             url,
             headers={
@@ -92,7 +96,7 @@ def decoder_audio_pcm_mono(chemin_audio: str, max_secondes: int = 420) -> np.nda
         "ffmpeg",
         "-v", "error",
         "-t", str(max_secondes),
-        "-i", chemin_audio,
+        "-i", os.path.abspath(chemin_audio),
         "-vn",
         "-ac", "1",
         "-ar", str(SAMPLE_RATE),
@@ -285,31 +289,19 @@ def extraire_et_sauvegarder_signature_tiktok(
 # 4. COMPARAISON SONORE ANTI-ARNAQUE (PISTE DJ B vs TIKTOK DJ A)
 # =========================================================
 
-def comparer_piste_avec_signature(
-    chemin_piste_candidate: str,
-    chemin_signature_json: str
+def comparer_deux_empreintes(
+    sig_ref: Dict[str, Any],
+    cand: Dict[str, Any],
+    exiger_duree_minimale_candidat: bool = True,
+    mode_strict_youtube: bool = False,
 ) -> Dict[str, Any]:
     """
-    Compare le fichier audio complet envoyé par DJ B avec la signature mémorisée du TikTok de DJ A.
-    Retourne :
-        {
-            "correspondance": bool,
-            "confiance": float (0.0 -> 1.0),
-            "correlation": float,
-            "alignement_hashes": int,
-            "detail": str
-        }
+    Compare deux signatures acoustiques déjà calculées (en mémoire).
+    Utilisé à la fois pour la vérification anti-arnaque TikTok et pour le Bot Scanner YouTube.
     """
-    if not os.path.exists(chemin_signature_json):
-        raise FileNotFoundError("Signature sonore de référence introuvable.")
-
-    sig_ref = charger_empreinte_json(chemin_signature_json)
-    cand = calculer_empreinte_fichier(chemin_piste_candidate)
-
-    # Une vraie piste musicale complète doit avoir une durée cohérente (au moins 15s, ou >= 80% de l'extrait ref)
-    duree_cand = cand["duree_sec"]
-    duree_ref = sig_ref["duree_sec"]
-    if duree_cand < min(15.0, duree_ref * 0.8):
+    duree_cand = float(cand.get("duree_sec", 0.0))
+    duree_ref = float(sig_ref.get("duree_sec", 0.0))
+    if exiger_duree_minimale_candidat and duree_cand < min(15.0, duree_ref * 0.8):
         return {
             "correspondance": False,
             "confiance": 0.0,
@@ -336,55 +328,69 @@ def comparer_piste_avec_signature(
     meilleur_pic_hashes = 0
     ratio_pic_bruit = 0.0
     if offsets_hist:
-        valeurs_triees = sorted(offsets_hist.values(), reverse=True)
-        meilleur_pic_hashes = valeurs_triees[0]
-        # Somme avec les voisins immédiats (tolérance gigue temporelle)
         best_bin = max(offsets_hist, key=offsets_hist.get)
         score_pic_elargi = (
             offsets_hist.get(best_bin - 1, 0)
             + offsets_hist.get(best_bin, 0)
             + offsets_hist.get(best_bin + 1, 0)
         )
-        bruit_median = float(np.median(valeurs_triees[3:])) if len(valeurs_triees) > 5 else 1.0
-        ratio_pic_bruit = score_pic_elargi / max(1.0, bruit_median)
+        # On mesure le bruit de fond réel à partir des 20 meilleurs bins hors pic principal
+        # (évite les faux pics sur deux morceaux de même BPM / même style club)
+        valeurs_hors_pic = sorted(
+            (v for b, v in offsets_hist.items() if abs(b - best_bin) > 2),
+            reverse=True,
+        )
+        if valeurs_hors_pic:
+            top_bruit = valeurs_hors_pic[:20]
+            bruit_ref = max(1.0, float(np.mean(top_bruit)))
+        else:
+            bruit_ref = 1.0
+        ratio_pic_bruit = score_pic_elargi / bruit_ref
         meilleur_pic_hashes = score_pic_elargi
 
-    # --- CRITÈRE 2 : Corrélation croisée glissante de l'enveloppe spectrale normalisée 16 bandes ---
+    # --- CRITÈRE 2 : Corrélation croisée dynamique de l'enveloppe 16 bandes (sans EQ statique) ---
     env_ref = np.array(sig_ref["envelope"], dtype=np.float32)   # (L_ref, 16)
     env_cand = np.array(cand["envelope"], dtype=np.float32)     # (L_cand, 16)
 
-    # Si le TikTok est plus long que le candidat (ex: TikTok de 60s, piste de 45s), on prend le segment central du TikTok
-    if len(env_ref) > len(env_cand):
-        marge = (len(env_ref) - len(env_cand)) // 2
-        env_ref = env_ref[marge : marge + len(env_cand)]
+    # Retrait de la courbe EQ moyenne statique de chaque bande (axis=0) :
+    # empêche deux morceaux différents du même genre/producteur (même basse/EQ) de corréler entre eux.
+    env_ref = env_ref - np.mean(env_ref, axis=0, keepdims=True)
+    env_cand = env_cand - np.mean(env_cand, axis=0, keepdims=True)
 
-    # Fenêtre d'analyse : jusqu'à 25s consécutives les plus énergiques de l'extrait TikTok (~260 trames à 10.77 Hz)
-    max_win = min(len(env_ref), 260)
-    if len(env_ref) > max_win:
-        # Sélectionne la portion la plus dynamique du TikTok (évite les intros parlées)
-        energie_glissante = np.convolve(np.std(env_ref, axis=1), np.ones(max_win), mode="valid")
-        start_ref = int(np.argmax(energie_glissante))
-        patch_ref = env_ref[start_ref : start_ref + max_win]
+    # On prend la portion la plus dynamique du signal le plus court et on la fait glisser sur le plus long
+    if len(env_ref) <= len(env_cand):
+        env_court, env_long = env_ref, env_cand
     else:
-        patch_ref = env_ref
+        env_court, env_long = env_cand, env_ref
 
-    patch_flat = patch_ref.ravel()
-    patch_flat = patch_flat - np.mean(patch_flat)
+    # Fenêtre d'analyse : jusqu'à ~24s consécutives les plus dynamiques (~260 trames à 10.77 Hz)
+    max_win = min(len(env_court), 260)
+    if len(env_court) > max_win:
+        energie_glissante = np.convolve(
+            np.sum(np.square(env_court), axis=1), np.ones(max_win), mode="valid"
+        )
+        start_ref = int(np.argmax(energie_glissante))
+        patch_ref = env_court[start_ref : start_ref + max_win]
+    else:
+        patch_ref = env_court
+
+    patch_centered = patch_ref - np.mean(patch_ref, axis=0, keepdims=True)
+    patch_flat = patch_centered.ravel()
     norm_ref = float(np.linalg.norm(patch_flat)) + 1e-8
 
     L_patch = len(patch_ref)
-    n_positions = len(env_cand) - L_patch + 1
+    n_positions = len(env_long) - L_patch + 1
     meilleure_corr = 0.0
 
-    if n_positions >= 1:
-        # Glissement rapide sur toute la piste de DJ B
+    if n_positions >= 1 and L_patch >= 5:
         pas = 1 if n_positions < 2500 else 2
         best_pos = 0
         for pos in range(0, n_positions, pas):
-            seg = env_cand[pos : pos + L_patch].ravel()
-            seg = seg - np.mean(seg)
-            denom = norm_ref * (float(np.linalg.norm(seg)) + 1e-8)
-            corr = float(np.dot(patch_flat, seg)) / denom
+            seg = env_long[pos : pos + L_patch]
+            seg_c = seg - np.mean(seg, axis=0, keepdims=True)
+            seg_flat = seg_c.ravel()
+            denom = norm_ref * (float(np.linalg.norm(seg_flat)) + 1e-8)
+            corr = float(np.dot(patch_flat, seg_flat)) / denom
             if corr > meilleure_corr:
                 meilleure_corr = corr
                 best_pos = pos
@@ -392,29 +398,43 @@ def comparer_piste_avec_signature(
         # Affinage au pas de 1 autour du meilleur alignement
         if pas > 1:
             for pos in range(max(0, best_pos - 2), min(n_positions, best_pos + 3)):
-                seg = env_cand[pos : pos + L_patch].ravel()
-                seg = seg - np.mean(seg)
-                denom = norm_ref * (float(np.linalg.norm(seg)) + 1e-8)
-                corr = float(np.dot(patch_flat, seg)) / denom
+                seg = env_long[pos : pos + L_patch]
+                seg_c = seg - np.mean(seg, axis=0, keepdims=True)
+                seg_flat = seg_c.ravel()
+                denom = norm_ref * (float(np.linalg.norm(seg_flat)) + 1e-8)
+                corr = float(np.dot(patch_flat, seg_flat)) / denom
                 if corr > meilleure_corr:
                     meilleure_corr = corr
 
-    # Décision combinée :
-    # - Un vrai extrait issu du même morceau obtient typiquement corr >= 0.55 et/ou un pic de hashes massif (ratio >= 8).
-    # - Un morceau différent renommé plafonne autour de corr ~0.12-0.28 et ratio_pic_bruit ~1.5-3.0.
-    est_valide = (
-        meilleure_corr >= 0.52
-        or (meilleur_pic_hashes >= 18 and ratio_pic_bruit >= 6.5 and meilleure_corr >= 0.34)
-        or (meilleur_pic_hashes >= 35 and ratio_pic_bruit >= 9.0)
-    )
+    if mode_strict_youtube:
+        # Mode Bot Scanner YouTube : exige une véritable empreinte identique (zéro faux positif entre remixes du même style)
+        est_valide = (
+            (meilleure_corr >= 0.62 and (meilleur_pic_hashes >= 22 or meilleure_corr >= 0.72))
+            or (meilleur_pic_hashes >= 45 and ratio_pic_bruit >= 5.5 and meilleure_corr >= 0.42)
+            or (meilleur_pic_hashes >= 90 and ratio_pic_bruit >= 8.0 and meilleure_corr >= 0.30)
+        )
+    else:
+        # Mode Recherches TikTok (tolère des extraits courts / compressés / filmés au téléphone)
+        est_valide = (
+            (meilleure_corr >= 0.58 and ratio_pic_bruit >= 2.2)
+            or meilleure_corr >= 0.68
+            or (meilleur_pic_hashes >= 25 and ratio_pic_bruit >= 4.5 and meilleure_corr >= 0.35)
+            or (meilleur_pic_hashes >= 50 and ratio_pic_bruit >= 7.0)
+        )
 
-    confiance = min(1.0, max(meilleure_corr, min(1.0, meilleur_pic_hashes / 40.0)))
+    confiance = min(
+        1.0,
+        max(
+            meilleure_corr,
+            min(1.0, meilleur_pic_hashes / 80.0) if ratio_pic_bruit >= 4.0 else 0.0,
+        ),
+    )
 
     if est_valide:
         detail = f"Authenticité sonore confirmée (score de correspondance : {int(round(confiance * 100))} %)."
     else:
         detail = (
-            "Aucune correspondance sonore détectée avec la bande-son du TikTok "
+            "Aucune correspondance sonore détectée "
             f"(similarité mesurée : {int(max(0, round(meilleure_corr * 100)))} %)."
         )
 
@@ -423,5 +443,47 @@ def comparer_piste_avec_signature(
         "confiance": round(float(confiance), 3),
         "correlation": round(float(meilleure_corr), 3),
         "alignement_hashes": int(meilleur_pic_hashes),
+        "ratio_pic_bruit": round(float(ratio_pic_bruit), 2),
         "detail": detail,
     }
+
+
+def obtenir_ou_creer_empreinte_coffre(
+    chemin_disque: str,
+    hash_sha256: str,
+    dossier_fingerprints: str,
+) -> Optional[Dict[str, Any]]:
+    """
+    Charge depuis le disque ou calcule une seule fois l'empreinte acoustique d'un fichier du coffre-fort.
+    Permet au Bot Scanner YouTube de comparer une sortie vidéo contre des centaines de morceaux en quelques ms.
+    """
+    if not chemin_disque or not os.path.exists(chemin_disque):
+        return None
+    os.makedirs(dossier_fingerprints, exist_ok=True)
+    chemin_cache = os.path.join(dossier_fingerprints, f"vault_{hash_sha256}.json")
+    if os.path.exists(chemin_cache):
+        try:
+            return charger_empreinte_json(chemin_cache)
+        except Exception:
+            pass
+    try:
+        emp = calculer_empreinte_fichier(chemin_disque)
+        sauvegarder_empreinte_json(emp, chemin_cache)
+        return emp
+    except Exception:
+        return None
+
+
+def comparer_piste_avec_signature(
+    chemin_piste_candidate: str,
+    chemin_signature_json: str
+) -> Dict[str, Any]:
+    """
+    Compare le fichier audio complet envoyé par DJ B avec la signature mémorisée du TikTok de DJ A.
+    """
+    if not os.path.exists(chemin_signature_json):
+        raise FileNotFoundError("Signature sonore de référence introuvable.")
+
+    sig_ref = charger_empreinte_json(chemin_signature_json)
+    cand = calculer_empreinte_fichier(chemin_piste_candidate)
+    return comparer_deux_empreintes(sig_ref, cand, exiger_duree_minimale_candidat=True)

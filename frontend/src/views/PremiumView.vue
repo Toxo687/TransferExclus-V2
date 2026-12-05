@@ -13,14 +13,15 @@ const peutPartagerNatif = typeof navigator !== 'undefined' && typeof navigator.s
 
 const avantagesGratuit = [
     "Échanges sécurisés 1 contre 1 illimités",
+    "Dossiers manuels multi-dossiers dans la Bibliothèque (sans dupliquer les fichiers)",
+    "Onglet Lecteur dédié, file 'À la suite', écran verrouillé et Bluetooth voiture",
     "Système d'Amis, tchat éphémère (48h) et bouton '+' avec cartes cliquables",
-    "Extrait anti-vol de 20 secondes découpé côté serveur",
-    "Tchat de salle éphémère et profil de fiabilité",
-    "Transferts simples par lien, QR Code ou usage unique",
-    "Bibliothèque personnelle et import multiple en lot sur téléphone"
+    "Extrait anti-vol de 20 secondes découpé côté serveur et profil de fiabilité",
+    "Transferts simples par lien, QR Code ou usage unique et import multiple en lot"
 ]
 
 const avantagesPremium = [
+    "Bot Scanner YouTube anti-fausses exclus (alerte cloche, pastille en salle et nettoyage en 1 clic)",
     "Échanges multi-pistes jusqu'à 5 morceaux de chaque côté (débloqué pour toute la salle)",
     "Accès complet à l'Annuaire des DJs & Artistes et à leurs disponibilités dédicaces",
     "Recherches musicales et reconnaissance sonore automatique TikTok 24h/24",

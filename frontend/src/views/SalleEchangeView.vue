@@ -3,6 +3,8 @@ import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { ensureAuthOrGuestToken, isRealAccountLoggedIn } from '../utils/auth'
 import { uploadAudioWithProgress } from '../utils/upload'
+import { usePlayerStore } from '../stores/player'
+import { sanitiserUrlExterne } from '../utils/safeUrl'
 import { showToast, askConfirm } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
@@ -11,6 +13,7 @@ import SearchableTrackPicker from '../components/SearchableTrackPicker.vue'
 
 const route = useRoute()
 const router = useRouter()
+const globalPlayer = usePlayerStore()
 
 const codeEchange = route.params.code
 const echange = ref(null)
@@ -80,6 +83,10 @@ const mesPistesDeposees = computed(() => {
 const pistesAdverses = computed(() => {
     if (!echange.value) return []
     return echange.value.mon_role === 'createur' ? pistesInvite.value : pistesCreateur.value
+})
+
+const nbExExclusAdversesYoutube = computed(() => {
+    return pistesAdverses.value.filter(p => !!p.youtube_detecte).length
 })
 
 const mesFichiersDeposesIds = computed(() => {
@@ -158,6 +165,9 @@ const togglePlayItem = (itemId) => {
     }
 
     if (audio.paused) {
+        // Pause immédiate du lecteur d'arrière-plan dès qu'on écoute un extrait 20s dans la salle
+        globalPlayer.pauseForPreview()
+
         // Mettre en pause toute autre piste en cours d'écoute dans la salle
         Object.entries(audioRefs).forEach(([otherId, otherEl]) => {
             const numId = Number(otherId)
@@ -792,6 +802,20 @@ onUnmounted(() => {
                                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px;">
                                         <span class="mono" style="font-size: 0.72rem; color: #9FB2BF;">{{ item.taille_mo }} Mo</span>
                                         <CertifiedStamp :artiste="item.artiste_certifie_pseudo" compact />
+                                        <a
+                                            v-if="item.youtube_detecte && sanitiserUrlExterne(item.youtube_url)"
+                                            :href="sanitiserUrlExterne(item.youtube_url)"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="yt-room-pill"
+                                        >
+                                            <UiIcon name="youtube-play" :size="11" />
+                                            <span>Dispo sur YouTube</span>
+                                        </a>
+                                        <span v-else-if="item.youtube_detecte" class="yt-room-pill">
+                                            <UiIcon name="youtube-play" :size="11" />
+                                            <span>Dispo sur YouTube</span>
+                                        </span>
                                     </div>
                                 </div>
                             </div>
@@ -861,8 +885,25 @@ onUnmounted(() => {
                     <RouterLink to="/" class="btn btn-ghost">Retour à l'accueil</RouterLink>
                 </div>
 
+                <template v-else>
+                <!-- ALERTE ANTI-FAUSSE EXCLU YOUTUBE (VISIBLE UNIQUEMENT POUR LES MEMBRES PREMIUM) -->
+                <div
+                    v-if="nbExExclusAdversesYoutube > 0"
+                    class="yt-room-warning-banner"
+                >
+                    <UiIcon name="youtube-play" :size="17" style="color: #FF8589; flex-shrink: 0;" />
+                    <div>
+                        <strong style="color: #FAF6F0; font-size: 0.86rem;">
+                            Alerte Scanner YouTube (avantage Premium)
+                        </strong>
+                        <p style="margin: 2px 0 0 0; font-size: 0.8rem; color: #FF9EA1;">
+                            {{ nbExExclusAdversesYoutube > 1 ? `${nbExExclusAdversesYoutube} morceaux déposés` : 'Un morceau déposé' }} en face {{ nbExExclusAdversesYoutube > 1 ? 'sont déjà disponibles' : 'est déjà disponible' }} publiquement sur YouTube. Vérifiez avant de verrouiller votre accord.
+                        </p>
+                    </div>
+                </div>
+
                 <!-- BOÎTES DE DÉPÔT MULTI-PISTES ET LECTEURS 20S -->
-                <div v-else class="deposit-grid">
+                <div class="deposit-grid">
 
                     <!-- SIÈGE HÔTE -->
                     <div class="deposit-box deposit-yellow">
@@ -904,10 +945,25 @@ onUnmounted(() => {
                                     </button>
                                 </div>
 
-                                <div v-if="item.artiste_certifie_pseudo || item.deja_possedee" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
+                                <div v-if="item.artiste_certifie_pseudo || item.deja_possedee || item.youtube_detecte" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
                                     <CertifiedStamp :artiste="item.artiste_certifie_pseudo" compact />
                                     <span v-if="item.deja_possedee" class="status-pill pill-gold" style="font-size: 0.68rem;">
                                         Déjà dans votre bibliothèque
+                                    </span>
+                                    <a
+                                        v-if="item.youtube_detecte && sanitiserUrlExterne(item.youtube_url)"
+                                        :href="sanitiserUrlExterne(item.youtube_url)"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="yt-room-pill"
+                                    >
+                                        <UiIcon name="youtube-play" :size="11" />
+                                        <span>Dispo sur YouTube</span>
+                                        <UiIcon name="external-link" :size="10" />
+                                    </a>
+                                    <span v-else-if="item.youtube_detecte" class="yt-room-pill">
+                                        <UiIcon name="youtube-play" :size="11" />
+                                        <span>Dispo sur YouTube</span>
                                     </span>
                                 </div>
 
@@ -1065,10 +1121,25 @@ onUnmounted(() => {
                                     </button>
                                 </div>
 
-                                <div v-if="item.artiste_certifie_pseudo || item.deja_possedee" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
+                                <div v-if="item.artiste_certifie_pseudo || item.deja_possedee || item.youtube_detecte" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
                                     <CertifiedStamp :artiste="item.artiste_certifie_pseudo" compact />
                                     <span v-if="item.deja_possedee" class="status-pill pill-gold" style="font-size: 0.68rem;">
                                         Déjà dans votre bibliothèque
+                                    </span>
+                                    <a
+                                        v-if="item.youtube_detecte && sanitiserUrlExterne(item.youtube_url)"
+                                        :href="sanitiserUrlExterne(item.youtube_url)"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="yt-room-pill"
+                                    >
+                                        <UiIcon name="youtube-play" :size="11" />
+                                        <span>Dispo sur YouTube</span>
+                                        <UiIcon name="external-link" :size="10" />
+                                    </a>
+                                    <span v-else-if="item.youtube_detecte" class="yt-room-pill">
+                                        <UiIcon name="youtube-play" :size="11" />
+                                        <span>Dispo sur YouTube</span>
                                     </span>
                                 </div>
 
@@ -1184,6 +1255,7 @@ onUnmounted(() => {
                         </div>
                     </div>
                 </div>
+                </template>
 
                 <!-- ALERTE ANTI-DOUBLON SHA-256 EN SALLE -->
                 <div v-if="echange?.nb_doublons_adverses > 0 && tchatActif" style="margin-top: 22px; background: rgba(255, 192, 77, 0.09); border: 1px solid rgba(255, 192, 77, 0.35); color: #FFC04D; padding: 13px 16px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 0.85rem; font-weight: 600;">
@@ -1783,6 +1855,32 @@ onUnmounted(() => {
     display: none;
 }
 
+.yt-room-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(255, 90, 95, 0.16);
+    border: 1px solid rgba(255, 90, 95, 0.4);
+    color: #FF8589;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.yt-room-warning-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 13px 16px;
+    border-radius: 13px;
+    background: rgba(255, 90, 95, 0.1);
+    border: 1px solid rgba(255, 90, 95, 0.34);
+    margin-bottom: 16px;
+    text-align: left;
+}
+
 @media (max-width: 980px) {
     .room-workspace.has-side-chat {
         display: block;
@@ -1811,6 +1909,11 @@ onUnmounted(() => {
         font-size: 0.88rem;
         box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
         cursor: pointer;
+        transition: bottom 0.18s ease;
+    }
+
+    :global(body.has-mini-player) .mobile-chat-fab {
+        bottom: calc(var(--mobile-nav-h) + 60px + env(safe-area-inset-bottom, 0px) + 14px);
     }
 
     .mobile-fab-badge {

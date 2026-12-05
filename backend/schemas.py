@@ -92,6 +92,11 @@ class PisteResponse(BaseModel):
     est_public: bool = True
     echange_autorise: bool = True
     artiste_certifie_pseudo: Optional[str] = None
+    dossiers_ids: List[int] = []
+    youtube_detecte: bool = False
+    youtube_url: Optional[str] = None
+    youtube_titre: Optional[str] = None
+    youtube_chaine_nom: Optional[str] = None
     date_ajout: datetime
 
     class Config:
@@ -186,3 +191,30 @@ class ActionTransfertAmiRequest(BaseModel):
     piste_id: int
     usage_unique: bool = False
     texte: Optional[str] = None
+
+
+class DossierCreateUpdate(BaseModel):
+    nom: str
+
+
+class DossierPistesAssignRequest(BaseModel):
+    entrees_ids: List[int] = []
+
+
+class SynchroniserDossiersPisteRequest(BaseModel):
+    dossiers_ids: List[int] = []
+
+
+class ChaineYoutubeCreateRequest(BaseModel):
+    nom: str
+    url_chaine: str
+
+
+class ChaineYoutubeToggleRequest(BaseModel):
+    active: bool
+
+
+class LancerScanYoutubeRequest(BaseModel):
+    url_video_test: Optional[str] = None
+    nom_chaine_test: Optional[str] = None
+    limite_par_chaine: int = 5

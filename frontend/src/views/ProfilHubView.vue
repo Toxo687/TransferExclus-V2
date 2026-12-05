@@ -2,10 +2,12 @@
 import { ref, computed, onMounted } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { clearGuestSession } from '../utils/auth'
+import { usePlayerStore } from '../stores/player'
 import { showToast } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
 
 const router = useRouter()
+const player = usePlayerStore()
 const profil = ref(null)
 const isLoading = ref(true)
 const copieOk = ref(false)
@@ -81,6 +83,7 @@ const partagerLienAmi = async () => {
 }
 
 const seDeconnecter = () => {
+    player.stopAndReset()
     localStorage.removeItem('token')
     localStorage.removeItem('pseudo')
     localStorage.removeItem('est_admin')

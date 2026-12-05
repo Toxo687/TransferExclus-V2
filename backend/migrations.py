@@ -39,6 +39,11 @@ def migrer_colonnes_et_deduplication_bdd():
         "ALTER TABLE utilisateurs ADD COLUMN parrain_id INT NULL",
         "ALTER TABLE utilisateurs ADD COLUMN parrainage_valide BOOLEAN DEFAULT FALSE",
         "ALTER TABLE utilisateurs ADD COLUMN paliers_parrainage_recompenses INT DEFAULT 0",
+        "ALTER TABLE fichiers_audio ADD COLUMN youtube_detecte BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE fichiers_audio ADD COLUMN youtube_url VARCHAR(400) NULL",
+        "ALTER TABLE fichiers_audio ADD COLUMN youtube_titre VARCHAR(300) NULL",
+        "ALTER TABLE fichiers_audio ADD COLUMN youtube_chaine_nom VARCHAR(150) NULL",
+        "ALTER TABLE fichiers_audio ADD COLUMN youtube_date_detection DATETIME NULL",
     ]
     premiere_bascule_offre_gratuite = False
     with database.engine.connect() as conn:
@@ -126,6 +131,11 @@ def migrer_colonnes_et_deduplication_bdd():
             conn.execute(
                 text(
                     "UPDATE fichiers_audio SET nb_livraisons_initiales = 0 WHERE nb_livraisons_initiales IS NULL"
+                )
+            )
+            conn.execute(
+                text(
+                    "UPDATE fichiers_audio SET youtube_detecte = FALSE WHERE youtube_detecte IS NULL"
                 )
             )
             conn.commit()

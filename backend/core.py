@@ -1,8 +1,14 @@
+import ipaddress
 import os
-import random
 import re
+import secrets
 import smtplib
+import socket
+import threading
+import time
+import urllib.parse
 import uuid
+from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from typing import Optional
@@ -17,7 +23,32 @@ import models
 from database import get_db
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-SECRET_KEY = "Cle_Secrete_TransferExclus_Super_Securisee"
+
+
+def _charger_ou_generer_secret_jwt() -> str:
+    env_secret = (os.getenv("JWT_SECRET_KEY") or "").strip()
+    if len(env_secret) >= 32:
+        return env_secret
+
+    chemin_secret = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".jwt_secret")
+    if os.path.exists(chemin_secret):
+        try:
+            contenu = open(chemin_secret, "r", encoding="utf-8").read().strip()
+            if len(contenu) >= 32:
+                return contenu
+        except Exception:
+            pass
+
+    nouveau_secret = secrets.token_hex(48)
+    try:
+        with open(chemin_secret, "w", encoding="utf-8") as f:
+            f.write(nouveau_secret)
+    except Exception:
+        pass
+    return nouveau_secret
+
+
+SECRET_KEY = _charger_ou_generer_secret_jwt()
 ALGORITHM = "HS256"
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 Mo max par piste
 
@@ -66,6 +97,152 @@ REGEX_URL_INTERNE_TE = re.compile(
 
 def contient_lien_ou_contact_externe(texte: str) -> bool:
     return bool(REGEX_LIENS_INTERDITS.search(texte or ""))
+
+
+# ==========================================
+# ANTI-BRUTEFORCE (RATE LIMITER) & VALIDATEURS STRICTS
+# ==========================================
+
+_RATE_LIMIT_LOCK = threading.Lock()
+_RATE_LIMIT_BUCKETS = defaultdict(deque)
+
+REGEX_EMAIL_VALIDE = re.compile(r"^[a-zA-Z0-9._%+\-]{1,64}@[a-zA-Z0-9.\-]{1,190}\.[a-zA-Z]{2,24}$")
+REGEX_PSEUDO_INTERDIT = re.compile(r'[<>"\'\\/\x00-\x1f\x7f]')
+
+
+def extraire_ip_client(request: Optional[Request]) -> str:
+    if not request:
+        return "local"
+    fwd = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for")
+    if fwd:
+        return fwd.split(",")[0].strip()[:64]
+    if request.client and request.client.host:
+        return str(request.client.host)[:64]
+    return "local"
+
+
+def verifier_limite_requetes(
+    cle: str,
+    max_essais: int,
+    fenetre_secondes: int,
+    message_erreur: str = "Trop de tentatives. Veuillez patienter quelques minutes avant de réessayer.",
+):
+    maintenant = time.monotonic()
+    seuil = maintenant - fenetre_secondes
+    with _RATE_LIMIT_LOCK:
+        bucket = _RATE_LIMIT_BUCKETS[cle]
+        while bucket and bucket[0] < seuil:
+            bucket.popleft()
+        if len(bucket) >= max_essais:
+            raise HTTPException(status_code=429, detail=message_erreur)
+        bucket.append(maintenant)
+
+
+def nettoyer_texte_utilisateur(texte: Optional[str], max_len: int = 500) -> str:
+    if not texte:
+        return ""
+    # Supprime octets nuls et caractères de contrôle invisibles (conserve sauts de ligne classiques)
+    propre = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", str(texte))
+    return propre.strip()[:max_len]
+
+
+def valider_pseudo_securise(pseudo_brut: str) -> str:
+    pseudo = nettoyer_texte_utilisateur(pseudo_brut, max_len=40)
+    if len(pseudo) < 2 or len(pseudo) > 35:
+        raise HTTPException(
+            status_code=400,
+            detail="Le pseudo doit contenir entre 2 et 35 caractères.",
+        )
+    if REGEX_PSEUDO_INTERDIT.search(pseudo):
+        raise HTTPException(
+            status_code=400,
+            detail="Le pseudo contient des caractères non autorisés (<, >, guillemets ou slash).",
+        )
+    return pseudo
+
+
+def valider_email_securise(email_brut: str) -> str:
+    email = nettoyer_texte_utilisateur(email_brut, max_len=100).lower()
+    if not REGEX_EMAIL_VALIDE.match(email):
+        raise HTTPException(status_code=400, detail="Adresse email invalide.")
+    return email
+
+
+def est_hote_public_sur(hostname: str) -> bool:
+    if not hostname:
+        return False
+    h = hostname.strip().lower().rstrip(".")
+    if h in ("localhost", "localhost.localdomain") or h.endswith((".local", ".internal")):
+        return False
+    try:
+        ip_obj = ipaddress.ip_address(h)
+        return not (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+        )
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(h, None)
+        for info in infos:
+            ip_str = info[4][0]
+            ip_obj = ipaddress.ip_address(ip_str)
+            if (
+                ip_obj.is_private
+                or ip_obj.is_loopback
+                or ip_obj.is_link_local
+                or ip_obj.is_multicast
+                or ip_obj.is_reserved
+            ):
+                return False
+    except Exception:
+        # Si la résolution DNS échoue hors-ligne, on accepte le domaine public syntactiquement valide
+        return "." in h
+    return True
+
+
+def valider_url_externe_sure(
+    url_brute: Optional[str],
+    max_len: int = 300,
+    autoriser_sans_schema: bool = False,
+) -> Optional[str]:
+    """
+    Bloque toute injection de protocole malveillant (`javascript:`, `data:`, `vbscript:`)
+    ainsi que les caractères de contrôle et URLs malformées.
+    """
+    texte = nettoyer_texte_utilisateur(url_brute, max_len=max_len)
+    if not texte:
+        return None
+    if re.search(r"[\s<>\"']", texte):
+        raise HTTPException(
+            status_code=400,
+            detail="Le lien fourni contient des caractères invalides.",
+        )
+
+    lower = texte.lower()
+    if lower.startswith(("javascript:", "data:", "vbscript:", "file:")):
+        raise HTTPException(
+            status_code=400,
+            detail="Seuls les liens web sécurisés (https://) sont autorisés.",
+        )
+
+    if not lower.startswith(("http://", "https://")):
+        if autoriser_sans_schema:
+            texte = "https://" + texte
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="Le lien doit commencer par https:// ou http://.",
+            )
+
+    parsed = urllib.parse.urlparse(texte)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or "." not in (parsed.hostname or ""):
+        raise HTTPException(status_code=400, detail="Adresse web externe invalide.")
+
+    return texte[:max_len]
 
 
 def normaliser_utc(dt: Optional[datetime]) -> Optional[datetime]:
@@ -160,10 +337,10 @@ def generer_code_parrainage_unique(db: Session, pseudo: str = "") -> str:
     alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     racine = re.sub(r"[^A-Z0-9]", "", (pseudo or "").upper())[:4]
     for _ in range(25):
-        suffixe = "".join(random.choice(alphabet) for _ in range(8 - len(racine)))
+        suffixe = "".join(secrets.choice(alphabet) for _ in range(8 - len(racine)))
         candidat = f"{racine}{suffixe}"
         if len(candidat) < 6:
-            candidat += "".join(random.choice(alphabet) for _ in range(6 - len(candidat)))
+            candidat += "".join(secrets.choice(alphabet) for _ in range(6 - len(candidat)))
         existe = (
             db.query(models.Utilisateur)
             .filter(models.Utilisateur.code_parrainage == candidat)
@@ -182,9 +359,10 @@ def synchroniser_statut_premium(
 
     modifie = False
     if user.est_invite:
-        if user.est_premium or user.premium_permanent:
+        if user.est_premium or user.premium_permanent or user.est_admin:
             user.est_premium = False
             user.premium_permanent = False
+            user.est_admin = False
             modifie = True
         if modifie and commit:
             db.commit()
@@ -194,11 +372,11 @@ def synchroniser_statut_premium(
         user.code_parrainage = generer_code_parrainage_unique(db, user.pseudo)
         modifie = True
 
-    if user.id == 1 or (user.pseudo and user.pseudo.lower() == "toxo687"):
-        if not user.est_admin or not user.premium_permanent:
-            user.est_admin = True
-            user.premium_permanent = True
-            modifie = True
+    # Sécurité : le rôle Administrateur dépend UNIQUEMENT de la colonne `est_admin` en base
+    # (aucune élévation automatique par ID ou pseudo).
+    if user.est_admin and not user.premium_permanent:
+        user.premium_permanent = True
+        modifie = True
 
     if user.est_artiste and not user.premium_permanent:
         user.premium_permanent = True
@@ -441,6 +619,6 @@ def get_artiste_actuel(
 def get_admin_actuel(
     utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
 ):
-    if not utilisateur_actuel.est_admin:
+    if utilisateur_actuel.est_invite or not utilisateur_actuel.est_admin:
         raise HTTPException(status_code=403, detail="Accès réservé aux administrateurs.")
     return utilisateur_actuel

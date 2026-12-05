@@ -3,6 +3,7 @@ import { watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import GlobalNavBar from './components/GlobalNavBar.vue'
 import GlobalFooter from './components/GlobalFooter.vue'
+import MiniPlayerBar from './components/MiniPlayerBar.vue'
 import ToastContainer from './components/ToastContainer.vue'
 
 const route = useRoute()
@@ -23,5 +24,6 @@ watch(
   <GlobalNavBar />
   <RouterView />
   <GlobalFooter />
+  <MiniPlayerBar />
   <ToastContainer />
 </template>

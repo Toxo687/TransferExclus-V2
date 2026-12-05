@@ -218,8 +218,6 @@ def recuperer_historique(utilisateur_actuel: models.Utilisateur = Depends(get_ut
             "statut": e.statut,
             "date": str(e.date_creation).split()[0] if e.date_creation else "Récente",
             "mon_role": mon_role,
-        "autre_dj_id": (echange.invite_id if mon_role == "createur" else echange.createur_id),
-        "statut_amitie_autre": decrire_statut_relation(db, utilisateur_actuel.id, (echange.invite_id if mon_role == "createur" else echange.createur_id))[0] if not utilisateur_actuel.est_invite else "indisponible",
             "autre_dj": autre_dj,
             "autre_dj_id": autre_id,
             "statut_amitie": decrire_statut_relation(db, utilisateur_actuel.id, autre_id)[0] if (not utilisateur_actuel.est_invite and autre_id) else "indisponible",
@@ -260,6 +258,7 @@ def obtenir_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(
 
     mon_role = "createur" if echange.createur_id == utilisateur_actuel.id else "invite"
     multi_debloque = salle_autorise_multi_pistes(db, createur, invite)
+    est_prem_appelant = synchroniser_statut_premium(db, utilisateur_actuel, commit=False)
 
     mes_possessions_ids = set()
     if echange.statut != "termine":
@@ -277,6 +276,8 @@ def obtenir_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(
             f = db.query(models.FichierAudio).filter(models.FichierAudio.id == it.fichier_id).first()
             if not f:
                 continue
+            # Pastille « Dispo sur YouTube » strictement réservée aux membres Premium
+            yt_visible = bool(est_prem_appelant and f.youtube_detecte)
             sortie.append({
                 "item_id": it.id,
                 "ordre": idx,
@@ -284,7 +285,11 @@ def obtenir_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(
                 "nom_fichier": f.nom_original,
                 "taille_mo": round((f.taille_octets or 0) / (1024 * 1024), 2),
                 "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, f, cache_artistes),
-                "deja_possedee": bool(est_cote_adverse and echange.statut != "termine" and (f.id in mes_possessions_ids))
+                "deja_possedee": bool(est_cote_adverse and echange.statut != "termine" and (f.id in mes_possessions_ids)),
+                "youtube_detecte": yt_visible,
+                "youtube_url": f.youtube_url if yt_visible else None,
+                "youtube_titre": f.youtube_titre if yt_visible else None,
+                "youtube_chaine_nom": f.youtube_chaine_nom if yt_visible else None,
             })
         return sortie
 
@@ -700,18 +705,22 @@ def telecharger_piste_multi_echange(
 
 
 @router.get("/api/echanges/{code}/ecouter-piste/{item_id}")
-def ecouter_piste_multi_echange(code: str, item_id: int, token: str, db: Session = Depends(get_db)):
+def ecouter_piste_multi_echange(
+    code: str,
+    item_id: int,
+    request: Request,
+    token: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
     """Renvoie strictement l'extrait tronqué de 20 secondes côté serveur pour chaque piste déposée."""
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id = int(payload.get("sub"))
-    except Exception:
-        raise HTTPException(status_code=401, detail="Token invalide")
+    appelant = obtenir_utilisateur_optionnel(request, db, token)
+    if not appelant or appelant.en_quarantaine:
+        raise HTTPException(status_code=401, detail="Authentification invalide ou compte suspendu.")
 
     echange = db.query(models.Echange).filter(models.Echange.code == code).first()
     if not echange:
         raise HTTPException(status_code=404, detail="Salle introuvable.")
-    if user_id not in [echange.createur_id, echange.invite_id]:
+    if appelant.id not in [echange.createur_id, echange.invite_id]:
         raise HTTPException(status_code=403, detail="Non autorisé.")
 
     assurer_pistes_echange_synchronisees(db, echange)
@@ -732,18 +741,22 @@ def ecouter_piste_multi_echange(code: str, item_id: int, token: str, db: Session
 
 
 @router.get("/api/echanges/{code}/ecouter/{role}")
-def ecouter_piste_echange(code: str, role: str, token: str, db: Session = Depends(get_db)):
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id = int(payload.get("sub"))
-    except Exception:
-        raise HTTPException(status_code=401, detail="Token invalide")
+def ecouter_piste_echange(
+    code: str,
+    role: str,
+    request: Request,
+    token: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    appelant = obtenir_utilisateur_optionnel(request, db, token)
+    if not appelant or appelant.en_quarantaine:
+        raise HTTPException(status_code=401, detail="Authentification invalide ou compte suspendu.")
 
     echange = db.query(models.Echange).filter(models.Echange.code == code).first()
     if not echange:
         raise HTTPException(status_code=404, detail="Salle introuvable.")
 
-    if user_id not in [echange.createur_id, echange.invite_id]:
+    if appelant.id not in [echange.createur_id, echange.invite_id]:
         raise HTTPException(status_code=403, detail="Non autorisé.")
 
     fichier_id = echange.piste_createur_id if role == "createur" else echange.piste_invite_id

@@ -2,25 +2,46 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { uploadAudioWithProgress, validerFichierAudio, MAX_UPLOAD_MB } from '../utils/upload'
+import { usePlayerStore, nettoyerTitrePiste } from '../stores/player'
+import { sanitiserUrlExterne } from '../utils/safeUrl'
 import { showToast, askConfirm } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 import PremiumGateCard from '../components/PremiumGateCard.vue'
 
 const router = useRouter()
+const player = usePlayerStore()
 const pseudo = ref(localStorage.getItem('pseudo') || 'Invité')
 const token = localStorage.getItem('token')
 
 const pistes = ref([])
+const dossiers = ref([])
+const dossierSelectionneId = ref(null)
+
 const bibliothequePublique = ref(true)
 const estPremium = ref(false)
 const estArtiste = ref(false)
 const showUploadDrawer = ref(false)
 const showPremiumCatalogueModal = ref(false)
 
+// Modales de gestion 100 % manuelle des dossiers
+const showDossierEditorModal = ref(false)
+const modeDossierEditor = ref('creer') // 'creer' | 'renommer'
+const nomDossierForm = ref('')
+const isSavingDossier = ref(false)
+
+// Modale d'affectation multi-dossiers d'une piste
+const pisteEnRangement = ref(null)
+const dossiersCochesIds = ref([])
+const nouveauDossierRapideNom = ref('')
+const isSavingRangement = ref(false)
+
+// Nettoyage global ex-exclus YouTube (Premium)
+const isCleaningYoutube = ref(false)
+
 // Recherche instantanée, filtre de confidentialité et pagination fluide
 const rechercheBiblio = ref('')
-const filtreVisibilite = ref('toutes') // 'toutes' | 'publiques' | 'privees'
+const filtreVisibilite = ref('toutes') // 'toutes' | 'publiques' | 'privees' | 'youtube'
 const pageCourante = ref(1)
 const pistesParPage = ref(15)
 const listeTopRef = ref(null)
@@ -32,16 +53,55 @@ const normaliserTexte = (str) => {
         .toLowerCase()
 }
 
+const mapNomsDossiers = computed(() => {
+    const m = new Map()
+    for (const d of dossiers.value) {
+        m.set(d.id, d.nom)
+    }
+    return m
+})
+
+const dossierActifObjet = computed(() => {
+    if (dossierSelectionneId.value === null) return null
+    return dossiers.value.find(d => d.id === dossierSelectionneId.value) || null
+})
+
+// Comptage live exact par dossier à partir des pistes de la bibliothèque
+const compteurPistesParDossier = computed(() => {
+    const counts = new Map()
+    for (const d of dossiers.value) counts.set(d.id, 0)
+    for (const p of pistes.value) {
+        for (const did of (p.dossiersIds || [])) {
+            if (counts.has(did)) {
+                counts.set(did, counts.get(did) + 1)
+            }
+        }
+    }
+    return counts
+})
+
 const nbPubliques = computed(() => pistes.value.filter(p => p.visibilite !== 'cachee').length)
 const nbPrivees = computed(() => pistes.value.filter(p => p.visibilite === 'cachee').length)
+const nbExExclusYoutube = computed(() => {
+    if (!estPremium.value) return 0
+    return pistes.value.filter(p => p.youtubeDetecte).length
+})
 
 const pistesFiltrees = computed(() => {
     let liste = pistes.value
+
+    if (dossierSelectionneId.value !== null) {
+        liste = liste.filter(p => (p.dossiersIds || []).includes(dossierSelectionneId.value))
+    }
+
     if (filtreVisibilite.value === 'publiques') {
         liste = liste.filter(p => p.visibilite !== 'cachee')
     } else if (filtreVisibilite.value === 'privees') {
         liste = liste.filter(p => p.visibilite === 'cachee')
+    } else if (filtreVisibilite.value === 'youtube' && estPremium.value) {
+        liste = liste.filter(p => p.youtubeDetecte)
     }
+
     const q = normaliserTexte(rechercheBiblio.value.trim())
     if (q) {
         liste = liste.filter(p =>
@@ -95,7 +155,7 @@ const allerAPage = (num) => {
     }
 }
 
-watch([rechercheBiblio, filtreVisibilite, pistesParPage], () => {
+watch([rechercheBiblio, filtreVisibilite, pistesParPage, dossierSelectionneId], () => {
     pageCourante.value = 1
 })
 
@@ -134,6 +194,16 @@ const pourcentageGlobalLot = computed(() => {
     return Math.min(100, Math.round(avancement))
 })
 
+const convertirVersObjetLecteur = (piste) => ({
+    id: piste.id,
+    fichier_id: piste.fichierId,
+    nom_fichier: piste.nom,
+    artiste_certifie_pseudo: piste.artisteCertifie || null,
+    youtube_detecte: !!piste.youtubeDetecte,
+    youtube_url: piste.youtubeUrl || null,
+    youtube_titre: piste.youtubeTitre || null,
+})
+
 const chargerDonnees = async () => {
     if (!token) {
         isLoading.value = false
@@ -141,11 +211,14 @@ const chargerDonnees = async () => {
     }
 
     try {
-        const [resMoi, resPistes] = await Promise.all([
+        const [resMoi, resPistes, resDossiers] = await Promise.all([
             fetch('/api/utilisateurs/moi', {
                 headers: { 'Authorization': `Bearer ${token}` }
             }),
             fetch('/api/bibliotheque/mes-pistes', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            }),
+            fetch('/api/dossiers', {
                 headers: { 'Authorization': `Bearer ${token}` }
             })
         ])
@@ -158,6 +231,10 @@ const chargerDonnees = async () => {
             localStorage.setItem('est_premium', me.est_premium ? 'true' : 'false')
         }
 
+        if (resDossiers.ok) {
+            dossiers.value = await resDossiers.json()
+        }
+
         if (resPistes.ok) {
             const data = await resPistes.json()
             pistes.value = data.map(p => ({
@@ -167,8 +244,14 @@ const chargerDonnees = async () => {
                 tailleMo: p.taille_mo || 0,
                 visibilite: p.visibilite || 'publique_echangeable',
                 artisteCertifie: p.artiste_certifie_pseudo || '',
+                dossiersIds: Array.isArray(p.dossiers_ids) ? p.dossiers_ids : [],
+                youtubeDetecte: !!(estPremium.value && p.youtube_detecte),
+                youtubeUrl: estPremium.value ? (p.youtube_url || '') : '',
+                youtubeTitre: estPremium.value ? (p.youtube_titre || '') : '',
+                youtubeChaineNom: estPremium.value ? (p.youtube_chaine_nom || '') : '',
                 date: p.date_ajout.split('T')[0]
             }))
+            player.syncUpdatedTracksMetadata(data)
         }
     } catch (error) {
         showToast("Erreur de chargement de votre bibliothèque.", 'error')
@@ -180,6 +263,283 @@ const chargerDonnees = async () => {
 onMounted(() => {
     chargerDonnees()
 })
+
+// ==========================================
+// GESTION 100 % MANUELLE DES DOSSIERS
+// ==========================================
+
+const ouvrirModaleCreerDossier = () => {
+    modeDossierEditor.value = 'creer'
+    nomDossierForm.value = ''
+    showDossierEditorModal.value = true
+}
+
+const ouvrirModaleRenommerDossier = () => {
+    if (!dossierActifObjet.value) return
+    modeDossierEditor.value = 'renommer'
+    nomDossierForm.value = dossierActifObjet.value.nom
+    showDossierEditorModal.value = true
+}
+
+const validerEditionDossier = async () => {
+    const nom = nomDossierForm.value.trim()
+    if (!nom || isSavingDossier.value) return
+
+    isSavingDossier.value = true
+    try {
+        if (modeDossierEditor.value === 'creer') {
+            const res = await fetch('/api/dossiers', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ nom })
+            })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) {
+                showToast(data.detail || "Impossible de créer le dossier.", 'warning')
+                return
+            }
+            dossiers.value.push(data)
+            showDossierEditorModal.value = false
+            showToast(`Dossier « ${data.nom} » créé.`, 'success')
+        } else if (dossierActifObjet.value) {
+            const cibleId = dossierActifObjet.value.id
+            const res = await fetch(`/api/dossiers/${cibleId}`, {
+                method: 'PUT',
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ nom })
+            })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) {
+                showToast(data.detail || "Impossible de renommer ce dossier.", 'warning')
+                return
+            }
+            const idx = dossiers.value.findIndex(d => d.id === cibleId)
+            if (idx !== -1) dossiers.value[idx].nom = data.nom
+            showDossierEditorModal.value = false
+            showToast(`Dossier renommé en « ${data.nom} ».`, 'success')
+        }
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        isSavingDossier.value = false
+    }
+}
+
+const supprimerDossierActif = async () => {
+    if (!dossierActifObjet.value) return
+    const cible = dossierActifObjet.value
+    const ok = await askConfirm({
+        title: `Supprimer le dossier « ${cible.nom} » ?`,
+        message: "Seul ce dossier sera supprimé. Aucune musique ne sera supprimée de votre bibliothèque globale.",
+        confirmText: 'Supprimer le dossier',
+        danger: true
+    })
+    if (!ok) return
+
+    try {
+        const res = await fetch(`/api/dossiers/${cible.id}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        if (res.ok) {
+            dossiers.value = dossiers.value.filter(d => d.id !== cible.id)
+            pistes.value.forEach(p => {
+                p.dossiersIds = (p.dossiersIds || []).filter(did => did !== cible.id)
+            })
+            dossierSelectionneId.value = null
+            showToast("Dossier supprimé. Vos musiques restent intactes.", 'info')
+        } else {
+            showToast("Impossible de supprimer le dossier.", 'error')
+        }
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    }
+}
+
+const ouvrirRangementMultiDossiers = (piste) => {
+    pisteEnRangement.value = piste
+    dossiersCochesIds.value = [...(piste.dossiersIds || [])]
+    nouveauDossierRapideNom.value = ''
+}
+
+const basculerCaseDossier = (dossierId) => {
+    const idx = dossiersCochesIds.value.indexOf(dossierId)
+    if (idx === -1) {
+        dossiersCochesIds.value.push(dossierId)
+    } else {
+        dossiersCochesIds.value.splice(idx, 1)
+    }
+}
+
+const creerDossierDepuisRangement = async () => {
+    const nom = nouveauDossierRapideNom.value.trim()
+    if (!nom) return
+    try {
+        const res = await fetch('/api/dossiers', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ nom })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || "Création impossible.", 'warning')
+            return
+        }
+        dossiers.value.push(data)
+        if (!dossiersCochesIds.value.includes(data.id)) {
+            dossiersCochesIds.value.push(data.id)
+        }
+        nouveauDossierRapideNom.value = ''
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    }
+}
+
+const enregistrerRangementMultiDossiers = async () => {
+    if (!pisteEnRangement.value || isSavingRangement.value) return
+    isSavingRangement.value = true
+    const cible = pisteEnRangement.value
+    try {
+        const res = await fetch(`/api/bibliotheque/pistes/${cible.id}/dossiers`, {
+            method: 'PUT',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ dossiers_ids: dossiersCochesIds.value })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (res.ok) {
+            cible.dossiersIds = data.dossiers_ids || []
+            pisteEnRangement.value = null
+            showToast("Dossiers mis à jour pour ce morceau.", 'success', 2200)
+        } else {
+            showToast(data.detail || "Impossible de mettre à jour les dossiers.", 'error')
+        }
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        isSavingRangement.value = false
+    }
+}
+
+const retirerDuDossierCourantSeulement = async (piste) => {
+    if (dossierSelectionneId.value === null) return
+    const did = dossierSelectionneId.value
+    try {
+        const res = await fetch(`/api/dossiers/${did}/pistes/${piste.id}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        if (res.ok) {
+            piste.dossiersIds = (piste.dossiersIds || []).filter(x => x !== did)
+            showToast("Retirée de ce dossier (conservée dans votre bibliothèque).", 'info', 2500)
+        }
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    }
+}
+
+// ==========================================
+// INTÉGRATION LECTEUR AUDIO & À LA SUITE
+// ==========================================
+
+const ecouterPisteMaintenant = (piste) => {
+    const contexte = pistesFiltrees.value.map(convertirVersObjetLecteur)
+    const libelle = dossierActifObjet.value ? dossierActifObjet.value.nom : 'Toutes mes musiques'
+    const idCtx = dossierActifObjet.value ? dossierActifObjet.value.id : 'all'
+    player.playTrackFromContext(convertirVersObjetLecteur(piste), contexte, idCtx, libelle)
+}
+
+const ecouterSelectionCourante = () => {
+    const contexte = pistesFiltrees.value.map(convertirVersObjetLecteur)
+    const libelle = dossierActifObjet.value ? dossierActifObjet.value.nom : 'Toutes mes musiques'
+    const idCtx = dossierActifObjet.value ? dossierActifObjet.value.id : 'all'
+    player.playEntireContext(contexte, idCtx, libelle, false)
+}
+
+const ajouterPisteALaSuite = (piste) => {
+    player.addToUpNext(convertirVersObjetLecteur(piste))
+}
+
+// ==========================================
+// NETTOYAGE EX-EXCLUS YOUTUBE (EXCLUSIF PREMIUM)
+// ==========================================
+
+const supprimerUneExExcluYoutube = async (piste) => {
+    if (!estPremium.value || !piste.youtubeDetecte) return
+    const confirme = await askConfirm({
+        title: 'Supprimer cette ex-exclu ?',
+        message: `« ${piste.nom} » est disponible sur YouTube. Elle sera supprimée proprement de votre bibliothèque et de tous vos dossiers.`,
+        confirmText: 'Supprimer cette ex-exclu',
+        danger: true
+    })
+    if (!confirme) return
+
+    try {
+        const response = await fetch(`/api/bibliotheque/pistes/${piste.id}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        if (response.ok) {
+            pistes.value = pistes.value.filter(p => p.id !== piste.id)
+            player.purgeDeletedTrackIds([piste.id])
+            if (filtreVisibilite.value === 'youtube' && nbExExclusYoutube.value === 0) {
+                filtreVisibilite.value = 'toutes'
+            }
+            showToast("Ex-exclu retirée de votre bibliothèque et de vos dossiers.", 'success')
+        } else {
+            showToast("Action impossible.", 'error')
+        }
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    }
+}
+
+const nettoyerToutesMesExExclusYoutube = async () => {
+    if (!estPremium.value || nbExExclusYoutube.value === 0 || isCleaningYoutube.value) return
+    const total = nbExExclusYoutube.value
+    const confirme = await askConfirm({
+        title: `Nettoyer vos ${total} ex-exclu${total > 1 ? 's' : ''} YouTube ?`,
+        message: "Tous les morceaux détectés sur YouTube seront retirés en un clic de votre bibliothèque et de tous vos dossiers, sans laisser de piste vide.",
+        confirmText: 'Tout nettoyer',
+        danger: true
+    })
+    if (!confirme) return
+
+    isCleaningYoutube.value = true
+    try {
+        const idsExclus = pistes.value.filter(p => p.youtubeDetecte).map(p => p.id)
+        const res = await fetch('/api/bibliotheque/nettoyer-ex-exclus-youtube', {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        const data = await res.json().catch(() => ({}))
+        if (res.ok) {
+            pistes.value = pistes.value.filter(p => !p.youtubeDetecte)
+            player.purgeDeletedTrackIds(idsExclus)
+            if (filtreVisibilite.value === 'youtube') {
+                filtreVisibilite.value = 'toutes'
+            }
+            showToast(data.message || "Ex-exclus nettoyées avec succès.", 'success')
+        } else {
+            showToast(data.detail || "Impossible d'effectuer le nettoyage global.", 'error')
+        }
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        isCleaningYoutube.value = false
+    }
+}
 
 const basculerStatutGlobal = async () => {
     if (!estPremium.value) {
@@ -321,7 +681,6 @@ const lancerImportEnLot = async () => {
     let erreurs = 0
     const detailsErreurs = []
 
-    // Comptabiliser d'emblée les éventuels fichiers refusés au pré-contrôle (format/taille)
     for (const inv of fileAttente.value.filter(it => it.erreurValidation)) {
         erreurs++
         detailsErreurs.push({ nom: inv.nom, raison: inv.erreurValidation })
@@ -453,9 +812,9 @@ const creerLienTransfert = async (piste) => {
 const supprimerPiste = async (piste) => {
     if (!token) return
     const confirme = await askConfirm({
-        title: 'Retirer cette piste ?',
-        message: `« ${piste.nom} » sera retirée de votre bibliothèque personnelle.`,
-        confirmText: 'Retirer',
+        title: 'Supprimer définitivement cette piste ?',
+        message: `« ${piste.nom} » sera retirée de votre bibliothèque globale et de tous les dossiers dans lesquels elle était rangée.`,
+        confirmText: 'Supprimer',
         danger: true
     })
     if (!confirme) return
@@ -467,7 +826,8 @@ const supprimerPiste = async (piste) => {
         })
         if (response.ok) {
             pistes.value = pistes.value.filter(p => p.id !== piste.id)
-            showToast("Piste retirée.", 'info')
+            player.purgeDeletedTrackIds([piste.id])
+            showToast("Piste retirée de votre bibliothèque.", 'info')
         } else {
             const err = await response.json().catch(() => ({}))
             showToast(err.detail || "Action impossible.", 'error')
@@ -496,10 +856,120 @@ const iconeVisibilite = (vis) => {
                     :features="[
                         'Votre bibliothèque publique apparaît dans l’Annuaire des DJs & Artistes',
                         'Vous gardez le contrôle morceau par morceau (Public ou Privé caché)',
-                        'Échanges multi-pistes jusqu’à 5 morceaux et Recherches 24h/24 inclus'
+                        'Bot Scanner YouTube anti-fausses exclus et échanges multi-pistes inclus'
                     ]"
                     @close="showPremiumCatalogueModal = false"
                 />
+            </div>
+        </div>
+
+        <!-- MODALE CRÉER / RENOMMER UN DOSSIER MANUEL -->
+        <div v-if="showDossierEditorModal" @click="showDossierEditorModal = false" class="modal-overlay" style="display: flex;">
+            <div @click.stop class="modal-content">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
+                    <h3 style="margin: 0; font-size: 1.15rem;">
+                        {{ modeDossierEditor === 'creer' ? 'Nouveau dossier' : 'Renommer le dossier' }}
+                    </h3>
+                    <button type="button" class="batch-dismiss-btn" @click="showDossierEditorModal = false">
+                        <UiIcon name="x" :size="15" />
+                    </button>
+                </div>
+                <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 0 0 14px 0;">
+                    Organisez librement vos sons (ex. Spécial Pokessi, Voiture, Soirée). Supprimer ou renommer un dossier ne touche jamais à vos fichiers audio.
+                </p>
+                <form @submit.prevent="validerEditionDossier" style="display: flex; flex-direction: column; gap: 12px;">
+                    <input
+                        v-model="nomDossierForm"
+                        type="text"
+                        maxlength="60"
+                        placeholder="Nom du dossier (ex. Spécial Pokessi)"
+                        class="input-field"
+                        required
+                    >
+                    <div style="display: flex; gap: 8px; justify-content: flex-end;">
+                        <button type="button" class="btn btn-ghost" @click="showDossierEditorModal = false">
+                            Annuler
+                        </button>
+                        <button type="submit" class="btn btn-primary" :disabled="!nomDossierForm.trim() || isSavingDossier">
+                            {{ modeDossierEditor === 'creer' ? 'Créer le dossier' : 'Enregistrer' }}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- MODALE AFFECTATION MULTI-DOSSIERS D'UNE PISTE -->
+        <div v-if="pisteEnRangement" @click="pisteEnRangement = null" class="modal-overlay" style="display: flex;">
+            <div @click.stop class="modal-content">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px;">
+                    <h3 style="margin: 0; font-size: 1.1rem;">Ranger dans mes dossiers</h3>
+                    <button type="button" class="batch-dismiss-btn" @click="pisteEnRangement = null">
+                        <UiIcon name="x" :size="15" />
+                    </button>
+                </div>
+                <p style="font-size: 0.83rem; color: #FFC04D; font-weight: 600; margin: 0 0 4px 0; word-break: break-word;">
+                    {{ nettoyerTitrePiste(pisteEnRangement.nom) }}
+                </p>
+                <p style="font-size: 0.78rem; color: var(--text-secondary); margin: 0 0 14px 0;">
+                    Cochez un ou plusieurs dossiers simultanément (sans aucune duplication du fichier).
+                </p>
+
+                <div v-if="dossiers.length > 0" class="multi-folders-checklist">
+                    <label
+                        v-for="d in dossiers"
+                        :key="d.id"
+                        class="folder-check-row"
+                        :class="{ 'is-checked': dossiersCochesIds.includes(d.id) }"
+                    >
+                        <input
+                            type="checkbox"
+                            :checked="dossiersCochesIds.includes(d.id)"
+                            @change="basculerCaseDossier(d.id)"
+                            class="folder-native-cb"
+                        >
+                        <span class="folder-check-box">
+                            <UiIcon v-if="dossiersCochesIds.includes(d.id)" name="check" :size="13" :stroke-width="2.6" />
+                        </span>
+                        <span class="folder-check-name">{{ d.nom }}</span>
+                        <span class="folder-check-count mono">{{ compteurPistesParDossier.get(d.id) || 0 }}</span>
+                    </label>
+                </div>
+                <div v-else style="padding: 14px; border-radius: 12px; background: var(--bg-input); color: var(--text-muted); font-size: 0.82rem; margin-bottom: 12px; text-align: center;">
+                    Vous n'avez pas encore créé de dossier. Créez-en un ci-dessous :
+                </div>
+
+                <!-- Création rapide à la volée -->
+                <div style="display: flex; gap: 8px; margin-top: 12px;">
+                    <input
+                        v-model="nouveauDossierRapideNom"
+                        type="text"
+                        maxlength="60"
+                        placeholder="Nouveau dossier (ex. Soirée)..."
+                        class="input-field"
+                        style="min-height: 42px; padding: 9px 12px !important;"
+                        @keyup.enter="creerDossierDepuisRangement"
+                    >
+                    <button
+                        type="button"
+                        class="btn btn-ghost"
+                        style="min-height: 42px; padding: 9px 13px !important; flex-shrink: 0;"
+                        :disabled="!nouveauDossierRapideNom.trim()"
+                        @click="creerDossierDepuisRangement"
+                    >
+                        <UiIcon name="plus" :size="15" />
+                        <span>Créer</span>
+                    </button>
+                </div>
+
+                <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px;">
+                    <button type="button" class="btn btn-ghost" @click="pisteEnRangement = null">
+                        Annuler
+                    </button>
+                    <button type="button" class="btn btn-primary" :disabled="isSavingRangement" @click="enregistrerRangementMultiDossiers">
+                        <UiIcon name="check" :size="15" />
+                        <span>Valider</span>
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -507,7 +977,7 @@ const iconeVisibilite = (vis) => {
         <header class="biblio-top-header">
             <div>
                 <h1>Bibliothèque <span style="color: var(--text-muted); font-weight: 500;">({{ pistes.length }})</span></h1>
-                <p>Importez vos sons par lot depuis votre téléphone et choisissez leur confidentialité.</p>
+                <p>Organisez vos dossiers librement, importez par lot sur téléphone et gérez votre confidentialité.</p>
             </div>
 
             <div class="biblio-header-controls">
@@ -535,6 +1005,44 @@ const iconeVisibilite = (vis) => {
                 </button>
             </div>
         </header>
+
+        <!-- BANDEAU ALERTE & NETTOYAGE GLOBAL YOUTUBE (100 % EXCLUSIF PREMIUM — INVISIBLE EN GRATUIT) -->
+        <section v-if="estPremium && nbExExclusYoutube > 0" class="yt-cleanup-banner">
+            <div class="yt-cleanup-info">
+                <div class="icon icon-danger" style="width: 38px; height: 38px;">
+                    <UiIcon name="youtube-play" :size="18" />
+                </div>
+                <div>
+                    <strong style="color: #FAF6F0; font-size: 0.94rem; display: block;">
+                        {{ nbExExclusYoutube }} ex-exclu{{ nbExExclusYoutube > 1 ? 's' : '' }} détectée{{ nbExExclusYoutube > 1 ? 's' : '' }} sur YouTube
+                    </strong>
+                    <span style="font-size: 0.8rem; color: #9FB2BF;">
+                        Le Bot Scanner YouTube a repéré {{ nbExExclusYoutube > 1 ? 'ces morceaux' : 'ce morceau' }} sur les chaînes surveillées. Nettoyez votre coffre et vos dossiers en un clic.
+                    </span>
+                </div>
+            </div>
+
+            <div class="yt-cleanup-actions">
+                <button
+                    type="button"
+                    class="btn btn-ghost"
+                    style="min-height: 38px; padding: 8px 13px !important; font-size: 0.81rem !important;"
+                    @click="filtreVisibilite = filtreVisibilite === 'youtube' ? 'toutes' : 'youtube'"
+                >
+                    <span>{{ filtreVisibilite === 'youtube' ? 'Afficher tout' : `Filtrer (${nbExExclusYoutube})` }}</span>
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-danger-soft"
+                    style="min-height: 38px; padding: 8px 14px !important; font-size: 0.81rem !important;"
+                    :disabled="isCleaningYoutube"
+                    @click="nettoyerToutesMesExExclusYoutube"
+                >
+                    <UiIcon name="trash" :size="14" />
+                    <span>{{ isCleaningYoutube ? 'Nettoyage...' : 'Nettoyer toutes mes ex-exclus' }}</span>
+                </button>
+            </div>
+        </section>
 
         <!-- BILAN PROPRE APRÈS UN IMPORT EN LOT -->
         <section v-if="bilanImport && !isBatchRunning" class="batch-summary-card">
@@ -572,7 +1080,7 @@ const iconeVisibilite = (vis) => {
             </ul>
         </section>
 
-        <!-- TIROIR D'IMPORT MULTIPLE EN LOT (PENSÉ TÉLÉPHONE & DOSSIER FICHIERS) -->
+        <!-- TIROIR D'IMPORT MULTIPLE EN LOT -->
         <section
             v-if="showUploadDrawer || isBatchRunning || fileAttente.length > 0 || pistes.length === 0"
             class="card card-yellow"
@@ -592,7 +1100,6 @@ const iconeVisibilite = (vis) => {
                 </div>
             </div>
 
-            <!-- INPUT NATIF MULTI-FICHIERS COMPATIBLE FICHIERS / TÉLÉCHARGEMENTS MOBILE -->
             <input
                 type="file"
                 multiple
@@ -617,9 +1124,7 @@ const iconeVisibilite = (vis) => {
                 <span>Choisissez 10, 20 ou 30 titres d'un coup depuis Fichiers ou Téléchargements</span>
             </label>
 
-            <!-- APERÇU AVANT ENVOI : RETRAIT D'ERREURS & CASE PUBLIC / PRIVÉ PAR MORCEAU -->
             <div v-if="fileAttente.length > 0" class="batch-queue-panel">
-                <!-- BARRE D'AVANCEMENT PENDANT L'ENVOI À LA CHAÎNE -->
                 <div v-if="isBatchRunning" class="batch-live-progress">
                     <div class="batch-live-head">
                         <strong>{{ nbImporteesCompteur }} / {{ totalEnvoiLot }} musiques importées</strong>
@@ -636,7 +1141,6 @@ const iconeVisibilite = (vis) => {
                     </div>
                 </div>
 
-                <!-- CONTRÔLES RAPIDES AVANT LE DÉPART -->
                 <div v-else class="batch-toolbar">
                     <div class="batch-count-info">
                         <strong>{{ fichiersValidesEnAttente.length }} musique{{ fichiersValidesEnAttente.length > 1 ? 's' : '' }} prête{{ fichiersValidesEnAttente.length > 1 ? 's' : '' }}</strong>
@@ -663,7 +1167,6 @@ const iconeVisibilite = (vis) => {
                     Décochez « Public » sur les exclusivités que vous préférez garder privées dès l'import, ou retirez un fichier choisi par erreur.
                 </p>
 
-                <!-- LISTE D'APERÇU DES FICHIERS SÉLECTIONNÉS -->
                 <ul class="batch-preview-list">
                     <li v-for="item in fileAttente" :key="item.uid" class="batch-preview-row" :class="{ 'is-invalid': item.erreurValidation }">
                         <div class="batch-row-main">
@@ -672,7 +1175,6 @@ const iconeVisibilite = (vis) => {
                         </div>
 
                         <div class="batch-row-actions">
-                            <!-- Statut pendant l'envoi -->
                             <template v-if="isBatchRunning">
                                 <span v-if="item.statut === 'succes'" class="status-pill pill-green">Importée</span>
                                 <span v-else-if="item.statut === 'doublon'" class="status-pill pill-gold">Doublon</span>
@@ -681,7 +1183,6 @@ const iconeVisibilite = (vis) => {
                                 <span v-else class="status-pill pill-muted">En attente</span>
                             </template>
 
-                            <!-- Réglage avant le départ -->
                             <template v-else>
                                 <span v-if="item.erreurValidation" class="status-pill pill-danger" :title="item.erreurValidation">
                                     {{ item.tailleMo > MAX_UPLOAD_MB ? `> ${MAX_UPLOAD_MB} Mo` : 'Format non supporté' }}
@@ -723,6 +1224,88 @@ const iconeVisibilite = (vis) => {
             </div>
         </section>
 
+        <!-- SECTION DOSSIERS MANUELS (DESIGN FIXE ET HOMOGÈNE — 100 % GRATUIT) -->
+        <section v-if="token" class="biblio-folders-section">
+            <div class="biblio-folders-head">
+                <div>
+                    <h2>Mes dossiers</h2>
+                    <span>Créez vos propres dossiers et rangez un même titre dans plusieurs dossiers sans le dupliquer.</span>
+                </div>
+                <button type="button" class="btn btn-ghost" style="min-height: 38px; padding: 8px 13px !important; font-size: 0.82rem !important;" @click="ouvrirModaleCreerDossier">
+                    <UiIcon name="folder-plus" :size="15" />
+                    <span>Nouveau dossier</span>
+                </button>
+            </div>
+
+            <div class="biblio-folders-grid">
+                <!-- Carte fixe : Toutes mes musiques -->
+                <button
+                    type="button"
+                    class="fixed-folder-card"
+                    :class="{ 'is-active': dossierSelectionneId === null }"
+                    @click="dossierSelectionneId = null"
+                >
+                    <span class="fixed-folder-icon">
+                        <UiIcon name="disc" :size="17" />
+                    </span>
+                    <span class="fixed-folder-meta">
+                        <strong>Toutes mes musiques</strong>
+                        <span>{{ pistes.length }} piste{{ pistes.length > 1 ? 's' : '' }}</span>
+                    </span>
+                </button>
+
+                <!-- Cartes fixes et homogènes pour chaque dossier manuel -->
+                <button
+                    v-for="dossier in dossiers"
+                    :key="dossier.id"
+                    type="button"
+                    class="fixed-folder-card"
+                    :class="{ 'is-active': dossierSelectionneId === dossier.id }"
+                    @click="dossierSelectionneId = dossier.id"
+                >
+                    <span class="fixed-folder-icon">
+                        <UiIcon name="folder" :size="17" />
+                    </span>
+                    <span class="fixed-folder-meta">
+                        <strong>{{ dossier.nom }}</strong>
+                        <span>{{ compteurPistesParDossier.get(dossier.id) || 0 }} piste{{ (compteurPistesParDossier.get(dossier.id) || 0) > 1 ? 's' : '' }}</span>
+                    </span>
+                </button>
+            </div>
+
+            <!-- Barre de gestion du dossier actif (Renommer / Supprimer sans toucher aux fichiers) -->
+            <div v-if="dossierActifObjet" class="active-folder-bar">
+                <div style="display: flex; align-items: center; gap: 9px; min-width: 0;">
+                    <UiIcon name="folder" :size="17" style="color: #FFC04D; flex-shrink: 0;" />
+                    <div style="min-width: 0;">
+                        <strong style="color: #FAF6F0; font-size: 0.92rem;">{{ dossierActifObjet.nom }}</strong>
+                        <span style="display: block; font-size: 0.75rem; color: #9FB2BF;">
+                            Retirer un titre ou supprimer ce dossier ne supprime jamais le fichier de votre bibliothèque.
+                        </span>
+                    </div>
+                </div>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button
+                        v-if="pistesFiltrees.length > 0"
+                        type="button"
+                        class="mini-pill-btn"
+                        @click="ecouterSelectionCourante"
+                    >
+                        <UiIcon name="play" :size="12" />
+                        <span>Écouter ce dossier</span>
+                    </button>
+                    <button type="button" class="mini-pill-btn" @click="ouvrirModaleRenommerDossier">
+                        <UiIcon name="edit" :size="12" />
+                        <span>Renommer</span>
+                    </button>
+                    <button type="button" class="mini-pill-btn is-danger" @click="supprimerDossierActif">
+                        <UiIcon name="trash" :size="12" />
+                        <span>Supprimer le dossier</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
         <!-- RECHERCHE INSTANTANÉE + FILTRES + LISTE PAGINÉE LÉGÈRE -->
         <div ref="listeTopRef"></div>
 
@@ -732,7 +1315,7 @@ const iconeVisibilite = (vis) => {
                 <input
                     v-model="rechercheBiblio"
                     type="text"
-                    :placeholder="`Rechercher un morceau parmi vos ${pistes.length} titres...`"
+                    :placeholder="dossierActifObjet ? `Rechercher dans « ${dossierActifObjet.nom} »...` : `Rechercher un morceau parmi vos ${pistes.length} titres...`"
                     class="biblio-search-input"
                 >
                 <button
@@ -772,6 +1355,15 @@ const iconeVisibilite = (vis) => {
                     >
                         Privées ({{ nbPrivees }})
                     </button>
+                    <button
+                        v-if="estPremium && nbExExclusYoutube > 0"
+                        type="button"
+                        class="seg-btn"
+                        :class="{ 'is-active': filtreVisibilite === 'youtube' }"
+                        @click="filtreVisibilite = 'youtube'"
+                    >
+                        YouTube ({{ nbExExclusYoutube }})
+                    </button>
                 </div>
 
                 <div class="biblio-per-page">
@@ -794,21 +1386,68 @@ const iconeVisibilite = (vis) => {
             <ul v-else-if="pistesPaginees.length > 0" style="list-style: none; padding: 0; margin: 0;">
                 <li v-for="piste in pistesPaginees" :key="piste.id" class="track-item">
                     <div class="track-item-main">
-                        <div class="track-item-icon">
-                            <UiIcon :name="iconeVisibilite(piste.visibilite)" :size="16" />
-                        </div>
+                        <button
+                            type="button"
+                            class="track-item-icon track-play-btn"
+                            :class="{ 'is-playing': player.currentTrack?.id === piste.id && player.isPlaying }"
+                            @click="ecouterPisteMaintenant(piste)"
+                            :title="player.currentTrack?.id === piste.id && player.isPlaying ? 'Mettre en pause' : 'Écouter ce morceau'"
+                        >
+                            <UiIcon
+                                :name="player.currentTrack?.id === piste.id && player.isPlaying ? 'pause' : 'play'"
+                                :size="14"
+                            />
+                        </button>
                         <div style="min-width: 0; flex: 1;">
-                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
                                 <span class="track-title-text">{{ piste.nom }}</span>
                                 <CertifiedStamp :artiste="piste.artisteCertifie" compact />
+                                <!-- Pastille Dispo sur YouTube strictement réservée aux membres Premium -->
+                                <a
+                                    v-if="estPremium && piste.youtubeDetecte && sanitiserUrlExterne(piste.youtubeUrl)"
+                                    :href="sanitiserUrlExterne(piste.youtubeUrl)"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="yt-track-pill"
+                                    :title="piste.youtubeTitre ? `Sortie YouTube : ${piste.youtubeTitre}` : 'Voir sur YouTube'"
+                                >
+                                    <UiIcon name="youtube-play" :size="11" />
+                                    <span>Dispo sur YouTube</span>
+                                    <UiIcon name="external-link" :size="10" />
+                                </a>
+                                <span v-else-if="estPremium && piste.youtubeDetecte" class="yt-track-pill">
+                                    <UiIcon name="youtube-play" :size="11" />
+                                    <span>Dispo sur YouTube</span>
+                                </span>
                             </div>
-                            <div class="mono" style="color: var(--text-muted); font-size: 0.73rem; margin-top: 3px;">
-                                {{ piste.date }}<template v-if="piste.tailleMo"> · {{ piste.tailleMo }} Mo</template>
+
+                            <div class="track-sub-meta">
+                                <span class="mono">{{ piste.date }}<template v-if="piste.tailleMo"> · {{ piste.tailleMo }} Mo</template></span>
+                                <span
+                                    v-for="did in (piste.dossiersIds || [])"
+                                    :key="did"
+                                    class="track-folder-chip"
+                                >
+                                    <UiIcon name="folder" :size="10" />
+                                    <span>{{ mapNomsDossiers.get(did) }}</span>
+                                </span>
                             </div>
                         </div>
                     </div>
 
                     <div class="track-item-controls">
+                        <!-- Bouton Premium 1 clic « Supprimer cette ex-exclu » si détectée sur YouTube -->
+                        <button
+                            v-if="estPremium && piste.youtubeDetecte"
+                            type="button"
+                            @click="supprimerUneExExcluYoutube(piste)"
+                            class="btn btn-danger-soft"
+                            style="min-height: 38px; padding: 8px 12px !important; font-size: 0.8rem !important;"
+                        >
+                            <UiIcon name="trash" :size="14" />
+                            <span>Supprimer cette ex-exclu</span>
+                        </button>
+
                         <select
                             :value="piste.visibilite"
                             @change="(e) => changerVisibilitePiste(piste, e.target.value)"
@@ -819,17 +1458,54 @@ const iconeVisibilite = (vis) => {
                             <option value="cachee">Privée (cachée)</option>
                         </select>
 
-                        <div style="display: flex; gap: 6px;">
-                            <button @click="creerLienTransfert(piste)" class="btn btn-ghost" style="min-height: 38px; padding: 8px 12px !important; font-size: 0.82rem !important;" title="Créer un lien direct">
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                            <!-- Ajouter à la suite -->
+                            <button
+                                type="button"
+                                @click="ajouterPisteALaSuite(piste)"
+                                class="btn btn-ghost"
+                                style="min-height: 38px; padding: 8px 11px !important; font-size: 0.8rem !important;"
+                                title="Ajouter à la suite (joue juste après le titre en cours)"
+                            >
+                                <UiIcon name="list-plus" :size="15" />
+                                <span class="hide-sm">À la suite</span>
+                            </button>
+
+                            <!-- Affectation multi-dossiers -->
+                            <button
+                                type="button"
+                                @click="ouvrirRangementMultiDossiers(piste)"
+                                class="btn btn-ghost"
+                                style="min-height: 38px; padding: 8px 11px !important; font-size: 0.8rem !important;"
+                                title="Ranger dans un ou plusieurs dossiers"
+                            >
+                                <UiIcon name="folder-plus" :size="15" />
+                                <span v-if="(piste.dossiersIds || []).length > 0" class="mono">{{ piste.dossiersIds.length }}</span>
+                            </button>
+
+                            <!-- Retirer uniquement du dossier courant si on consulte un dossier -->
+                            <button
+                                v-if="dossierSelectionneId !== null"
+                                type="button"
+                                @click="retirerDuDossierCourantSeulement(piste)"
+                                class="btn btn-ghost"
+                                style="min-height: 38px; padding: 8px 11px !important; font-size: 0.8rem !important;"
+                                title="Retirer de ce dossier uniquement (conserve le fichier dans votre bibliothèque)"
+                            >
+                                <UiIcon name="x" :size="14" />
+                                <span class="hide-sm">Retirer du dossier</span>
+                            </button>
+
+                            <button @click="creerLienTransfert(piste)" class="btn btn-ghost" style="min-height: 38px; padding: 8px 11px !important; font-size: 0.8rem !important;" title="Créer un lien direct">
                                 <UiIcon name="link" :size="14" />
-                                <span>Lien</span>
+                                <span class="hide-sm">Lien</span>
                             </button>
 
                             <button @click="telechargerFichier(piste)" class="btn btn-ghost" style="min-height: 38px; padding: 8px 11px !important;" title="Télécharger">
                                 <UiIcon name="download" :size="15" />
                             </button>
 
-                            <button @click="supprimerPiste(piste)" class="btn btn-danger-soft" style="min-height: 38px; padding: 8px 11px !important;" title="Supprimer">
+                            <button @click="supprimerPiste(piste)" class="btn btn-danger-soft" style="min-height: 38px; padding: 8px 11px !important;" title="Supprimer de la bibliothèque">
                                 <UiIcon name="trash" :size="15" />
                             </button>
                         </div>
@@ -838,10 +1514,15 @@ const iconeVisibilite = (vis) => {
             </ul>
 
             <div v-else-if="pistes.length > 0" style="text-align: center; color: var(--text-muted); padding: 36px 16px; font-size: 0.9rem;">
-                Aucun morceau ne correspond à votre recherche « {{ rechercheBiblio }} ».
+                <template v-if="dossierActifObjet && !rechercheBiblio && filtreVisibilite === 'toutes'">
+                    Ce dossier ne contient encore aucun morceau. Utilisez le bouton de dossier sur n'importe quelle musique pour l'y ranger.
+                </template>
+                <template v-else>
+                    Aucun morceau ne correspond aux filtres sélectionnés.
+                </template>
                 <div style="margin-top: 12px;">
-                    <button type="button" class="btn btn-ghost" @click="rechercheBiblio = ''; filtreVisibilite = 'toutes'">
-                        Réinitialiser les filtres
+                    <button type="button" class="btn btn-ghost" @click="rechercheBiblio = ''; filtreVisibilite = 'toutes'; dossierSelectionneId = null">
+                        Afficher toutes mes musiques
                     </button>
                 </div>
             </div>
@@ -898,7 +1579,7 @@ const iconeVisibilite = (vis) => {
     justify-content: space-between;
     gap: 16px;
     flex-wrap: wrap;
-    margin-bottom: 22px;
+    margin-bottom: 20px;
 }
 
 .biblio-top-header h1 {
@@ -915,6 +1596,222 @@ const iconeVisibilite = (vis) => {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
+}
+
+/* BANDEAU PREMIUM SCANNER YOUTUBE */
+.yt-cleanup-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 15px 18px;
+    margin-bottom: 18px;
+    border-radius: 16px;
+    background:
+        radial-gradient(circle at 0% 50%, rgba(255, 90, 95, 0.14), transparent 60%),
+        var(--bg-surface);
+    border: 1px solid rgba(255, 90, 95, 0.34);
+}
+
+.yt-cleanup-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex: 1;
+}
+
+.yt-cleanup-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.yt-track-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 90, 95, 0.15);
+    border: 1px solid rgba(255, 90, 95, 0.38);
+    color: #FF8589;
+    font-size: 0.69rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+/* SECTION DOSSIERS FIXES ET HOMOGÈNES */
+.biblio-folders-section {
+    margin-bottom: 18px;
+}
+
+.biblio-folders-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.biblio-folders-head h2 {
+    font-size: 1.02rem;
+    margin: 0;
+}
+
+.biblio-folders-head span {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+
+.biblio-folders-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+    gap: 10px;
+}
+
+.fixed-folder-card {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    min-width: 0;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.fixed-folder-card:hover {
+    border-color: var(--border-strong);
+}
+
+.fixed-folder-card.is-active {
+    background: linear-gradient(135deg, rgba(255, 107, 71, 0.14), rgba(255, 165, 59, 0.08));
+    border-color: rgba(255, 176, 77, 0.48);
+}
+
+.fixed-folder-icon {
+    width: 35px;
+    height: 35px;
+    border-radius: 10px;
+    background: rgba(255, 152, 63, 0.12);
+    border: 1px solid rgba(255, 152, 63, 0.24);
+    color: #FFC04D;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.fixed-folder-card.is-active .fixed-folder-icon {
+    background: var(--accent-sunset-grad);
+    border-color: transparent;
+    color: #FFFFFF;
+}
+
+.fixed-folder-meta {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.fixed-folder-meta strong {
+    font-size: 0.87rem;
+    font-weight: 700;
+    color: #FAF6F0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fixed-folder-meta span {
+    font-size: 0.74rem;
+    color: #9FB2BF;
+}
+
+.active-folder-bar {
+    margin-top: 10px;
+    padding: 11px 14px;
+    border-radius: 12px;
+    background: rgba(255, 152, 63, 0.07);
+    border: 1px solid rgba(255, 192, 77, 0.24);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+/* MODALE MULTI-DOSSIERS */
+.multi-folders-checklist {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    max-height: 240px;
+    overflow-y: auto;
+}
+
+.folder-check-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.folder-check-row.is-checked {
+    border-color: rgba(21, 203, 184, 0.42);
+    background: rgba(21, 203, 184, 0.1);
+}
+
+.folder-native-cb {
+    display: none;
+}
+
+.folder-check-box {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: 1.5px solid var(--border-strong);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #04221F;
+    flex-shrink: 0;
+}
+
+.folder-check-row.is-checked .folder-check-box {
+    background: var(--accent-lagoon-grad);
+    border-color: transparent;
+}
+
+.folder-check-name {
+    flex: 1;
+    min-width: 0;
+    color: #FAF6F0;
+    font-size: 0.87rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.folder-check-count {
+    font-size: 0.74rem;
+    color: #9FB2BF;
 }
 
 .upload-area.is-dragging {
@@ -977,7 +1874,7 @@ const iconeVisibilite = (vis) => {
 }
 
 .mini-pill-btn {
-    padding: 5px 10px;
+    padding: 6px 10px;
     border-radius: 8px;
     border: 1px solid var(--border-subtle);
     background: rgba(255, 255, 255, 0.04);
@@ -986,6 +1883,9 @@ const iconeVisibilite = (vis) => {
     font-size: 0.75rem;
     font-weight: 600;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     transition: all 0.14s ease;
 }
 
@@ -1339,14 +2239,30 @@ const iconeVisibilite = (vis) => {
 .track-item-icon {
     width: 36px;
     height: 36px;
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
-    color: var(--text-secondary);
+    color: var(--text-primary);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+}
+
+.track-play-btn {
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.track-play-btn:hover {
+    border-color: rgba(255, 176, 77, 0.45);
+    color: #FFC04D;
+}
+
+.track-play-btn.is-playing {
+    background: var(--accent-lagoon-grad);
+    border-color: transparent;
+    color: #04221F;
 }
 
 .track-title-text {
@@ -1354,6 +2270,29 @@ const iconeVisibilite = (vis) => {
     font-weight: 500;
     font-size: 0.92rem;
     word-break: break-word;
+}
+
+.track-sub-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+    color: var(--text-muted);
+    font-size: 0.73rem;
+}
+
+.track-folder-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(255, 152, 63, 0.1);
+    border: 1px solid rgba(255, 152, 63, 0.22);
+    color: #FFC04D;
+    font-size: 0.69rem;
+    font-weight: 600;
 }
 
 .track-item-controls {
@@ -1365,10 +2304,10 @@ const iconeVisibilite = (vis) => {
 
 .track-vis-select {
     width: auto;
-    min-width: 195px;
+    min-width: 190px;
     min-height: 38px;
     padding: 7px 32px 7px 11px;
-    font-size: 0.82rem !important;
+    font-size: 0.81rem !important;
 }
 
 @media (max-width: 720px) {
@@ -1378,6 +2317,21 @@ const iconeVisibilite = (vis) => {
 
     .biblio-header-controls .btn {
         flex: 1;
+    }
+
+    .biblio-folders-grid {
+        display: flex;
+        overflow-x: auto;
+        padding-bottom: 4px;
+        scrollbar-width: none;
+    }
+
+    .biblio-folders-grid::-webkit-scrollbar {
+        display: none;
+    }
+
+    .fixed-folder-card {
+        flex: 0 0 185px;
     }
 
     .batch-toolbar {
@@ -1399,6 +2353,10 @@ const iconeVisibilite = (vis) => {
     .track-vis-select {
         flex: 1;
         min-width: 0;
+    }
+
+    .hide-sm {
+        display: none;
     }
 }
 </style>

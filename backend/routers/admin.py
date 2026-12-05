@@ -17,6 +17,7 @@ import migrations
 import models
 import schemas
 import storage
+import youtube_scanner
 from core import (
     ALGORITHM,
     DOSSIER_FINGERPRINTS,
@@ -196,39 +197,84 @@ def obtenir_donnees_admin(admin: models.Utilisateur = Depends(get_admin_actuel),
     utilisateurs = db.query(models.Utilisateur).order_by(models.Utilisateur.date_creation.desc()).all()
     fichiers_uniques = db.query(models.FichierAudio).order_by(models.FichierAudio.date_creation.desc()).all()
     possessions = db.query(models.EntreeBibliotheque).all()
+    dossiers_tous = db.query(models.DossierBibliotheque).all()
     echanges = db.query(models.Echange).order_by(models.Echange.date_creation.desc()).all()
+    propositions_acceptees = (
+        db.query(models.PropositionQuete, models.Quete.createur_id)
+        .join(models.Quete, models.Quete.id == models.PropositionQuete.quete_id)
+        .filter(models.PropositionQuete.statut == "acceptee")
+        .all()
+    )
     transferts = db.query(models.Transfert).order_by(models.Transfert.date_creation.desc()).all()
     quetes = db.query(models.Quete).order_by(models.Quete.date_creation.desc()).all()
     signalements = db.query(models.Signalement).order_by(models.Signalement.date_creation.desc()).all()
 
     users_dict = {u.id: u.pseudo for u in utilisateurs}
+    admins_ids = {u.id for u in utilisateurs if u.est_admin}
     fichiers_dict = {f.id: f.nom_original for f in fichiers_uniques}
     echanges_dict = {e.id: e.code for e in echanges}
 
     possesseurs_par_fichier = {}
+    nb_musiques_par_user = {}
     for pos in possessions:
         possesseurs_par_fichier.setdefault(pos.fichier_id, []).append(users_dict.get(pos.utilisateur_id, "Inconnu"))
+        nb_musiques_par_user[pos.utilisateur_id] = nb_musiques_par_user.get(pos.utilisateur_id, 0) + 1
 
-    nb_djs_inscrits = sum(1 for u in utilisateurs if not u.est_invite)
+    nb_dossiers_par_user = {}
+    for d in dossiers_tous:
+        nb_dossiers_par_user[d.utilisateur_id] = nb_dossiers_par_user.get(d.utilisateur_id, 0) + 1
+
+    nb_echanges_par_user = {}
+    for e in echanges:
+        if e.statut != "termine":
+            continue
+        est_avec_admin = (e.createur_id in admins_ids) or (e.invite_id in admins_ids)
+        for uid in (e.createur_id, e.invite_id):
+            if not uid:
+                continue
+            if uid in admins_ids or not est_avec_admin:
+                nb_echanges_par_user[uid] = nb_echanges_par_user.get(uid, 0) + 1
+
+    for prop, quete_createur_id in propositions_acceptees:
+        for uid in (quete_createur_id, prop.repondant_id):
+            if uid:
+                nb_echanges_par_user[uid] = nb_echanges_par_user.get(uid, 0) + 1
+
+    nb_filleuls_par_user = {}
+    for u in utilisateurs:
+        if not u.est_invite and not u.en_quarantaine and u.parrain_id and u.parrainage_valide:
+            nb_filleuls_par_user[u.parrain_id] = nb_filleuls_par_user.get(u.parrain_id, 0) + 1
+
+    # On exclut volontairement les sessions Invité temporaires de la gestion des membres Admin
+    membres_inscrits = [u for u in utilisateurs if not u.est_invite]
+    nb_djs_inscrits = len(membres_inscrits)
+    nb_premium_actifs = sum(1 for u in membres_inscrits if synchroniser_statut_premium(db, u, commit=False))
+    nb_artistes_verifies = sum(1 for u in membres_inscrits if u.est_artiste)
     nb_quetes_actives = sum(1 for q in quetes if q.statut == "active")
     nb_demandes_artistes = sum(
-        1 for u in utilisateurs if u.statut_demande_artiste == "en_attente" and not u.est_artiste
+        1 for u in membres_inscrits if u.statut_demande_artiste == "en_attente" and not u.est_artiste
     )
     nb_signalements_ouverts = sum(1 for s in signalements if s.statut == "ouvert")
     espace_total_mo = round(sum((f.taille_octets or 0) for f in fichiers_uniques) / (1024 * 1024), 1)
+    nb_chaines_yt = db.query(models.ChaineYoutubeSurveillee).filter(models.ChaineYoutubeSurveillee.active == True).count()
+    nb_exclus_yt = sum(1 for f in fichiers_uniques if f.youtube_detecte)
 
-    artistes_verifies_dict = {u.id: u.pseudo for u in utilisateurs if u.est_artiste}
+    artistes_verifies_dict = {u.id: u.pseudo for u in membres_inscrits if u.est_artiste}
 
     return {
         "stats": {
             "total_utilisateurs": nb_djs_inscrits,
+            "total_premium": nb_premium_actifs,
+            "total_artistes": nb_artistes_verifies,
             "total_pistes": len(fichiers_uniques),
             "espace_total_mo": espace_total_mo,
             "total_echanges": len(echanges),
             "total_transferts": len(transferts),
             "total_quetes_actives": nb_quetes_actives,
             "demandes_artistes_attente": nb_demandes_artistes,
-            "signalements_ouverts": nb_signalements_ouverts
+            "signalements_ouverts": nb_signalements_ouverts,
+            "chaines_youtube_actives": nb_chaines_yt,
+            "exclus_youtube_detectees": nb_exclus_yt,
         },
         "signalements": [
             {
@@ -253,7 +299,7 @@ def obtenir_donnees_admin(admin: models.Utilisateur = Depends(get_admin_actuel),
                 "pseudo": u.pseudo,
                 "email": u.email,
                 "est_admin": bool(u.est_admin),
-                "est_invite": bool(u.est_invite),
+                "est_invite": False,
                 "est_premium": bool(synchroniser_statut_premium(db, u, commit=False)),
                 "premium_permanent": bool(u.premium_permanent or u.est_admin or u.est_artiste),
                 "jours_premium_restants": calculer_jours_premium_restants(u),
@@ -261,8 +307,13 @@ def obtenir_donnees_admin(admin: models.Utilisateur = Depends(get_admin_actuel),
                 "statut_demande_artiste": u.statut_demande_artiste or "aucune",
                 "lien_reseau_artiste": u.lien_reseau_artiste or "",
                 "en_quarantaine": bool(u.en_quarantaine),
+                "nb_musiques": int(nb_musiques_par_user.get(u.id, 0)),
+                "nb_dossiers": int(nb_dossiers_par_user.get(u.id, 0)),
+                "nb_echanges_reussis": int(nb_echanges_par_user.get(u.id, 0)),
+                "nb_filleuls_valides": int(nb_filleuls_par_user.get(u.id, 0)),
+                "date_creation_iso": u.date_creation.isoformat() if u.date_creation else "",
                 "date": str(u.date_creation).split()[0] if u.date_creation else ""
-            } for u in utilisateurs
+            } for u in membres_inscrits
         ],
         "pistes": [
             {
@@ -274,6 +325,10 @@ def obtenir_donnees_admin(admin: models.Utilisateur = Depends(get_admin_actuel),
                 "proprietaire": users_dict.get(f.premier_uploadeur_id, "Inconnu"),
                 "nb_possesseurs": len(possesseurs_par_fichier.get(f.id, [])),
                 "possesseurs": ", ".join(possesseurs_par_fichier.get(f.id, [])) or "Aucun",
+                "youtube_detecte": bool(f.youtube_detecte),
+                "youtube_url": f.youtube_url,
+                "youtube_titre": f.youtube_titre,
+                "youtube_chaine_nom": f.youtube_chaine_nom,
                 "date": str(f.date_creation).split()[0] if f.date_creation else ""
             } for f in fichiers_uniques
         ],
@@ -488,10 +543,24 @@ def sanctionner_arnaqueur_en_un_clic(
 
     if accuse and fids_voles:
         for fid_vole in fids_voles:
+            entrees_accuse_ids = [
+                e.id
+                for e in db.query(models.EntreeBibliotheque)
+                .filter(
+                    models.EntreeBibliotheque.utilisateur_id == accuse.id,
+                    models.EntreeBibliotheque.fichier_id == fid_vole,
+                )
+                .all()
+            ]
+            if entrees_accuse_ids:
+                db.query(models.DossierPiste).filter(
+                    models.DossierPiste.entree_bibliotheque_id.in_(entrees_accuse_ids)
+                ).delete(synchronize_session=False)
+
             nb_del = db.query(models.EntreeBibliotheque).filter(
                 models.EntreeBibliotheque.utilisateur_id == accuse.id,
                 models.EntreeBibliotheque.fichier_id == fid_vole
-            ).delete()
+            ).delete(synchronize_session=False)
             if nb_del > 0:
                 piste_retiree = True
 
@@ -683,7 +752,18 @@ def supprimer_piste_admin(fichier_id: int, admin: models.Utilisateur = Depends(g
     if not fich:
         raise HTTPException(status_code=404, detail="Fichier introuvable.")
 
-    db.query(models.EntreeBibliotheque).filter(models.EntreeBibliotheque.fichier_id == fichier_id).delete()
+    entrees_ids = [
+        e.id
+        for e in db.query(models.EntreeBibliotheque)
+        .filter(models.EntreeBibliotheque.fichier_id == fichier_id)
+        .all()
+    ]
+    if entrees_ids:
+        db.query(models.DossierPiste).filter(
+            models.DossierPiste.entree_bibliotheque_id.in_(entrees_ids)
+        ).delete(synchronize_session=False)
+
+    db.query(models.EntreeBibliotheque).filter(models.EntreeBibliotheque.fichier_id == fichier_id).delete(synchronize_session=False)
     db.query(models.Transfert).filter(models.Transfert.piste_id == fichier_id).delete()
     db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.fichier_id == fichier_id).delete()
     db.query(models.PisteEchange).filter(models.PisteEchange.fichier_id == fichier_id).delete()
@@ -693,6 +773,7 @@ def supprimer_piste_admin(fichier_id: int, admin: models.Utilisateur = Depends(g
     db.query(models.Echange).filter(models.Echange.piste_invite_id == fichier_id).update({"piste_invite_id": None})
     db.query(models.Signalement).filter(models.Signalement.fichier_recu_par_plaignant_id == fichier_id).update({"fichier_recu_par_plaignant_id": None})
     db.query(models.Signalement).filter(models.Signalement.fichier_obtenu_par_accuse_id == fichier_id).update({"fichier_obtenu_par_accuse_id": None})
+    db.query(models.VideoYoutubeScannee).filter(models.VideoYoutubeScannee.fichier_correspondant_id == fichier_id).update({"fichier_correspondant_id": None})
 
     supprimer_fichiers_physiques_coffre(fich)
     db.delete(fich)
@@ -736,4 +817,250 @@ def supprimer_transfert_admin(transfert_id: int, admin: models.Utilisateur = Dep
         compter_references_et_purger_si_orphelin(db, fid)
     db.commit()
     return {"statut": "succès"}
+
+
+# ==========================================
+# BOT SCANNER YOUTUBE (VEILLE CHAÎNES RELAIS — EXCLUSIF PREMIUM)
+# ==========================================
+
+@router.get("/api/admin/youtube-scanner")
+def obtenir_etat_scanner_youtube(
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db),
+):
+    chaines = (
+        db.query(models.ChaineYoutubeSurveillee)
+        .order_by(models.ChaineYoutubeSurveillee.date_ajout.desc())
+        .all()
+    )
+    chaines_dict = {c.id: c.nom for c in chaines}
+
+    videos = (
+        db.query(models.VideoYoutubeScannee)
+        .order_by(models.VideoYoutubeScannee.date_scan.desc())
+        .limit(40)
+        .all()
+    )
+    fichiers_ids = {v.fichier_correspondant_id for v in videos if v.fichier_correspondant_id}
+    fichiers_map = {}
+    if fichiers_ids:
+        fichiers_map = {
+            f.id: f.nom_original
+            for f in db.query(models.FichierAudio)
+            .filter(models.FichierAudio.id.in_(fichiers_ids))
+            .all()
+        }
+
+    fichiers_detectes = (
+        db.query(models.FichierAudio)
+        .filter(models.FichierAudio.youtube_detecte == True)
+        .order_by(models.FichierAudio.youtube_date_detection.desc())
+        .all()
+    )
+
+    return {
+        "etat_scanner": youtube_scanner.ETAT_SCANNER,
+        "chaines": [
+            {
+                "id": c.id,
+                "nom": c.nom,
+                "url_chaine": c.url_chaine,
+                "active": bool(c.active),
+                "derniere_verification": (
+                    c.derniere_verification.strftime("%d/%m/%Y %H:%M")
+                    if c.derniere_verification
+                    else None
+                ),
+                "nb_videos_scannees": int(c.nb_videos_scannees or 0),
+                "nb_exclus_detectees": int(c.nb_exclus_detectees or 0),
+                "derniere_erreur": c.derniere_erreur,
+            }
+            for c in chaines
+        ],
+        "exclus_detectees": [
+            {
+                "fichier_id": f.id,
+                "nom_fichier": f.nom_original,
+                "youtube_titre": f.youtube_titre or f.nom_original,
+                "youtube_url": f.youtube_url,
+                "youtube_chaine_nom": f.youtube_chaine_nom or "YouTube",
+                "date_detection": (
+                    f.youtube_date_detection.strftime("%d/%m/%Y %H:%M")
+                    if f.youtube_date_detection
+                    else ""
+                ),
+            }
+            for f in fichiers_detectes
+        ],
+        "historique_videos": [
+            {
+                "id": v.id,
+                "video_id": v.video_id,
+                "chaine_nom": chaines_dict.get(v.chaine_id, "Analyse directe") if v.chaine_id else "Analyse directe",
+                "titre_youtube": v.titre_youtube,
+                "url_youtube": v.url_youtube,
+                "correspondance": v.fichier_correspondant_id is not None,
+                "nom_fichier_coffre": fichiers_map.get(v.fichier_correspondant_id) if v.fichier_correspondant_id else None,
+                "score_confiance": round(float(v.score_confiance or 0.0) * 100, 1),
+                "date_scan": v.date_scan.strftime("%d/%m/%Y %H:%M") if v.date_scan else "",
+            }
+            for v in videos
+        ],
+    }
+
+
+@router.post("/api/admin/youtube-scanner/chaines")
+def ajouter_chaine_youtube_surveillee(
+    donnees: schemas.ChaineYoutubeCreateRequest,
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db),
+):
+    nom_propre = (donnees.nom or "").strip()
+    if not nom_propre:
+        raise HTTPException(
+            status_code=400,
+            detail="Veuillez indiquer le nom de la chaîne relais (ex. Mooz Vibes, Polynesian Vibes).",
+        )
+    if len(nom_propre) > 140:
+        raise HTTPException(status_code=400, detail="Nom de chaîne trop long.")
+
+    try:
+        url_norm = youtube_scanner.normaliser_url_chaine_youtube(donnees.url_chaine)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+
+    deja = (
+        db.query(models.ChaineYoutubeSurveillee)
+        .filter(models.ChaineYoutubeSurveillee.url_chaine == url_norm)
+        .first()
+    )
+    if deja:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cette chaîne YouTube est déjà surveillée sous le nom « {deja.nom} ».",
+        )
+
+    nouvelle = models.ChaineYoutubeSurveillee(
+        nom=nom_propre,
+        url_chaine=url_norm,
+        active=True,
+    )
+    db.add(nouvelle)
+    db.commit()
+    db.refresh(nouvelle)
+    return {
+        "statut": "succès",
+        "id": nouvelle.id,
+        "nom": nouvelle.nom,
+        "url_chaine": nouvelle.url_chaine,
+        "message": f"Chaîne « {nouvelle.nom} » ajoutée à la veille automatique.",
+    }
+
+
+@router.put("/api/admin/youtube-scanner/chaines/{chaine_id}")
+def basculer_chaine_youtube_surveillee(
+    chaine_id: int,
+    donnees: schemas.ChaineYoutubeToggleRequest,
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db),
+):
+    chaine = (
+        db.query(models.ChaineYoutubeSurveillee)
+        .filter(models.ChaineYoutubeSurveillee.id == chaine_id)
+        .first()
+    )
+    if not chaine:
+        raise HTTPException(status_code=404, detail="Chaîne YouTube introuvable.")
+
+    chaine.active = bool(donnees.active)
+    db.commit()
+    return {"statut": "succès", "active": bool(chaine.active)}
+
+
+@router.delete("/api/admin/youtube-scanner/chaines/{chaine_id}")
+def supprimer_chaine_youtube_surveillee(
+    chaine_id: int,
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db),
+):
+    chaine = (
+        db.query(models.ChaineYoutubeSurveillee)
+        .filter(models.ChaineYoutubeSurveillee.id == chaine_id)
+        .first()
+    )
+    if not chaine:
+        raise HTTPException(status_code=404, detail="Chaîne YouTube introuvable.")
+
+    db.query(models.VideoYoutubeScannee).filter(
+        models.VideoYoutubeScannee.chaine_id == chaine.id
+    ).update({"chaine_id": None}, synchronize_session=False)
+    db.delete(chaine)
+    db.commit()
+    return {"statut": "succès", "message": "Chaîne retirée de la surveillance."}
+
+
+@router.post("/api/admin/youtube-scanner/lancer")
+def lancer_analyse_youtube_admin(
+    donnees: Optional[schemas.LancerScanYoutubeRequest] = Body(default=None),
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db),
+):
+    try:
+        bilan = youtube_scanner.executer_scan_youtube(
+            db=db,
+            url_video_test=(donnees.url_video_test if donnees else None),
+            nom_chaine_test=(donnees.nom_chaine_test if donnees else None),
+            limite_par_chaine=(donnees.limite_par_chaine if donnees else 5),
+        )
+        return bilan
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
+    except Exception as err:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Erreur lors de l'analyse YouTube : {str(err)[:200]}",
+        )
+
+
+@router.put("/api/admin/pistes/{fichier_id}/youtube-statut")
+def modifier_statut_youtube_piste_admin(
+    fichier_id: int,
+    detecte: bool = Body(..., embed=True),
+    youtube_url: Optional[str] = Body(default=None, embed=True),
+    youtube_titre: Optional[str] = Body(default=None, embed=True),
+    youtube_chaine_nom: Optional[str] = Body(default=None, embed=True),
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db),
+):
+    fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == fichier_id).first()
+    if not fich:
+        raise HTTPException(status_code=404, detail="Fichier audio introuvable.")
+
+    if detecte:
+        url_yt_sure = (
+            core.valider_url_externe_sure(youtube_url, max_len=400)
+            if youtube_url
+            else (fich.youtube_url or "https://www.youtube.com")
+        )
+        nb_notifies = youtube_scanner.marquer_fichier_sorti_sur_youtube_et_notifier_premium(
+            db=db,
+            fichier_audio=fich,
+            url_youtube=url_yt_sure or "https://www.youtube.com",
+            titre_youtube=youtube_titre or fich.youtube_titre or fich.nom_original,
+            nom_chaine=youtube_chaine_nom or fich.youtube_chaine_nom or "YouTube",
+        )
+        db.commit()
+        return {
+            "statut": "succès",
+            "youtube_detecte": True,
+            "notifications_premium": nb_notifies,
+        }
+    else:
+        fich.youtube_detecte = False
+        fich.youtube_url = None
+        fich.youtube_titre = None
+        fich.youtube_chaine_nom = None
+        fich.youtube_date_detection = None
+        db.commit()
+        return {"statut": "succès", "youtube_detecte": False}
 

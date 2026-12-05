@@ -1,11 +1,13 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { RouterLink, useRouter, useRoute } from 'vue-router'
+import { usePlayerStore } from '../stores/player'
 import { showToast } from '../utils/toast'
 import UiIcon from './UiIcon.vue'
 
 const router = useRouter()
 const route = useRoute()
+const player = usePlayerStore()
 
 const isLoggedIn = ref(false)
 const pseudo = ref('')
@@ -165,6 +167,7 @@ const gererClicExterieur = (event) => {
 }
 
 const deconnexion = () => {
+    player.stopAndReset()
     localStorage.removeItem('token')
     localStorage.removeItem('pseudo')
     isLoggedIn.value = false
@@ -229,6 +232,10 @@ onUnmounted(() => {
                     <RouterLink to="/amis" class="desktop-nav-link" :class="{ 'is-active': estSurAmis }">
                         <span>Amis</span>
                         <span v-if="amisNonLus > 0" class="nav-inline-pill">{{ amisNonLus > 9 ? '9+' : amisNonLus }}</span>
+                    </RouterLink>
+                    <RouterLink to="/lecteur" class="desktop-nav-link" :class="{ 'is-active': route.path === '/lecteur' }">
+                        <UiIcon name="headphones" :size="14" />
+                        <span>Lecteur</span>
                     </RouterLink>
                     <RouterLink to="/bibliotheque" class="desktop-nav-link" :class="{ 'is-active': route.path === '/bibliotheque' }">
                         Bibliothèque
@@ -321,6 +328,10 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="account-menu-list">
+                                    <RouterLink to="/profil" class="account-menu-item">
+                                        <UiIcon name="user" :size="15" />
+                                        <span>Mon espace Profil</span>
+                                    </RouterLink>
                                     <RouterLink to="/premium" class="account-menu-item" style="color: #FFC04D;">
                                         <UiIcon name="gift" :size="15" style="color: #FFC04D;" />
                                         <span>Premium & Parrainage</span>
@@ -371,6 +382,11 @@ onUnmounted(() => {
                     <span>Explorer</span>
                 </RouterLink>
 
+                <RouterLink to="/lecteur" class="mobile-tab" :class="{ 'is-active': route.path === '/lecteur' }">
+                    <UiIcon name="headphones" :size="19" />
+                    <span>Lecteur</span>
+                </RouterLink>
+
                 <RouterLink to="/amis" class="mobile-tab" :class="{ 'is-active': estSurAmis }">
                     <span class="mobile-tab-icon-wrap">
                         <UiIcon name="message-square" :size="19" />
@@ -384,15 +400,6 @@ onUnmounted(() => {
                 <RouterLink to="/bibliotheque" class="mobile-tab" :class="{ 'is-active': route.path === '/bibliotheque' }">
                     <UiIcon name="disc" :size="19" />
                     <span>Bibliothèque</span>
-                </RouterLink>
-
-                <RouterLink
-                    to="/profil"
-                    class="mobile-tab"
-                    :class="{ 'is-active': estSurProfilOuSecondaire || route.path.startsWith('/espace-artiste') }"
-                >
-                    <UiIcon :name="isArtiste ? 'badge-check' : 'user'" :size="19" />
-                    <span>{{ isArtiste ? 'Profil' : 'Profil' }}</span>
                 </RouterLink>
             </template>
 

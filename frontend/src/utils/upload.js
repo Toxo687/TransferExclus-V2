@@ -2,12 +2,23 @@ const API_URL = ''
 export const MAX_UPLOAD_MB = 100
 export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 
+const EXTENSIONS_DANGEREUSES = new Set([
+    'exe', 'dll', 'bat', 'cmd', 'ps1', 'vbs', 'vbe', 'js', 'jse', 'mjs', 'cjs',
+    'wsf', 'wsh', 'scr', 'pif', 'com', 'msi', 'msp', 'hta', 'cpl', 'jar', 'apk',
+    'sh', 'bash', 'php', 'phtml', 'py', 'rb', 'pl', 'cgi', 'asp', 'aspx', 'jsp',
+    'html', 'htm', 'xhtml', 'svg', 'xml', 'swf', 'lnk', 'reg'
+])
+
 export function validerFichierAudio(fichier) {
     if (!fichier) {
         return "Veuillez sélectionner un fichier audio."
     }
     const extensionsValides = ['.mp3', '.wav', '.flac', '.m4a', '.aac']
-    const nomMinuscule = fichier.name.toLowerCase()
+    const nomMinuscule = String(fichier.name || '').toLowerCase()
+    const segments = nomMinuscule.split('.').filter(Boolean)
+    if (segments.length >= 2 && segments.slice(1).some(seg => EXTENSIONS_DANGEREUSES.has(seg))) {
+        return "Fichier refusé pour raisons de sécurité (extension exécutable ou script détectée)."
+    }
     if (!extensionsValides.some(ext => nomMinuscule.endsWith(ext))) {
         return "Format non autorisé. MP3, WAV, FLAC, M4A et AAC uniquement."
     }

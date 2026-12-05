@@ -1,0 +1,15 @@
+# Secrets & environnement
+.env
+backend/.env
+backend/.jwt_secret
+
+# Dépendances & builds
+backend/venv/
+backend/__pycache__/
+**/__pycache__/
+*.pyc
+frontend/node_modules/
+frontend/dist/
+
+# Fichiers médias locaux
+backend/uploads/

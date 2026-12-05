@@ -13,8 +13,140 @@ import core
 import models
 
 
+EXTENSIONS_AUDIO_AUTORISEES = {".mp3", ".wav", ".flac", ".m4a", ".aac"}
+
+# Extensions exécutables / scripts bloquées PARTOUT dans le nom (ex: musique.mp3.exe, virus.exe.mp3, xss.html.mp3)
+EXTENSIONS_DANGEREUSES = {
+    "exe", "dll", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "mjs", "cjs",
+    "wsf", "wsh", "scr", "pif", "com", "msi", "msp", "hta", "cpl", "jar", "apk",
+    "sh", "bash", "zsh", "php", "phtml", "py", "rb", "pl", "cgi", "asp", "aspx",
+    "jsp", "html", "htm", "xhtml", "svg", "xml", "swf", "lnk", "reg",
+}
+
+SIGNATURES_BINAIRES_INTERDITES = (
+    b"MZ",                  # Exécutable Windows PE (.exe / .dll)
+    b"\x7fELF",             # Exécutable Linux ELF
+    b"\xfe\xed\xfa\xce",    # Mach-O 32-bit
+    b"\xce\xfa\xed\xfe",    # Mach-O 32-bit LE
+    b"\xfe\xed\xfa\xcf",    # Mach-O 64-bit
+    b"\xcf\xfa\xed\xfe",    # Mach-O 64-bit LE
+    b"\xca\xfe\xba\xbe",    # Mach-O / Java class
+    b"PK\x03\x04",          # Archive ZIP / JAR / APK / DOCX
+    b"%PDF-",               # Document PDF
+    b"#!",                  # Script shell / Python shebang
+    b"Rar!\x1a\x07",        # Archive RAR
+    b"7z\xbc\xaf\x27\x1c",  # Archive 7z
+)
+
+
+def verifier_nom_fichier_securise(nom_brut: str) -> Tuple[str, str]:
+    """
+    Valide strictement le nom d'un fichier audio uploadé :
+    - Refuse octets nuls, traversées de chemin (`..`, `/`, `\\`) et caractères de contrôle.
+    - Refuse toute double extension exécutable/script (`musique.mp3.exe`, `malware.exe.mp3`, `xss.html.mp3`).
+    - Vérifie que l'extension finale réelle fait partie de la liste blanche audio.
+    """
+    brut = str(nom_brut or "")
+    if "\x00" in brut or "\r" in brut or "\n" in brut:
+        raise HTTPException(status_code=400, detail="Nom de fichier invalide.")
+    if ".." in brut or "/" in brut or "\\" in brut:
+        # On extrait le basename uniquement si c'est un chemin navigateur classique, tout en refusant '..'
+        if ".." in brut:
+            raise HTTPException(status_code=400, detail="Nom de fichier non autorisé.")
+
+    nom_propre = nettoyer_nom_premier_upload(brut)
+    # Supprime les guillemets / chevrons / caractères dangereux pour Content-Disposition
+    nom_propre = re.sub(r'[<>"\x00-\x1f\x7f]', "", nom_propre).strip()
+    if not nom_propre or len(nom_propre) > 220:
+        raise HTTPException(status_code=400, detail="Nom de fichier invalide ou trop long.")
+
+    segments = [seg.lower() for seg in nom_propre.split(".") if seg]
+    if len(segments) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Format non autorisé. MP3, WAV, FLAC, M4A et AAC uniquement.",
+        )
+
+    for seg in segments[1:]:
+        if seg in EXTENSIONS_DANGEREUSES:
+            raise HTTPException(
+                status_code=400,
+                detail="Fichier bloqué pour raisons de sécurité (extension exécutable ou script détectée).",
+            )
+
+    ext = "." + segments[-1]
+    if ext not in EXTENSIONS_AUDIO_AUTORISEES:
+        raise HTTPException(
+            status_code=400,
+            detail="Format non autorisé. MP3, WAV, FLAC, M4A et AAC uniquement.",
+        )
+
+    return nom_propre, ext
+
+
+def verifier_signature_binaire_audio(chemin_fichier: str, ext: str):
+    """
+    Inspecte les vrais octets d'en-tête (Magic Bytes) du fichier sur disque :
+    - Bloque immédiatement un exécutable (.exe/.elf), une archive (.zip/.apk) ou du HTML/JS renommé en `.mp3`.
+    - Vérifie que la signature binaire réelle correspond bien à un conteneur audio valide.
+    """
+    try:
+        with open(chemin_fichier, "rb") as f:
+            entete = f.read(4096)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Impossible de lire le fichier envoyé.")
+
+    if len(entete) < 16:
+        raise HTTPException(status_code=400, detail="Fichier audio vide ou corrompu.")
+
+    for sig in SIGNATURES_BINAIRES_INTERDITES:
+        if entete.startswith(sig):
+            raise HTTPException(
+                status_code=400,
+                detail="Contenu binaire refusé : ce fichier n'est pas un fichier audio authentique.",
+            )
+
+    entete_lstrip_lower = entete.lstrip().lower()
+    for motif_web in (b"<!doctype", b"<html", b"<script", b"<svg", b"<?php", b"<?xml", b"javascript:"):
+        if entete_lstrip_lower.startswith(motif_web) or (motif_web in entete[:512].lower()):
+            raise HTTPException(
+                status_code=400,
+                detail="Contenu web ou script détecté : fichier refusé par sécurité.",
+            )
+
+    est_audio_valide = False
+    if ext == ".wav":
+        est_audio_valide = entete.startswith(b"RIFF") and entete[8:12] == b"WAVE"
+    elif ext == ".flac":
+        est_audio_valide = entete.startswith(b"fLaC")
+    elif ext == ".m4a":
+        est_audio_valide = entete[4:8] == b"ftyp"
+    elif ext == ".aac":
+        est_audio_valide = (
+            entete.startswith(b"ID3")
+            or entete[4:8] == b"ftyp"
+            or (entete[0] == 0xFF and (entete[1] & 0xF0) == 0xF0)
+        )
+    elif ext == ".mp3":
+        if entete.startswith(b"ID3"):
+            est_audio_valide = True
+        else:
+            # Recherche d'une trame de synchronisation MPEG audio valide (0xFF 0xE0..0xFF, layer != 00)
+            for idx in range(0, min(len(entete) - 1, 2048)):
+                if entete[idx] == 0xFF and (entete[idx + 1] & 0xE0) == 0xE0 and (entete[idx + 1] & 0x06) != 0:
+                    est_audio_valide = True
+                    break
+
+    if not est_audio_valide:
+        raise HTTPException(
+            status_code=400,
+            detail=f"La signature réelle de ce fichier ne correspond pas à un vrai fichier audio {ext.upper()}.",
+        )
+
+
 def nettoyer_nom_premier_upload(nom_brut: str, retirer_prefixes_anciens: bool = False) -> str:
     base = os.path.basename((nom_brut or "piste.mp3").strip())
+    base = re.sub(r'[\r\n\x00-\x1f\x7f"]', "", base)
     if retirer_prefixes_anciens:
         base = re.sub(r"^EXCLU_", "", base)
         base = re.sub(r"^\[AUDIT_ADMIN\]_", "", base)
@@ -44,7 +176,7 @@ def calculer_sha256_disque(chemin_fichier: str) -> str:
 def obtenir_duree_audio_ffmpeg(chemin_fichier: str) -> float:
     try:
         proc = subprocess.run(
-            ["ffmpeg", "-i", chemin_fichier],
+            ["ffmpeg", "-i", os.path.abspath(chemin_fichier)],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -83,13 +215,13 @@ def generer_extrait_20s_fichier(chemin_source: str, chemin_preview: str) -> str:
                     "-t",
                     "20",
                     "-i",
-                    chemin_source,
+                    os.path.abspath(chemin_source),
                     "-vn",
                     "-acodec",
                     "libmp3lame",
                     "-b:a",
                     "128k",
-                    chemin_preview,
+                    os.path.abspath(chemin_preview),
                 ],
                 capture_output=True,
                 timeout=60,
@@ -154,14 +286,7 @@ def recevoir_fichier_temporaire_et_hasher(
         except ValueError:
             pass
 
-    nom_propre = nettoyer_nom_premier_upload(fichier.filename or "piste.mp3")
-    extensions_valides = [".mp3", ".wav", ".flac", ".m4a", ".aac"]
-    ext = os.path.splitext(nom_propre)[1].lower()
-    if ext not in extensions_valides:
-        raise HTTPException(
-            status_code=400,
-            detail="Format non autorisé. MP3, WAV, FLAC, M4A et AAC uniquement.",
-        )
+    nom_propre, ext = verifier_nom_fichier_securise(fichier.filename or "piste.mp3")
 
     os.makedirs(core.DOSSIER_UPLOADS, exist_ok=True)
     os.makedirs(core.DOSSIER_PREVIEWS, exist_ok=True)
@@ -202,6 +327,17 @@ def recevoir_fichier_temporaire_et_hasher(
         if os.path.exists(chemin_temp):
             os.remove(chemin_temp)
         raise HTTPException(status_code=400, detail="Le fichier audio envoyé est vide.")
+
+    # Vérification stricte de la vraie signature binaire (Magic Bytes) avant tout traitement
+    try:
+        verifier_signature_binaire_audio(chemin_temp, ext)
+    except HTTPException:
+        if os.path.exists(chemin_temp):
+            try:
+                os.remove(chemin_temp)
+            except Exception:
+                pass
+        raise
 
     return nom_propre, chemin_temp, hasher.hexdigest(), taille_totale
 
@@ -365,6 +501,15 @@ def supprimer_fichiers_physiques_coffre(fichier_audio: models.FichierAudio):
             os.remove(fichier_audio.chemin_extrait_20s)
         except Exception:
             pass
+    if fichier_audio and fichier_audio.hash_sha256:
+        chemin_fp = os.path.join(
+            core.DOSSIER_FINGERPRINTS, f"vault_{fichier_audio.hash_sha256}.json"
+        )
+        if os.path.exists(chemin_fp):
+            try:
+                os.remove(chemin_fp)
+            except Exception:
+                pass
 
 
 def compter_references_et_purger_si_orphelin(db: Session, fichier_id: int) -> bool:
@@ -462,6 +607,9 @@ def compter_references_et_purger_si_orphelin(db: Session, fichier_id: int) -> bo
     db.query(models.PropositionQuete).filter(
         models.PropositionQuete.piste_recompense_id == fichier_id
     ).update({"piste_recompense_id": None})
+    db.query(models.VideoYoutubeScannee).filter(
+        models.VideoYoutubeScannee.fichier_correspondant_id == fichier_id
+    ).update({"fichier_correspondant_id": None})
 
     supprimer_fichiers_physiques_coffre(fichier_audio)
     db.delete(fichier_audio)
