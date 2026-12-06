@@ -683,7 +683,7 @@ onMounted(() => {
             </button>
         </header>
 
-        <div v-if="isLoading" style="text-align: center; color: #9FB2BF; padding: 64px 16px;">
+        <div v-if="isLoading" style="text-align: center; color: var(--text-muted); padding: 64px 16px;">
             Chargement du panneau d'administration...
         </div>
 
@@ -713,7 +713,7 @@ onMounted(() => {
                             <UiIcon name="flag" :size="16" />
                         </span>
                     </div>
-                    <div class="kpi-value" :style="{ color: totalAlertesModeration > 0 ? '#FF7A7E' : '#FAF6F0' }">
+                    <div class="kpi-value" :style="{ color: totalAlertesModeration > 0 ? 'var(--accent-danger)' : 'var(--text-primary)' }">
                         {{ totalAlertesModeration }}
                     </div>
                     <div class="kpi-sub">
@@ -985,15 +985,15 @@ onMounted(() => {
                             <tbody>
                                 <tr v-for="s in signalements" :key="s.id">
                                     <td data-label="Origine">
-                                        <span class="mono" style="color: #FFC04D; font-weight: 700;">{{ s.reference }}</span>
-                                        <span style="display: block; font-size: 0.74rem; color: #657B8A;">{{ s.date }}</span>
+                                        <span class="mono" style="color: var(--accent-coral); font-weight: 700;">{{ s.reference }}</span>
+                                        <span style="display: block; font-size: 0.74rem; color: var(--text-muted);">{{ s.date }}</span>
                                     </td>
-                                    <td data-label="Participants" style="color: #FAF6F0;">
-                                        <strong style="color: #15CBB8;">{{ s.plaignant }}</strong>
-                                        <span style="color: #657B8A;"> signale </span>
-                                        <strong style="color: #FF8589;">{{ s.accuse }}</strong>
+                                    <td data-label="Participants" style="color: var(--text-primary);">
+                                        <strong style="color: var(--accent-lagoon);">{{ s.plaignant }}</strong>
+                                        <span style="color: var(--text-muted);"> signale </span>
+                                        <strong style="color: var(--accent-danger);">{{ s.accuse }}</strong>
                                     </td>
-                                    <td data-label="Motif" style="color: #d6dcd9; font-size: 0.85rem;">{{ s.motif_libelle }}</td>
+                                    <td data-label="Motif" style="color: var(--text-secondary); font-size: 0.85rem;">{{ s.motif_libelle }}</td>
                                     <td data-label="Statut">
                                         <span v-if="s.statut === 'ouvert'" class="status-pill pill-danger">Ouvert</span>
                                         <span v-else-if="s.statut === 'sanctionne'" class="status-pill pill-green">Sanctionné</span>
@@ -1108,7 +1108,7 @@ onMounted(() => {
                             </thead>
                             <tbody>
                                 <tr v-for="p in pistesAdminPaginees" :key="p.id">
-                                    <td data-label="Fichier" style="color: #FAF6F0; word-break: break-word; font-weight: 600;">
+                                    <td data-label="Fichier" style="color: var(--text-primary); word-break: break-word; font-weight: 600;">
                                         <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
                                             <span>{{ p.nom_fichier }}</span>
                                             <CertifiedStamp :artiste="p.artiste_certifie_pseudo" compact />
@@ -1117,14 +1117,14 @@ onMounted(() => {
                                                 <span>Dispo YouTube</span>
                                             </span>
                                         </div>
-                                        <div class="mono" style="color: #657B8A; font-size: 0.72rem; margin-top: 3px;">
+                                        <div class="mono" style="color: var(--text-muted); font-size: 0.72rem; margin-top: 3px;">
                                             SHA-256: {{ p.hash_court }}... · {{ p.taille_mo }} Mo
                                         </div>
                                     </td>
-                                    <td data-label="1er Uploadeur" style="color: #15CBB8; font-weight: 600;">{{ p.proprietaire }}</td>
-                                    <td data-label="Possesseurs" style="color: #9FB2BF; font-size: 0.83rem;">
-                                        <strong style="color: #FAF6F0;">{{ p.nb_possesseurs }}</strong> DJ(s)
-                                        <span style="display: block; font-size: 0.75rem; color: #657B8A;">{{ p.possesseurs }}</span>
+                                    <td data-label="1er Uploadeur" style="color: var(--accent-lagoon); font-weight: 600;">{{ p.proprietaire }}</td>
+                                    <td data-label="Possesseurs" style="color: var(--text-secondary); font-size: 0.83rem;">
+                                        <strong style="color: var(--text-primary);">{{ p.nb_possesseurs }}</strong> DJ(s)
+                                        <span style="display: block; font-size: 0.75rem; color: var(--text-muted);">{{ p.possesseurs }}</span>
                                     </td>
                                     <td data-label="Actions" class="col-right">
                                         <div class="admin-row-btns">
@@ -1170,7 +1170,7 @@ onMounted(() => {
                                         <UiIcon name="clock" :size="11" />
                                         <span>Veille auto toutes les {{ etatScannerYoutube.intervalle_minutes || 4 }} min</span>
                                     </span>
-                                    <span v-if="etatScannerYoutube.dernier_scan" class="mono" style="font-size: 0.74rem; color: #9FB2BF;">
+                                    <span v-if="etatScannerYoutube.dernier_scan" class="mono" style="font-size: 0.74rem; color: var(--text-muted);">
                                         Dernière vérif : {{ etatScannerYoutube.dernier_scan }}
                                     </span>
                                 </div>
@@ -1249,17 +1249,17 @@ onMounted(() => {
                                 <tbody>
                                     <tr v-for="c in chainesYoutube" :key="c.id">
                                         <td data-label="Chaîne">
-                                            <strong style="color: #FAF6F0; display: block;">{{ c.nom }}</strong>
-                                            <a v-if="sanitiserUrlExterne(c.url_chaine)" :href="sanitiserUrlExterne(c.url_chaine)" target="_blank" rel="noopener noreferrer" class="mono" style="font-size: 0.74rem; color: #15CBB8; word-break: break-all;">
+                                            <strong style="color: var(--text-primary); display: block;">{{ c.nom }}</strong>
+                                            <a v-if="sanitiserUrlExterne(c.url_chaine)" :href="sanitiserUrlExterne(c.url_chaine)" target="_blank" rel="noopener noreferrer" class="mono" style="font-size: 0.74rem; color: var(--accent-lagoon); word-break: break-all;">
                                                 {{ c.url_chaine }}
                                             </a>
                                         </td>
-                                        <td data-label="Bilan" style="font-size: 0.82rem; color: #9FB2BF;">
-                                            <span>{{ c.nb_videos_scannees }} vidéo(s) · <strong style="color: #FFC04D;">{{ c.nb_exclus_detectees }}</strong> ex-exclu(s)</span>
-                                            <span v-if="c.derniere_verification" class="mono" style="display: block; font-size: 0.72rem; color: #657B8A;">
+                                        <td data-label="Bilan" style="font-size: 0.82rem; color: var(--text-secondary);">
+                                            <span>{{ c.nb_videos_scannees }} vidéo(s) · <strong style="color: var(--accent-coral);">{{ c.nb_exclus_detectees }}</strong> ex-exclu(s)</span>
+                                            <span v-if="c.derniere_verification" class="mono" style="display: block; font-size: 0.72rem; color: var(--text-muted);">
                                                 Dernier scan : {{ c.derniere_verification }}
                                             </span>
-                                            <span v-if="c.derniere_erreur" style="display: block; font-size: 0.73rem; color: #FF7A7E;">
+                                            <span v-if="c.derniere_erreur" style="display: block; font-size: 0.73rem; color: var(--accent-danger);">
                                                 {{ c.derniere_erreur }}
                                             </span>
                                         </td>
@@ -1300,15 +1300,15 @@ onMounted(() => {
                                 </thead>
                                 <tbody>
                                     <tr v-for="ex in exclusYoutubeDetectees" :key="ex.fichier_id">
-                                        <td data-label="Fichier coffre" style="color: #FAF6F0; font-weight: 600; word-break: break-word;">
+                                        <td data-label="Fichier coffre" style="color: var(--text-primary); font-weight: 600; word-break: break-word;">
                                             {{ ex.nom_fichier }}
                                         </td>
                                         <td data-label="Sortie YouTube" style="font-size: 0.83rem;">
-                                            <a v-if="sanitiserUrlExterne(ex.youtube_url)" :href="sanitiserUrlExterne(ex.youtube_url)" target="_blank" rel="noopener noreferrer" style="color: #FFC04D; font-weight: 600;">
+                                            <a v-if="sanitiserUrlExterne(ex.youtube_url)" :href="sanitiserUrlExterne(ex.youtube_url)" target="_blank" rel="noopener noreferrer" style="color: var(--accent-coral); font-weight: 700;">
                                                 {{ ex.youtube_titre }}
                                             </a>
-                                            <span v-else style="color: #FFC04D;">{{ ex.youtube_titre }}</span>
-                                            <span style="display: block; font-size: 0.74rem; color: #9FB2BF;">
+                                            <span v-else style="color: var(--accent-coral); font-weight: 600;">{{ ex.youtube_titre }}</span>
+                                            <span style="display: block; font-size: 0.74rem; color: var(--text-muted);">
                                                 {{ ex.youtube_chaine_nom }} <template v-if="ex.date_detection">· {{ ex.date_detection }}</template>
                                             </span>
                                         </td>
@@ -1373,10 +1373,10 @@ onMounted(() => {
                             <tbody>
                                 <tr v-for="e in echangesFiltres" :key="e.id">
                                     <td data-label="Salle / Code">
-                                        <div v-if="e.nom" style="color: #FAF6F0; font-weight: 600; margin-bottom: 2px;">{{ e.nom }}</div>
-                                        <span class="mono" style="color: #FFC04D; font-weight: 700;">{{ e.code }}</span>
+                                        <div v-if="e.nom" style="color: var(--text-primary); font-weight: 600; margin-bottom: 2px;">{{ e.nom }}</div>
+                                        <span class="mono" style="color: var(--accent-coral); font-weight: 700;">{{ e.code }}</span>
                                     </td>
-                                    <td data-label="Participants" style="color: #FAF6F0;">{{ e.createur }} <span style="color: #657B8A;">vs</span> {{ e.invite }}</td>
+                                    <td data-label="Participants" style="color: var(--text-primary);">{{ e.createur }} <span style="color: var(--text-muted);">vs</span> {{ e.invite }}</td>
                                     <td data-label="Statut">
                                         <span v-if="e.statut === 'termine'" class="status-pill pill-green">Terminé</span>
                                         <span v-else-if="e.statut === 'annule'" class="status-pill pill-muted">Annulé</span>
@@ -1413,8 +1413,8 @@ onMounted(() => {
                             </thead>
                             <tbody>
                                 <tr v-for="r in recherchesFiltrees" :key="r.id">
-                                    <td data-label="Titre" style="color: #FAF6F0; font-weight: 600;">{{ r.titre_recherche }}</td>
-                                    <td data-label="Demandeur" style="color: #FFC04D;">{{ r.createur }}</td>
+                                    <td data-label="Titre" style="color: var(--text-primary); font-weight: 600;">{{ r.titre_recherche }}</td>
+                                    <td data-label="Demandeur" style="color: var(--accent-coral); font-weight: 600;">{{ r.createur }}</td>
                                     <td data-label="Mode">
                                         <span v-if="r.verification_auto" class="status-pill pill-green">Auto TikTok</span>
                                         <span v-else class="status-pill pill-muted">Manuel 20s</span>
@@ -1452,12 +1452,12 @@ onMounted(() => {
                             <tbody>
                                 <tr v-for="t in transfertsFiltres" :key="t.id">
                                     <td data-label="Code">
-                                        <span class="mono" style="color: #15CBB8; font-weight: 700;">{{ t.code }}</span>
+                                        <span class="mono" style="color: var(--accent-lagoon); font-weight: 700;">{{ t.code }}</span>
                                         <span v-if="t.est_expire" class="status-pill pill-danger" style="margin-left: 6px;">Expiré</span>
                                     </td>
-                                    <td data-label="Fichier" style="color: #FAF6F0; word-break: break-word;">{{ t.nom_fichier }}</td>
-                                    <td data-label="Créateur" style="color: #9FB2BF;">{{ t.createur }}</td>
-                                    <td data-label="Téléchargements" style="color: #FAF6F0; font-weight: 700;">
+                                    <td data-label="Fichier" style="color: var(--text-primary); word-break: break-word;">{{ t.nom_fichier }}</td>
+                                    <td data-label="Créateur" style="color: var(--text-secondary);">{{ t.createur }}</td>
+                                    <td data-label="Téléchargements" style="color: var(--text-primary); font-weight: 700;">
                                         {{ t.telechargements }}<template v-if="t.max_telechargements"> / {{ t.max_telechargements }}</template>
                                     </td>
                                     <td data-label="Actions" class="col-right">
@@ -1484,7 +1484,7 @@ onMounted(() => {
             style="display: flex; align-items: center; justify-content: center;"
         >
             <div @click.stop class="card card-yellow" style="max-width: 780px; width: 100%; max-height: 90dvh; overflow-y: auto; padding: 28px;">
-                <div v-if="isLoadingDossier" style="text-align: center; padding: 40px; color: #9FB2BF;">
+                <div v-if="isLoadingDossier" style="text-align: center; padding: 40px; color: var(--text-muted);">
                     Ouverture du dossier d'enquête...
                 </div>
 
@@ -1493,7 +1493,7 @@ onMounted(() => {
                         <div>
                             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px;">
                                 <span class="status-pill pill-danger">Dossier #{{ dossierActif.id }}</span>
-                                <span class="mono" style="font-size: 0.76rem; color: #9FB2BF;">{{ dossierActif.date }}</span>
+                                <span class="mono" style="font-size: 0.76rem; color: var(--text-muted);">{{ dossierActif.date }}</span>
                             </div>
                             <h2 style="font-size: 1.25rem; margin: 0;">{{ dossierActif.motif_libelle }}</h2>
                         </div>
@@ -1503,44 +1503,44 @@ onMounted(() => {
                     </div>
 
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 18px;">
-                        <div style="background: rgba(21,203,184,0.07); border: 1px solid rgba(21,203,184,0.28); border-radius: 12px; padding: 14px;">
-                            <span style="font-size: 0.74rem; color: #9FB2BF; text-transform: uppercase; font-weight: 700;">Plaignant</span>
-                            <div style="color: #15CBB8; font-weight: 800; font-size: 1.05rem; margin-top: 4px;">{{ dossierActif.plaignant.pseudo }}</div>
-                            <div style="color: #9FB2BF; font-size: 0.78rem;">{{ dossierActif.plaignant.email }}</div>
+                        <div style="background: var(--accent-lagoon-soft); border: 1px solid var(--accent-lagoon-border); border-radius: 13px; padding: 14px;">
+                            <span style="font-size: 0.74rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 700;">Plaignant</span>
+                            <div style="color: var(--accent-lagoon-ink); font-weight: 800; font-size: 1.05rem; margin-top: 4px;">{{ dossierActif.plaignant.pseudo }}</div>
+                            <div style="color: var(--text-secondary); font-size: 0.78rem;">{{ dossierActif.plaignant.email }}</div>
                         </div>
 
-                        <div style="background: rgba(227,80,80,0.07); border: 1px solid rgba(227,80,80,0.28); border-radius: 12px; padding: 14px;">
+                        <div style="background: var(--accent-danger-soft); border: 1px solid var(--accent-danger-border); border-radius: 13px; padding: 14px;">
                             <div style="display: flex; align-items: center; justify-content: space-between;">
-                                <span style="font-size: 0.74rem; color: #9FB2BF; text-transform: uppercase; font-weight: 700;">Mis en cause</span>
+                                <span style="font-size: 0.74rem; color: var(--accent-danger-ink); text-transform: uppercase; font-weight: 700;">Mis en cause</span>
                                 <span v-if="dossierActif.accuse.en_quarantaine" class="status-pill pill-danger">Déjà banni</span>
                             </div>
-                            <div style="color: #FF8589; font-weight: 800; font-size: 1.05rem; margin-top: 4px;">{{ dossierActif.accuse.pseudo }}</div>
-                            <div style="color: #9FB2BF; font-size: 0.78rem;">{{ dossierActif.accuse.email }}</div>
+                            <div style="color: var(--accent-danger-ink); font-weight: 800; font-size: 1.05rem; margin-top: 4px;">{{ dossierActif.accuse.pseudo }}</div>
+                            <div style="color: var(--accent-danger-ink); font-size: 0.78rem;">{{ dossierActif.accuse.email }}</div>
                         </div>
                     </div>
 
-                    <div v-if="dossierActif.details" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 14px 16px; margin-bottom: 18px;">
-                        <div style="font-size: 0.76rem; color: #FFC04D; font-weight: 700; margin-bottom: 4px;">Déclaration du plaignant :</div>
-                        <p style="color: #e6eae8; font-size: 0.88rem; margin: 0; white-space: pre-line;">{{ dossierActif.details }}</p>
+                    <div v-if="dossierActif.details" style="background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 13px; padding: 14px 16px; margin-bottom: 18px;">
+                        <div style="font-size: 0.76rem; color: var(--accent-coral); font-weight: 700; margin-bottom: 4px;">Déclaration du plaignant :</div>
+                        <p style="color: var(--text-primary); font-size: 0.88rem; margin: 0; white-space: pre-line;">{{ dossierActif.details }}</p>
                     </div>
 
                     <!-- ÉCOUTE COMPLÈTE 100 % FANTÔME -->
                     <div style="margin-bottom: 20px;">
                         <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
-                            <UiIcon name="waveform" :size="16" style="color: #15CBB8;" />
-                            <strong style="color: #FAF6F0; font-size: 0.94rem;">Écoute intégrale Admin (100 % fantôme)</strong>
+                            <UiIcon name="waveform" :size="16" style="color: var(--accent-lagoon);" />
+                            <strong style="color: var(--text-primary); font-size: 0.94rem;">Écoute intégrale Admin (100 % fantôme)</strong>
                         </div>
 
                         <div style="display: flex; flex-direction: column; gap: 12px;">
-                            <div style="background: rgba(13,13,16,0.6); border: 1px solid rgba(227,80,80,0.28); border-radius: 12px; padding: 14px 16px;">
+                            <div style="background: var(--bg-danger-tint); border: 1px solid var(--accent-danger-border); border-radius: 13px; padding: 14px 16px;">
                                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
-                                    <span style="font-size: 0.8rem; color: #FF8589; font-weight: 700;">
+                                    <span style="font-size: 0.81rem; color: var(--accent-danger-ink); font-weight: 700;">
                                         1. Fichier suspect envoyé par {{ dossierActif.accuse.pseudo }} :
                                     </span>
                                     <CertifiedStamp v-if="dossierActif.piste_suspecte_recue?.artiste_certifie_pseudo" :artiste="dossierActif.piste_suspecte_recue.artiste_certifie_pseudo" compact />
                                 </div>
                                 <template v-if="dossierActif.piste_suspecte_recue && dossierActif.piste_suspecte_recue.disponible">
-                                    <div style="color: #FAF6F0; font-weight: 600; font-size: 0.9rem; margin-bottom: 8px;">
+                                    <div style="color: var(--text-primary); font-weight: 600; font-size: 0.9rem; margin-bottom: 8px;">
                                         {{ dossierActif.piste_suspecte_recue.nom_fichier }} ({{ dossierActif.piste_suspecte_recue.taille_mo }} Mo)
                                     </div>
                                     <audio
@@ -1551,12 +1551,12 @@ onMounted(() => {
                                         style="width: 100%; height: 38px;"
                                     ></audio>
                                 </template>
-                                <div v-else style="color: #657B8A; font-size: 0.84rem;">Aucune piste déposée ou fichier purgé.</div>
+                                <div v-else style="color: var(--text-muted); font-size: 0.84rem;">Aucune piste déposée ou fichier purgé.</div>
                             </div>
 
-                            <div style="background: rgba(13,13,16,0.6); border: 1px solid rgba(21,203,184,0.24); border-radius: 12px; padding: 14px 16px;">
+                            <div style="background: var(--accent-lagoon-soft); border: 1px solid var(--accent-lagoon-border); border-radius: 13px; padding: 14px 16px;">
                                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
-                                    <span style="font-size: 0.8rem; color: #15CBB8; font-weight: 700;">
+                                    <span style="font-size: 0.81rem; color: var(--accent-lagoon-ink); font-weight: 700;">
                                         2. Fichier de {{ dossierActif.plaignant.pseudo }} récupéré par {{ dossierActif.accuse.pseudo }} :
                                     </span>
                                     <span v-if="dossierActif.piste_victime_obtenue?.encore_dans_biblio_accuse" class="status-pill pill-gold">
@@ -1565,7 +1565,7 @@ onMounted(() => {
                                     <span v-else class="status-pill pill-muted">Retiré de sa bibliothèque</span>
                                 </div>
                                 <template v-if="dossierActif.piste_victime_obtenue && dossierActif.piste_victime_obtenue.disponible">
-                                    <div style="color: #FAF6F0; font-weight: 600; font-size: 0.9rem; margin-bottom: 8px;">
+                                    <div style="color: var(--text-primary); font-weight: 600; font-size: 0.9rem; margin-bottom: 8px;">
                                         {{ dossierActif.piste_victime_obtenue.nom_fichier }} ({{ dossierActif.piste_victime_obtenue.taille_mo }} Mo)
                                     </div>
                                     <audio
@@ -1576,7 +1576,7 @@ onMounted(() => {
                                         style="width: 100%; height: 38px;"
                                     ></audio>
                                 </template>
-                                <div v-else style="color: #657B8A; font-size: 0.84rem;">Aucun fichier transmis.</div>
+                                <div v-else style="color: var(--text-muted); font-size: 0.84rem;">Aucun fichier transmis.</div>
                             </div>
                         </div>
                     </div>
@@ -1584,22 +1584,22 @@ onMounted(() => {
                     <!-- ARCHIVE DU TCHAT DE LA SALLE -->
                     <div v-if="dossierActif.messages_archives && dossierActif.messages_archives.length > 0" style="margin-bottom: 20px;">
                         <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
-                            <UiIcon name="message-square" :size="16" style="color: #FFC04D;" />
-                            <strong style="color: #FAF6F0; font-size: 0.94rem;">Archive du tchat de la salle</strong>
+                            <UiIcon name="message-square" :size="16" style="color: var(--accent-coral);" />
+                            <strong style="color: var(--text-primary); font-size: 0.94rem;">Archive du tchat de la salle</strong>
                         </div>
-                        <div style="max-height: 210px; overflow-y: auto; background: rgba(11,18,24,0.8); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px;">
+                        <div style="max-height: 210px; overflow-y: auto; background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 13px; padding: 12px; display: flex; flex-direction: column; gap: 8px;">
                             <div v-for="m in dossierActif.messages_archives" :key="m.id" style="font-size: 0.82rem; line-height: 1.45;">
-                                <span class="mono" style="font-size: 0.7rem; color: #657B8A; margin-right: 6px;">{{ m.horodatage }}</span>
-                                <strong :style="{ color: m.est_accuse ? '#FF8589' : (m.type_message === 'systeme' ? '#9FB2BF' : '#15CBB8') }">
+                                <span class="mono" style="font-size: 0.7rem; color: var(--text-muted); margin-right: 6px;">{{ m.horodatage }}</span>
+                                <strong :style="{ color: m.est_accuse ? 'var(--accent-danger)' : (m.type_message === 'systeme' ? 'var(--text-secondary)' : 'var(--accent-lagoon)') }">
                                     {{ m.auteur_pseudo }} :
                                 </strong>
-                                <span style="color: #FAF6F0; margin-left: 4px;">{{ m.contenu }}</span>
+                                <span style="color: var(--text-primary); margin-left: 4px;">{{ m.contenu }}</span>
                             </div>
                         </div>
                     </div>
 
                     <!-- DÉCISION ADMIN -->
-                    <div style="border-top: 1px solid rgba(255,255,255,0.08); padding-top: 16px;">
+                    <div style="border-top: 1px solid var(--border-subtle); padding-top: 16px;">
                         <input
                             v-model="noteAdminDossier"
                             type="text"
@@ -1622,7 +1622,7 @@ onMounted(() => {
                                 type="button"
                                 @click="appliquerSanctionArnaque"
                                 class="btn btn-yellow"
-                                style="background: #E35050 !important; color: #ffffff !important;"
+                                style="background: var(--accent-danger) !important; color: #FFFFFF !important;"
                                 :disabled="isProcessingDecision"
                             >
                                 <UiIcon name="shield" :size="16" />
@@ -1653,6 +1653,7 @@ onMounted(() => {
 .admin-hero-head h1 {
     font-size: clamp(1.7rem, 3.4vw, 2.3rem);
     margin: 0 0 6px 0;
+    color: var(--text-primary);
 }
 
 .admin-hero-head p {
@@ -1675,7 +1676,7 @@ onMounted(() => {
 }
 
 .kpi-card {
-    background: linear-gradient(180deg, #16222C 0%, #101A22 100%);
+    background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     border-radius: 18px;
     padding: 18px 20px;
@@ -1694,15 +1695,13 @@ onMounted(() => {
 }
 
 .kpi-card.is-focus {
-    border-color: rgba(255, 176, 77, 0.45);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+    border-color: var(--accent-coral);
+    box-shadow: 0 4px 16px rgba(240, 78, 47, 0.1);
 }
 
 .kpi-card.has-alert {
-    border-color: rgba(255, 90, 95, 0.42);
-    background:
-        radial-gradient(circle at 100% 0%, rgba(255, 90, 95, 0.14), transparent 58%),
-        linear-gradient(180deg, #16222C 0%, #101A22 100%);
+    border-color: var(--accent-danger-border);
+    background: var(--bg-danger-tint);
 }
 
 .kpi-top {
@@ -1713,40 +1712,40 @@ onMounted(() => {
 }
 
 .kpi-label {
-    font-size: 0.78rem;
+    font-size: 0.79rem;
     font-weight: 700;
     color: var(--text-secondary);
 }
 
 .kpi-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
 }
 
 .kpi-lagoon {
-    background: rgba(21, 203, 184, 0.14);
-    color: #15CBB8;
+    background: var(--accent-lagoon-soft);
+    color: var(--accent-lagoon);
 }
 
 .kpi-sun {
-    background: rgba(255, 192, 77, 0.14);
-    color: #FFC04D;
+    background: var(--accent-coral-soft);
+    color: var(--accent-coral);
 }
 
 .kpi-danger {
-    background: rgba(255, 90, 95, 0.16);
-    color: #FF7A7E;
+    background: var(--accent-danger-soft);
+    color: var(--accent-danger);
 }
 
 .kpi-value {
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 1.85rem;
-    font-weight: 700;
-    color: #FAF6F0;
+    font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
+    font-size: 1.9rem;
+    font-weight: 800;
+    color: var(--text-primary);
     line-height: 1.1;
 }
 
@@ -1759,8 +1758,8 @@ onMounted(() => {
 .admin-pillars-nav {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    background: var(--bg-input);
+    gap: 8px;
+    background: var(--bg-surface-elevated);
     padding: 6px;
     border-radius: 16px;
     border: 1px solid var(--border-subtle);
@@ -1784,14 +1783,13 @@ onMounted(() => {
 }
 
 .pillar-btn:hover {
-    color: #FAF6F0;
-    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.55);
 }
 
 .pillar-btn.is-active {
-    background: var(--accent-sunset-grad);
+    background: var(--accent-coral);
     color: #FFFFFF;
-    box-shadow: 0 6px 18px rgba(255, 107, 71, 0.28);
 }
 
 .pillar-count {
@@ -1799,7 +1797,11 @@ onMounted(() => {
     font-size: 0.74rem;
     padding: 2px 7px;
     border-radius: 999px;
-    background: rgba(0, 0, 0, 0.22);
+    background: rgba(23, 21, 18, 0.08);
+}
+
+.pillar-btn.is-active .pillar-count {
+    background: rgba(255, 255, 255, 0.22);
 }
 
 .pillar-badge-alert {
@@ -1807,7 +1809,7 @@ onMounted(() => {
     height: 20px;
     padding: 0 6px;
     border-radius: 999px;
-    background: #FF5A5F;
+    background: var(--accent-danger);
     color: #FFFFFF;
     font-size: 0.72rem;
     font-weight: 800;
@@ -1836,13 +1838,14 @@ onMounted(() => {
 }
 
 .section-head-row h2 {
-    font-size: 1.2rem;
+    font-size: 1.22rem;
     margin: 0 0 4px 0;
+    color: var(--text-primary);
 }
 
 .section-head-row p {
     margin: 0;
-    font-size: 0.85rem;
+    font-size: 0.86rem;
     color: var(--text-secondary);
 }
 
@@ -1863,17 +1866,18 @@ onMounted(() => {
     gap: 9px;
     background: var(--bg-input);
     border: 1px solid var(--border-subtle);
-    border-radius: 12px;
+    border-radius: 13px;
     padding: 0 12px;
     min-height: 44px;
 }
 
 .search-field-box:focus-within {
-    border-color: rgba(255, 154, 72, 0.55);
+    border-color: var(--accent-coral);
+    background: var(--bg-surface);
 }
 
 .search-field-icon {
-    color: #657B8A;
+    color: var(--text-muted);
     flex-shrink: 0;
 }
 
@@ -1882,7 +1886,7 @@ onMounted(() => {
     min-width: 0;
     background: transparent;
     border: none;
-    color: #FAF6F0;
+    color: var(--text-primary);
     outline: none;
     padding: 10px 0;
 }
@@ -1890,7 +1894,7 @@ onMounted(() => {
 .search-field-clear {
     background: none;
     border: none;
-    color: #9FB2BF;
+    color: var(--text-secondary);
     cursor: pointer;
     padding: 4px;
 }
@@ -1903,7 +1907,7 @@ onMounted(() => {
 
 .sort-label {
     font-size: 0.8rem;
-    font-weight: 600;
+    font-weight: 700;
     color: var(--text-secondary);
     white-space: nowrap;
 }
@@ -1924,27 +1928,27 @@ onMounted(() => {
 }
 
 .chip-filter {
-    padding: 7px 13px;
+    padding: 7px 14px;
     border-radius: 999px;
     border: 1px solid var(--border-subtle);
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--bg-deep);
     color: var(--text-secondary);
     font-family: inherit;
-    font-size: 0.79rem;
+    font-size: 0.8rem;
     font-weight: 700;
     cursor: pointer;
     transition: all 0.14s ease;
 }
 
 .chip-filter:hover {
-    color: #FAF6F0;
+    color: var(--text-primary);
     border-color: var(--border-strong);
 }
 
 .chip-filter.is-active {
-    background: rgba(21, 203, 184, 0.15);
-    border-color: rgba(21, 203, 184, 0.45);
-    color: #15CBB8;
+    background: var(--accent-lagoon-soft);
+    border-color: var(--accent-lagoon);
+    color: var(--accent-lagoon-ink);
 }
 
 /* CARTES MEMBRES AÉRÉES */
@@ -1961,8 +1965,8 @@ onMounted(() => {
     gap: 16px;
     flex-wrap: wrap;
     padding: 16px 18px;
-    border-radius: 15px;
-    background: var(--bg-input);
+    border-radius: 16px;
+    background: var(--bg-deep);
     border: 1px solid var(--border-subtle);
     transition: border-color 0.15s ease;
 }
@@ -1972,8 +1976,8 @@ onMounted(() => {
 }
 
 .member-row-card.is-banned {
-    border-color: rgba(255, 90, 95, 0.34);
-    background: rgba(255, 90, 95, 0.05);
+    border-color: var(--accent-danger-border);
+    background: var(--bg-danger-tint);
 }
 
 .member-identity {
@@ -1988,9 +1992,9 @@ onMounted(() => {
     width: 42px;
     height: 42px;
     border-radius: 50%;
-    background: var(--bg-surface-elevated);
-    border: 1px solid var(--border-strong);
-    color: #FAF6F0;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
     font-weight: 800;
     font-size: 0.96rem;
     display: inline-flex;
@@ -2000,15 +2004,15 @@ onMounted(() => {
 }
 
 .member-avatar.is-artist {
-    background: var(--accent-sunset-grad);
+    background: var(--accent-coral);
     border-color: transparent;
     color: #FFFFFF;
 }
 
 .member-avatar.is-admin {
-    background: var(--accent-lagoon-grad);
+    background: var(--accent-lagoon);
     border-color: transparent;
-    color: #04221F;
+    color: #FFFFFF;
 }
 
 .member-id-texts {
@@ -2023,13 +2027,13 @@ onMounted(() => {
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-size: 0.96rem;
 }
 
 .member-email-line {
     font-size: 0.78rem;
-    color: #9FB2BF;
+    color: var(--text-secondary);
     display: flex;
     align-items: center;
     gap: 6px;
@@ -2038,12 +2042,13 @@ onMounted(() => {
 }
 
 .dot-sep {
-    color: #657B8A;
+    color: var(--border-strong);
 }
 
 .member-network-link a {
-    font-size: 0.77rem;
-    color: #FFC04D;
+    font-size: 0.78rem;
+    color: var(--accent-coral);
+    font-weight: 600;
     text-decoration: underline;
     word-break: break-all;
 }
@@ -2058,9 +2063,9 @@ onMounted(() => {
 .metric-pill {
     min-width: 68px;
     padding: 7px 10px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 244, 230, 0.06);
+    border-radius: 11px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
     text-align: center;
     display: flex;
     flex-direction: column;
@@ -2070,12 +2075,12 @@ onMounted(() => {
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.92rem;
     font-weight: 700;
-    color: #FAF6F0;
+    color: var(--text-primary);
 }
 
 .metric-lbl {
     font-size: 0.68rem;
-    color: #9FB2BF;
+    color: var(--text-muted);
 }
 
 .member-actions {
@@ -2096,7 +2101,7 @@ onMounted(() => {
     padding: 36px 16px;
     text-align: center;
     color: var(--text-muted);
-    font-size: 0.88rem;
+    font-size: 0.89rem;
 }
 
 .admin-pager {
@@ -2106,7 +2111,7 @@ onMounted(() => {
     gap: 10px;
     margin-top: 18px;
     padding-top: 14px;
-    border-top: 1px solid rgba(255, 244, 230, 0.08);
+    border-top: 1px solid var(--border-subtle);
 }
 
 .pager-label {
@@ -2120,9 +2125,9 @@ onMounted(() => {
     grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.5fr) auto;
     gap: 10px;
     align-items: center;
-    background: var(--bg-input);
+    background: var(--bg-deep);
     padding: 14px;
-    border-radius: 14px;
+    border-radius: 15px;
     border: 1px solid var(--border-subtle);
 }
 

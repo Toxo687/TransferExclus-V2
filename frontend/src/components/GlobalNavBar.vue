@@ -313,8 +313,8 @@ onUnmounted(() => {
                             <button type="button" class="account-trigger" @click.stop="basculerMenuCompte">
                                 <span class="account-avatar">{{ pseudo.slice(0, 1).toUpperCase() }}</span>
                                 <span class="account-pseudo">{{ pseudo }}</span>
-                                <UiIcon v-if="isArtiste" name="badge-check" :size="13" style="color: #FFC04D;" />
-                                <UiIcon name="chevron-down" :size="14" style="color: #657B8A;" />
+                                <UiIcon v-if="isArtiste" name="badge-check" :size="13" style="color: var(--accent-mango-ink);" />
+                                <UiIcon name="chevron-down" :size="14" style="color: var(--text-muted);" />
                             </button>
 
                             <div v-if="showAccountMenu" class="header-dropdown account-panel" @click.stop>
@@ -332,12 +332,12 @@ onUnmounted(() => {
                                         <UiIcon name="user" :size="15" />
                                         <span>Mon espace Profil</span>
                                     </RouterLink>
-                                    <RouterLink to="/premium" class="account-menu-item" style="color: #FFC04D;">
-                                        <UiIcon name="gift" :size="15" style="color: #FFC04D;" />
+                                    <RouterLink to="/premium" class="account-menu-item item-premium">
+                                        <UiIcon name="gift" :size="15" />
                                         <span>Premium & Parrainage</span>
                                     </RouterLink>
                                     <RouterLink v-if="isArtiste" to="/espace-artiste" class="account-menu-item">
-                                        <UiIcon name="badge-check" :size="15" style="color: #FFC04D;" />
+                                        <UiIcon name="badge-check" :size="15" style="color: var(--accent-mango-ink);" />
                                         <span>Mon Studio Artiste</span>
                                     </RouterLink>
                                     <RouterLink to="/mes-echanges" class="account-menu-item">
@@ -427,11 +427,11 @@ onUnmounted(() => {
     top: 0;
     z-index: 920;
     width: 100%;
-    height: 60px;
-    background: rgba(11, 18, 24, 0.85);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border-bottom: 1px solid rgba(255, 244, 230, 0.08);
+    height: 62px;
+    background: var(--bg-header);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border-subtle);
 }
 
 .app-header-inner {
@@ -454,22 +454,21 @@ onUnmounted(() => {
 }
 
 .brand-glyph {
-    width: 31px;
-    height: 31px;
-    border-radius: 9px;
-    background: linear-gradient(135deg, #FF6B47 0%, #FFA53B 100%);
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: var(--accent-coral);
     color: #FFFFFF;
-    box-shadow: 0 4px 14px rgba(255, 107, 71, 0.32);
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
 .brand-wordmark {
-    font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
-    color: #FAF6F0;
-    font-weight: 700;
-    font-size: 1rem;
+    font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
+    color: var(--text-primary);
+    font-weight: 800;
+    font-size: 1.06rem;
     letter-spacing: -0.03em;
 }
 
@@ -480,12 +479,12 @@ onUnmounted(() => {
 }
 
 .desktop-nav-link {
-    color: #9FB2BF;
+    color: var(--text-secondary);
     text-decoration: none;
-    font-size: 0.86rem;
+    font-size: 0.87rem;
     font-weight: 600;
     padding: 7px 13px;
-    border-radius: 9px;
+    border-radius: 10px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -493,26 +492,27 @@ onUnmounted(() => {
 }
 
 .desktop-nav-link:hover {
-    color: #FAF6F0;
+    color: var(--text-primary);
+    background: var(--bg-surface-elevated);
 }
 
 .desktop-nav-link.is-active {
-    color: #FFC04D;
-    background: rgba(255, 152, 63, 0.12);
+    color: var(--accent-coral);
+    background: var(--accent-coral-soft);
 }
 
 .desktop-nav-artiste {
-    color: #FFC04D;
+    color: var(--accent-mango-ink);
 }
 
 .nav-inline-pill {
-    min-width: 17px;
-    height: 17px;
+    min-width: 18px;
+    height: 18px;
     padding: 0 5px;
     border-radius: 999px;
-    background: #FF6B47;
+    background: var(--accent-coral);
     color: #FFFFFF;
-    font-size: 0.65rem;
+    font-size: 0.66rem;
     font-weight: 800;
     display: inline-flex;
     align-items: center;
@@ -534,7 +534,7 @@ onUnmounted(() => {
     height: 16px;
     padding: 0 4px;
     border-radius: 999px;
-    background: #FF5A5F;
+    background: var(--accent-coral);
     color: #FFFFFF;
     font-size: 0.62rem;
     font-weight: 800;
@@ -555,12 +555,12 @@ onUnmounted(() => {
 
 .header-icon-btn {
     position: relative;
-    width: 36px;
-    height: 36px;
-    border-radius: 9px;
-    background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    color: #9FB2BF;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -569,42 +569,44 @@ onUnmounted(() => {
 }
 
 .header-icon-btn:hover {
-    color: #FAF6F0;
-    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+    background: var(--bg-subtle);
 }
 
 .header-icon-btn.has-unread {
-    color: #FAF6F0;
-    border-color: rgba(255, 192, 77, 0.4);
+    color: var(--text-primary);
+    border-color: var(--accent-coral-border);
+    background: var(--accent-coral-soft);
 }
 
 .unread-count-badge {
     position: absolute;
     top: -4px;
     right: -4px;
-    min-width: 16px;
-    height: 16px;
+    min-width: 17px;
+    height: 17px;
     padding: 0 4px;
     border-radius: 999px;
-    background: #FFC04D;
-    color: #0B1218;
+    background: var(--accent-coral);
+    color: #FFFFFF;
     font-size: 0.64rem;
-    font-weight: 700;
+    font-weight: 800;
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
 .account-trigger {
-    height: 36px;
-    padding: 0 10px 0 6px;
+    height: 38px;
+    padding: 0 11px 0 6px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    color: #FAF6F0;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
     font-family: inherit;
-    font-size: 0.83rem;
-    font-weight: 500;
+    font-size: 0.84rem;
+    font-weight: 600;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -613,17 +615,17 @@ onUnmounted(() => {
 }
 
 .account-trigger:hover {
-    background: rgba(255, 255, 255, 0.07);
-    border-color: rgba(255, 255, 255, 0.15);
+    background: var(--bg-subtle);
+    border-color: var(--border-strong);
 }
 
 .account-avatar {
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #10B9A8, #2CE0CC);
-    color: #04221F;
-    font-size: 0.72rem;
+    background: var(--accent-lagoon);
+    color: #FFFFFF;
+    font-size: 0.74rem;
     font-weight: 800;
     display: inline-flex;
     align-items: center;
@@ -641,10 +643,10 @@ onUnmounted(() => {
     position: absolute;
     top: calc(100% + 10px);
     right: 0;
-    background: #121D26;
-    border: 1px solid rgba(255, 244, 230, 0.13);
-    border-radius: 15px;
-    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 18px;
+    box-shadow: 0 18px 44px rgba(23, 21, 18, 0.14);
     overflow: hidden;
     z-index: 9990;
 }
@@ -655,31 +657,31 @@ onUnmounted(() => {
 }
 
 .account-panel {
-    width: 235px;
+    width: 242px;
 }
 
 .dropdown-top {
-    padding: 13px 16px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-subtle);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    color: #FAF6F0;
-    font-size: 0.86rem;
+    color: var(--text-primary);
+    font-size: 0.88rem;
 }
 
 .text-action-btn {
     background: none;
     border: none;
-    color: #9FB2BF;
+    color: var(--accent-coral);
     font-size: 0.76rem;
-    font-weight: 500;
+    font-weight: 700;
     cursor: pointer;
     font-family: inherit;
 }
 
 .text-action-btn:hover {
-    color: #FAF6F0;
+    text-decoration: underline;
 }
 
 .notif-scroll {
@@ -690,23 +692,23 @@ onUnmounted(() => {
 .notif-empty-state {
     padding: 32px 18px;
     text-align: center;
-    color: #657B8A;
-    font-size: 0.84rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
 }
 
 .notif-item {
     padding: 13px 16px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+    border-bottom: 1px solid var(--bg-surface-elevated);
     cursor: pointer;
     transition: background-color 0.14s;
 }
 
 .notif-item:hover {
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--bg-deep);
 }
 
 .notif-item.is-unread {
-    background: rgba(255, 192, 77, 0.045);
+    background: var(--bg-unread);
 }
 
 .notif-item-head {
@@ -718,48 +720,49 @@ onUnmounted(() => {
 }
 
 .notif-item-title {
-    color: #FAF6F0;
-    font-weight: 600;
-    font-size: 0.83rem;
+    color: var(--text-primary);
+    font-weight: 700;
+    font-size: 0.84rem;
     display: inline-flex;
     align-items: center;
     gap: 7px;
 }
 
 .unread-dot {
-    width: 6px;
-    height: 6px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    background: #FFC04D;
+    background: var(--accent-coral);
     flex-shrink: 0;
 }
 
 .notif-item-date {
-    color: #657B8A;
-    font-size: 0.7rem;
+    color: var(--text-muted);
+    font-size: 0.71rem;
 }
 
 .notif-item-body {
-    color: #9FB2BF;
-    font-size: 0.8rem;
+    color: var(--text-secondary);
+    font-size: 0.81rem;
     line-height: 1.45;
     margin: 0;
 }
 
 .account-summary {
-    padding: 13px 15px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-deep);
 }
 
 .account-summary-name {
-    color: #FAF6F0;
-    font-weight: 600;
-    font-size: 0.88rem;
+    color: var(--text-primary);
+    font-weight: 700;
+    font-size: 0.9rem;
 }
 
 .account-summary-role {
-    color: #657B8A;
-    font-size: 0.74rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
     margin-top: 2px;
 }
 
@@ -772,15 +775,15 @@ onUnmounted(() => {
 
 .account-menu-item {
     width: 100%;
-    padding: 9px 10px;
-    border-radius: 9px;
+    padding: 10px 11px;
+    border-radius: 11px;
     background: none;
     border: none;
-    color: #C8C8D0;
+    color: var(--text-secondary);
     text-decoration: none;
     font-family: inherit;
-    font-size: 0.84rem;
-    font-weight: 500;
+    font-size: 0.85rem;
+    font-weight: 600;
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -790,39 +793,48 @@ onUnmounted(() => {
 }
 
 .account-menu-item:hover {
-    background: rgba(255, 255, 255, 0.055);
-    color: #FAF6F0;
+    background: var(--bg-deep);
+    color: var(--text-primary);
+}
+
+.item-premium {
+    color: var(--accent-mango-ink);
 }
 
 .item-admin {
-    color: #FFC04D;
+    color: var(--accent-lagoon);
 }
 
 .item-danger {
-    color: #F87171;
+    color: var(--accent-danger);
 }
 
 .auth-link-subtle {
-    color: #9FB2BF;
+    color: var(--text-secondary);
     text-decoration: none;
-    font-size: 0.85rem;
-    font-weight: 500;
-    padding: 7px 10px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    padding: 7px 11px;
+    border-radius: 9px;
 }
 
 .auth-link-subtle:hover {
-    color: #FAF6F0;
+    color: var(--text-primary);
+    background: var(--bg-surface-elevated);
 }
 
 .auth-btn-chalk {
-    background: linear-gradient(135deg, #FF6B47 0%, #FFA53B 100%);
+    background: var(--accent-coral);
     color: #FFFFFF;
     text-decoration: none;
-    font-size: 0.83rem;
+    font-size: 0.84rem;
     font-weight: 700;
-    padding: 7px 14px;
-    border-radius: 9px;
-    box-shadow: 0 4px 14px rgba(255, 107, 71, 0.25);
+    padding: 8px 15px;
+    border-radius: 10px;
+}
+
+.auth-btn-chalk:hover {
+    background: var(--accent-coral-hover);
 }
 
 /* BARRE MOBILE BASSE (CACHÉE SUR DESKTOP) */
@@ -863,10 +875,10 @@ onUnmounted(() => {
         z-index: 930;
         height: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px));
         padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)) 8px;
-        background: rgba(11, 18, 24, 0.93);
-        backdrop-filter: blur(18px);
-        -webkit-backdrop-filter: blur(18px);
-        border-top: 1px solid rgba(255, 244, 230, 0.09);
+        background: var(--bg-bottom-nav);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border-top: 1px solid var(--border-subtle);
         display: flex;
         align-items: center;
         justify-content: space-around;
@@ -878,31 +890,31 @@ onUnmounted(() => {
         min-width: 0;
         height: 100%;
         text-decoration: none;
-        color: #728896;
+        color: var(--text-muted);
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 4px;
+        gap: 3px;
         font-size: 0.67rem;
-        font-weight: 600;
+        font-weight: 700;
         letter-spacing: -0.01em;
-        border-radius: 10px;
-        transition: color 0.16s ease;
+        border-radius: 12px;
+        transition: color 0.15s ease;
     }
 
     .mobile-tab.is-active {
-        color: #FFB042;
+        color: var(--accent-coral);
     }
 
     .mobile-tab.is-active::before {
         content: '';
         position: absolute;
         top: -6px;
-        width: 22px;
+        width: 24px;
         height: 3px;
         border-radius: 0 0 4px 4px;
-        background: linear-gradient(90deg, #FF6B47, #FFC04D);
+        background: var(--accent-coral);
     }
 }
 </style>

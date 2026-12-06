@@ -129,35 +129,35 @@ const cliquerBarreProgression = (event) => {
   right: 0;
   bottom: 0;
   z-index: 915;
-  background: rgba(14, 23, 31, 0.96);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-top: 1px solid rgba(255, 192, 77, 0.18);
-  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.48);
+  background: var(--bg-mini-player);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border-subtle);
+  box-shadow: 0 -6px 24px rgba(23, 21, 18, 0.07);
 }
 
 .mini-progress-hit {
   width: 100%;
-  padding: 3px 0 0 0;
+  padding: 2px 0 0 0;
   cursor: pointer;
 }
 
 .mini-progress-track {
   width: 100%;
   height: 3px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--bg-surface-elevated);
   overflow: hidden;
 }
 
 .mini-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #FF6B47 0%, #FFA53B 55%, #15CBB8 100%);
+  background: var(--accent-coral);
   transition: width 0.15s linear;
 }
 
 .mini-player-inner {
   max-width: 1020px;
-  height: 56px;
+  height: 58px;
   margin: 0 auto;
   padding: 0 18px;
   display: flex;
@@ -182,23 +182,23 @@ const cliquerBarreProgression = (event) => {
 }
 
 .mini-disc-badge {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: rgba(255, 140, 66, 0.14);
-  border: 1px solid rgba(255, 165, 59, 0.3);
-  color: #FFC04D;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--accent-coral-soft);
+  border: 1px solid var(--accent-coral-border);
+  color: var(--accent-coral);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
 .mini-disc-badge.is-spinning {
-  background: linear-gradient(135deg, rgba(255, 107, 71, 0.24), rgba(21, 203, 184, 0.2));
-  border-color: rgba(21, 203, 184, 0.42);
-  color: #15CBB8;
+  background: var(--accent-lagoon-soft);
+  border-color: var(--accent-lagoon-border);
+  color: var(--accent-lagoon);
 }
 
 .mini-track-meta {
@@ -209,8 +209,8 @@ const cliquerBarreProgression = (event) => {
 }
 
 .mini-track-title {
-  color: #FAF6F0;
-  font-size: 0.85rem;
+  color: var(--text-primary);
+  font-size: 0.86rem;
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -218,8 +218,8 @@ const cliquerBarreProgression = (event) => {
 }
 
 .mini-track-sub {
-  color: #9FB2BF;
-  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-size: 0.73rem;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -229,7 +229,7 @@ const cliquerBarreProgression = (event) => {
 }
 
 .mini-dot {
-  color: #657B8A;
+  color: var(--border-strong);
 }
 
 .mini-player-controls {
@@ -243,10 +243,10 @@ const cliquerBarreProgression = (event) => {
 .mini-close-btn {
   width: 34px;
   height: 34px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.04);
-  color: #FAF6F0;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-deep);
+  color: var(--text-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -255,18 +255,18 @@ const cliquerBarreProgression = (event) => {
 }
 
 .mini-ctrl-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--bg-surface-elevated);
 }
 
 .mini-close-btn {
-  color: #9FB2BF;
+  color: var(--text-muted);
   border-color: transparent;
   background: transparent;
 }
 
 .mini-close-btn:hover {
-  color: #FF7A7E;
-  background: rgba(255, 90, 95, 0.1);
+  color: var(--accent-danger);
+  background: var(--accent-danger-soft);
 }
 
 .mini-play-btn {
@@ -274,14 +274,17 @@ const cliquerBarreProgression = (event) => {
   height: 38px;
   border-radius: 50%;
   border: none;
-  background: linear-gradient(135deg, #FF6B47 0%, #FFA53B 100%);
+  background: var(--accent-coral);
   color: #FFFFFF;
-  box-shadow: 0 4px 12px rgba(255, 107, 71, 0.32);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: transform 0.12s ease;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.mini-play-btn:hover {
+  background: var(--accent-coral-hover);
 }
 
 .mini-play-btn:active {

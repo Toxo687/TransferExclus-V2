@@ -110,11 +110,11 @@ const inscrireUtilisateur = async () => {
 <template>
     <div class="page-shell" style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100dvh - 80px);">
         <div style="width: 100%; max-width: 430px;">
-            <RouterLink to="/" style="display: inline-flex; align-items: center; gap: 9px; text-decoration: none; margin-bottom: 24px;">
-                <span style="width: 29px; height: 29px; border-radius: 8px; background: linear-gradient(135deg, #FF6B47, #FFA53B); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;">
-                    <UiIcon name="logo" :size="15" />
+            <RouterLink to="/" style="display: inline-flex; align-items: center; gap: 10px; text-decoration: none; margin-bottom: 24px;">
+                <span style="width: 32px; height: 32px; border-radius: 10px; background: var(--accent-coral); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;">
+                    <UiIcon name="logo" :size="16" />
                 </span>
-                <span style="color: #FAF6F0; font-weight: 700; font-size: 0.98rem; font-family: 'Space Grotesk', sans-serif;">TransferExclus</span>
+                <span style="color: var(--text-primary); font-weight: 800; font-size: 1.04rem; font-family: 'Bricolage Grotesque', sans-serif;">TransferExclus</span>
             </RouterLink>
 
             <div class="card">
@@ -123,21 +123,21 @@ const inscrireUtilisateur = async () => {
 
             <div
                 v-if="parrainPseudo || codeParrainageActif"
-                style="background: rgba(255, 192, 77, 0.1); border: 1px solid rgba(255, 192, 77, 0.32); color: #FAF6F0; border-radius: 11px; padding: 11px 14px; margin-bottom: 16px; font-size: 0.84rem; display: flex; align-items: center; gap: 9px;"
+                style="background: var(--accent-mango-soft); border: 1px solid var(--accent-mango-border); color: var(--accent-mango-ink); border-radius: 12px; padding: 11px 14px; margin-bottom: 16px; font-size: 0.84rem; display: flex; align-items: center; gap: 9px;"
             >
-                <UiIcon name="gift" :size="16" style="color: #FFC04D; flex-shrink: 0;" />
-                <span v-if="parrainPseudo">Invitation de <strong style="color: #FFC04D;">{{ parrainPseudo }}</strong> prise en compte.</span>
-                <span v-else>Code d'invitation <strong class="mono" style="color: #FFC04D;">{{ codeParrainageActif }}</strong> pris en compte.</span>
+                <UiIcon name="gift" :size="16" style="color: var(--accent-mango-ink); flex-shrink: 0;" />
+                <span v-if="parrainPseudo">Invitation de <strong>{{ parrainPseudo }}</strong> prise en compte.</span>
+                <span v-else>Code d'invitation <strong class="mono">{{ codeParrainageActif }}</strong> pris en compte.</span>
             </div>
 
             <div
                 v-if="codeLivraison"
-                style="background: rgba(21, 203, 184, 0.08); border: 1px solid rgba(21, 203, 184, 0.3); color: #d8f8e3; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.85rem; line-height: 1.5;"
+                style="background: var(--accent-lagoon-soft); border: 1px solid var(--accent-lagoon-border); color: var(--accent-lagoon-ink); border-radius: 12px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.85rem; line-height: 1.5;"
             >
                 Après votre inscription et connexion, votre livraison certifiée sera automatiquement rangée en mode <strong>Privé</strong> dans votre bibliothèque.
             </div>
 
-            <div v-if="errorMessage" style="color: #E35050; background: rgba(227, 80, 80, 0.08); padding: 12px 14px; border: 1px solid rgba(227, 80, 80, 0.32); border-radius: 10px; margin-bottom: 20px; text-align: center; font-weight: 600; font-size: 0.88rem;">
+            <div v-if="errorMessage" style="color: var(--accent-danger-ink); background: var(--accent-danger-soft); padding: 12px 14px; border: 1px solid var(--accent-danger-border); border-radius: 12px; margin-bottom: 20px; text-align: center; font-weight: 600; font-size: 0.88rem;">
                 {{ errorMessage }}
             </div>
 
@@ -160,8 +160,8 @@ const inscrireUtilisateur = async () => {
                         <span class="artist-check-visual">
                             <UiIcon v-if="demandeArtiste" name="check" :size="13" :stroke-width="2.6" />
                         </span>
-                        <span style="display: flex; align-items: center; gap: 7px; font-weight: 700; color: #FAF6F0; font-size: 0.92rem;">
-                            <UiIcon name="badge-check" :size="16" style="color: #FFC04D;" />
+                        <span style="display: flex; align-items: center; gap: 7px; font-weight: 700; color: var(--text-primary); font-size: 0.92rem;">
+                            <UiIcon name="badge-check" :size="16" style="color: var(--accent-mango-ink);" />
                             <span>Je suis artiste</span>
                         </span>
                     </label>
@@ -174,7 +174,7 @@ const inscrireUtilisateur = async () => {
                             class="input-field yellow-focus"
                             style="font-size: 16px;"
                         >
-                        <p style="font-size: 0.78rem; color: #9FB2BF; margin: 0; line-height: 1.45;">
+                        <p style="font-size: 0.79rem; color: var(--text-secondary); margin: 0; line-height: 1.45;">
                             Votre compte fonctionnera normalement dès maintenant. L'Espace Artiste et le Tampon Certifié s'activeront dès validation manuelle par l'administration.
                         </p>
                     </div>
@@ -185,14 +185,14 @@ const inscrireUtilisateur = async () => {
                     <input
                         v-model="accepteCgu"
                         type="checkbox"
-                        style="width: 18px; height: 18px; accent-color: #15CBB8; cursor: pointer; flex-shrink: 0; margin-top: 2px;"
+                        style="width: 18px; height: 18px; accent-color: var(--accent-lagoon); cursor: pointer; flex-shrink: 0; margin-top: 2px;"
                         required
                     >
-                    <span style="font-size: 0.84rem; color: #c2c8c5; line-height: 1.45;">
+                    <span style="font-size: 0.84rem; color: var(--text-secondary); line-height: 1.45;">
                         J'accepte les
-                        <RouterLink to="/cgu" target="_blank" style="color: #FFC04D; font-weight: 700; text-decoration: underline;">CGU</RouterLink>
+                        <RouterLink to="/cgu" target="_blank" style="color: var(--accent-coral); font-weight: 700; text-decoration: underline;">CGU</RouterLink>
                         et la
-                        <RouterLink to="/confidentialite" target="_blank" style="color: #15CBB8; font-weight: 700; text-decoration: underline;">Politique de confidentialité</RouterLink>
+                        <RouterLink to="/confidentialite" target="_blank" style="color: var(--accent-lagoon); font-weight: 700; text-decoration: underline;">Politique de confidentialité</RouterLink>
                     </span>
                 </label>
 
@@ -215,15 +215,15 @@ const inscrireUtilisateur = async () => {
 <style scoped>
 .artist-signup-box {
     padding: 13px 15px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.025);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    background: var(--bg-deep);
+    border: 1px solid var(--border-subtle);
     transition: all 0.2s ease;
 }
 
 .artist-signup-box.is-checked {
-    background: rgba(255, 192, 77, 0.06);
-    border-color: rgba(255, 192, 77, 0.35);
+    background: var(--accent-mango-soft);
+    border-color: var(--accent-mango-border);
 }
 
 .artist-checkbox-row {
@@ -244,19 +244,19 @@ const inscrireUtilisateur = async () => {
     width: 20px;
     height: 20px;
     border-radius: 6px;
-    border: 1.5px solid rgba(255, 255, 255, 0.22);
-    background: rgba(0, 0, 0, 0.35);
+    border: 1.5px solid var(--border-strong);
+    background: var(--bg-surface);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: #0B1218;
+    color: #FFFFFF;
     flex-shrink: 0;
     transition: all 0.16s ease;
 }
 
 .artist-signup-box.is-checked .artist-check-visual {
-    background: #FFC04D;
-    border-color: #FFC04D;
+    background: var(--accent-coral);
+    border-color: var(--accent-coral);
 }
 
 .cgu-check-row {

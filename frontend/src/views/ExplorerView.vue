@@ -110,9 +110,8 @@ const sousTitreActif = computed(() => {
 }
 
 .seg-btn.is-active-lagoon {
-    background: var(--accent-lagoon-grad);
-    color: #04221F;
-    box-shadow: 0 4px 14px rgba(21, 203, 184, 0.26);
+    background: var(--accent-lagoon);
+    color: #FFFFFF;
 }
 
 @media (max-width: 820px) {

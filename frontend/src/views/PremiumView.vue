@@ -127,8 +127,8 @@ onMounted(() => {
                     <UiIcon :name="espaceParrainage.est_premium ? 'crown' : 'user'" :size="19" />
                 </div>
                 <div>
-                    <strong style="color: #FAF6F0; font-size: 0.96rem; display: block;">{{ libelleStatutActuel }}</strong>
-                    <span style="font-size: 0.82rem; color: #9FB2BF;">
+                    <strong style="color: var(--text-primary); font-size: 0.96rem; display: block;">{{ libelleStatutActuel }}</strong>
+                    <span style="font-size: 0.82rem; color: var(--text-secondary);">
                         <template v-if="espaceParrainage.jours_totaux_gagnes > 0">
                             {{ espaceParrainage.jours_totaux_gagnes }} jours de Premium déjà gagnés grâce à vos invitations.
                         </template>
@@ -249,7 +249,7 @@ onMounted(() => {
 
             <!-- INVITÉ DÉCONNECTÉ -->
             <div v-if="!estConnecte" class="ref-guest-cta">
-                <p style="margin: 0; color: #FAF6F0; font-size: 0.9rem;">
+                <p style="margin: 0; color: var(--text-primary); font-size: 0.9rem;">
                     Connectez-vous ou créez votre compte gratuit en 15 secondes pour récupérer votre lien personnel d'invitation.
                 </p>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
@@ -286,10 +286,10 @@ onMounted(() => {
                 <div class="ref-progress-card">
                     <div class="ref-progress-top">
                         <div>
-                            <strong style="color: #FAF6F0; font-size: 0.95rem;">
+                            <strong style="color: var(--text-primary); font-size: 0.95rem;">
                                 Progression vers vos 7 prochains jours offerts
                             </strong>
-                            <p style="margin: 2px 0 0 0; font-size: 0.8rem; color: #9FB2BF;">
+                            <p style="margin: 2px 0 0 0; font-size: 0.81rem; color: var(--text-secondary);">
                                 Encore <strong>{{ espaceParrainage.restant_pour_prochain_palier }}</strong> ami{{ espaceParrainage.restant_pour_prochain_palier > 1 ? 's' : '' }} validé{{ espaceParrainage.restant_pour_prochain_palier > 1 ? 's' : '' }} pour débloquer +7 jours (cumulable tous les 3 amis).
                             </p>
                         </div>
@@ -316,10 +316,10 @@ onMounted(() => {
                 <!-- LISTE DES AMIS INVITÉS -->
                 <div class="ref-friends-box">
                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px;">
-                        <strong style="color: #FAF6F0; font-size: 0.9rem;">
+                        <strong style="color: var(--text-primary); font-size: 0.9rem;">
                             Amis inscrits avec votre lien ({{ espaceParrainage.nb_invites_total }})
                         </strong>
-                        <span style="font-size: 0.78rem; color: #15CBB8; font-weight: 700;">
+                        <span style="font-size: 0.79rem; color: var(--accent-lagoon); font-weight: 700;">
                             {{ espaceParrainage.nb_invites_valides }} validé{{ espaceParrainage.nb_invites_valides > 1 ? 's' : '' }}
                         </span>
                     </div>
@@ -329,8 +329,8 @@ onMounted(() => {
                             <div style="display: flex; align-items: center; gap: 10px;">
                                 <span class="friend-initial">{{ ami.pseudo.slice(0, 1).toUpperCase() }}</span>
                                 <div>
-                                    <strong style="color: #FAF6F0; font-size: 0.88rem; display: block;">{{ ami.pseudo }}</strong>
-                                    <span class="mono" style="font-size: 0.72rem; color: #657B8A;">Inscrit le {{ ami.date }}</span>
+                                    <strong style="color: var(--text-primary); font-size: 0.88rem; display: block;">{{ ami.pseudo }}</strong>
+                                    <span class="mono" style="font-size: 0.72rem; color: var(--text-muted);">Inscrit le {{ ami.date }}</span>
                                 </div>
                             </div>
                             <span v-if="ami.valide" class="status-pill pill-green">
@@ -343,7 +343,7 @@ onMounted(() => {
                             </span>
                         </li>
                     </ul>
-                    <p v-else style="margin: 0; padding: 18px 12px; text-align: center; color: #657B8A; font-size: 0.84rem;">
+                    <p v-else style="margin: 0; padding: 18px 12px; text-align: center; color: var(--text-muted); font-size: 0.84rem;">
                         Aucun ami inscrit pour le moment. Partagez votre lien ci-dessus pour lancer le compteur !
                     </p>
                 </div>
@@ -360,17 +360,15 @@ onMounted(() => {
     gap: 14px;
     flex-wrap: wrap;
     padding: 16px 20px;
-    border-radius: 16px;
-    background: rgba(18, 29, 38, 0.9);
+    border-radius: 18px;
+    background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     margin-bottom: 22px;
 }
 
 .current-plan-strip.is-prem {
-    border-color: rgba(255, 192, 77, 0.3);
-    background:
-        radial-gradient(circle at 0% 50%, rgba(255, 152, 63, 0.12), transparent 55%),
-        rgba(18, 29, 38, 0.92);
+    border-color: var(--accent-mango-border);
+    background: var(--bg-pending);
 }
 
 .plans-grid {
@@ -386,27 +384,23 @@ onMounted(() => {
     padding: 28px 24px;
     display: flex;
     flex-direction: column;
+    background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
-    box-shadow: 0 18px 44px rgba(3, 8, 12, 0.38);
+    box-shadow: 0 2px 12px rgba(23, 21, 18, 0.04);
 }
 
 .plan-free {
-    background:
-        radial-gradient(circle at 100% 0%, rgba(21, 203, 184, 0.11), transparent 55%),
-        linear-gradient(180deg, rgba(19, 34, 43, 0.92) 0%, rgba(14, 24, 32, 0.96) 100%);
-    border-color: rgba(21, 203, 184, 0.22);
+    border-top: 4px solid var(--accent-lagoon);
 }
 
 .plan-premium {
-    background:
-        radial-gradient(circle at 100% 0%, rgba(255, 118, 71, 0.16), transparent 55%),
-        linear-gradient(180deg, rgba(25, 36, 46, 0.94) 0%, rgba(15, 25, 33, 0.98) 100%);
-    border-color: rgba(255, 176, 66, 0.32);
+    border-top: 4px solid var(--accent-coral);
 }
 
 .plan-head h2 {
     font-size: 1.35rem;
     margin: 12px 0 6px 0;
+    color: var(--text-primary);
 }
 
 .plan-head p {
@@ -417,10 +411,10 @@ onMounted(() => {
 }
 
 .soon-tag {
-    font-size: 0.71rem;
+    font-size: 0.72rem;
     font-weight: 600;
-    color: #9FB2BF;
-    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-secondary);
+    background: var(--bg-deep);
     border: 1px solid var(--border-subtle);
     padding: 3px 9px;
     border-radius: 999px;
@@ -440,7 +434,7 @@ onMounted(() => {
     align-items: flex-start;
     gap: 10px;
     font-size: 0.87rem;
-    color: #FAF6F0;
+    color: var(--text-primary);
     line-height: 1.48;
 }
 
@@ -456,13 +450,13 @@ onMounted(() => {
 }
 
 .feat-lagoon {
-    background: rgba(21, 203, 184, 0.16);
-    color: #15CBB8;
+    background: var(--accent-lagoon-soft);
+    color: var(--accent-lagoon);
 }
 
 .feat-sunset {
-    background: rgba(255, 152, 63, 0.18);
-    color: #FFC04D;
+    background: var(--accent-coral-soft);
+    color: var(--accent-coral);
 }
 
 .plan-bottom {
@@ -476,23 +470,23 @@ onMounted(() => {
     text-align: center;
     padding: 12px;
     border-radius: 12px;
-    background: rgba(21, 203, 184, 0.08);
-    border: 1px solid rgba(21, 203, 184, 0.22);
-    color: #15CBB8;
+    background: var(--accent-lagoon-soft);
+    border: 1px solid var(--accent-lagoon-border);
+    color: var(--accent-lagoon-ink);
     font-size: 0.85rem;
     font-weight: 700;
 }
 
 .artist-free-note {
-    font-size: 0.77rem;
-    color: #9FB2BF;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
     text-align: center;
     line-height: 1.45;
     margin: 0;
 }
 
 .artist-free-note strong {
-    color: #FFC04D;
+    color: var(--accent-mango-ink);
 }
 
 /* SECTION PARRAINAGE */
@@ -520,34 +514,34 @@ onMounted(() => {
     display: flex;
     align-items: center;
     gap: 9px;
-    padding: 8px 12px;
-    border-radius: 10px;
-    background: rgba(11, 18, 24, 0.72);
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: var(--bg-deep);
     border: 1px solid var(--border-subtle);
-    font-size: 0.8rem;
-    color: #FAF6F0;
+    font-size: 0.81rem;
+    color: var(--text-primary);
     font-weight: 600;
 }
 
 .ref-step-pill .mono {
-    color: #FFC04D;
+    color: var(--accent-coral);
     font-weight: 700;
-    font-size: 0.75rem;
+    font-size: 0.76rem;
 }
 
 .ref-step-pill.is-reward {
-    border-color: rgba(21, 203, 184, 0.3);
-    background: rgba(21, 203, 184, 0.09);
+    border-color: var(--accent-lagoon-border);
+    background: var(--accent-lagoon-soft);
 }
 
 .ref-step-pill.is-reward .mono {
-    color: #15CBB8;
+    color: var(--accent-lagoon);
 }
 
 .ref-guest-cta {
     padding: 18px;
-    border-radius: 14px;
-    background: rgba(11, 18, 24, 0.75);
+    border-radius: 16px;
+    background: var(--bg-deep);
     border: 1px solid var(--border-subtle);
     display: flex;
     align-items: center;
@@ -566,8 +560,8 @@ onMounted(() => {
 .ref-progress-card,
 .ref-friends-box {
     padding: 16px 18px;
-    border-radius: 15px;
-    background: rgba(11, 18, 24, 0.75);
+    border-radius: 16px;
+    background: var(--bg-deep);
     border: 1px solid var(--border-subtle);
 }
 
@@ -575,7 +569,7 @@ onMounted(() => {
     display: block;
     font-size: 0.77rem;
     font-weight: 700;
-    color: #FFC04D;
+    color: var(--accent-mango-ink);
     margin-bottom: 8px;
 }
 
@@ -589,7 +583,8 @@ onMounted(() => {
     flex: 1;
     min-width: 210px;
     font-size: 14px !important;
-    color: #FAF6F0;
+    color: var(--text-primary);
+    background: var(--bg-surface) !important;
 }
 
 .ref-progress-top {
@@ -609,11 +604,11 @@ onMounted(() => {
 
 .ref-slot-item {
     padding: 10px;
-    border-radius: 10px;
+    border-radius: 11px;
     border: 1px dashed var(--border-strong);
-    background: rgba(255, 255, 255, 0.02);
-    color: #657B8A;
-    font-size: 0.8rem;
+    background: var(--bg-surface);
+    color: var(--text-muted);
+    font-size: 0.81rem;
     font-weight: 700;
     display: flex;
     align-items: center;
@@ -623,9 +618,9 @@ onMounted(() => {
 
 .ref-slot-item.is-filled {
     border-style: solid;
-    border-color: rgba(21, 203, 184, 0.4);
-    background: rgba(21, 203, 184, 0.13);
-    color: #15CBB8;
+    border-color: var(--accent-lagoon-border);
+    background: var(--accent-lagoon-soft);
+    color: var(--accent-lagoon-ink);
 }
 
 .ref-friends-list {
@@ -644,16 +639,16 @@ onMounted(() => {
     gap: 10px;
     flex-wrap: wrap;
     padding: 10px 12px;
-    border-radius: 11px;
-    background: rgba(255, 255, 255, 0.025);
-    border: 1px solid rgba(255, 244, 230, 0.05);
+    border-radius: 12px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
 }
 
 .friend-initial {
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    background: var(--accent-sunset-grad);
+    background: var(--accent-coral);
     color: #FFFFFF;
     font-weight: 800;
     font-size: 0.82rem;

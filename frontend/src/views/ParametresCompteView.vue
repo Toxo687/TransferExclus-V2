@@ -2,7 +2,14 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, askConfirm } from '../utils/toast'
+import { currentTheme, setTheme } from '../utils/theme'
 import UiIcon from '../components/UiIcon.vue'
+
+const choisirTheme = (mode) => {
+    if (currentTheme.value === mode) return
+    setTheme(mode)
+    showToast(mode === 'dark' ? 'Thème sombre activé.' : 'Thème clair activé.', 'success', 2200)
+}
 
 const router = useRouter()
 const token = localStorage.getItem('token')
@@ -235,14 +242,93 @@ onMounted(() => {
     <div class="page-shell">
         <header class="main-header">
             <h1>Paramètres du compte</h1>
-            <p>Identifiants, certification artiste, clé de secours et gestion de vos données.</p>
+            <p>Apparence, identifiants, certification artiste, clé de secours et gestion de vos données.</p>
         </header>
 
-        <div v-if="isLoading" style="text-align: center; color: #9FB2BF; padding: 52px;">
+        <div v-if="isLoading" style="text-align: center; color: var(--text-muted); padding: 52px;">
             Chargement de votre profil...
         </div>
 
         <template v-else>
+            <!-- APPARENCE : THÈME CLAIR / THÈME SOMBRE -->
+            <section class="card" style="max-width: 1060px; width: 100%; margin: 0 auto 24px auto;">
+                <div class="card-title">
+                    <div class="icon">
+                        <UiIcon :name="currentTheme === 'dark' ? 'moon' : 'sun'" :size="20" />
+                    </div>
+                    <div>
+                        <h2>Apparence</h2>
+                        <p style="margin: 2px 0 0 0; font-size: 0.84rem; color: var(--text-secondary);">
+                            Choisissez le thème enregistré sur cet appareil.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="theme-picker-grid">
+                    <button
+                        type="button"
+                        class="theme-option-card"
+                        :class="{ 'is-selected': currentTheme === 'light' }"
+                        :aria-pressed="currentTheme === 'light'"
+                        @click="choisirTheme('light')"
+                    >
+                        <div class="theme-preview theme-preview-light" aria-hidden="true">
+                            <div class="tp-bar">
+                                <span class="tp-dot tp-coral"></span>
+                                <span class="tp-dot tp-lagoon"></span>
+                            </div>
+                            <div class="tp-card">
+                                <span class="tp-line tp-line-lg"></span>
+                                <span class="tp-line tp-line-sm"></span>
+                            </div>
+                        </div>
+                        <div class="theme-option-meta">
+                            <div class="theme-option-head">
+                                <span class="theme-option-label">
+                                    <UiIcon name="sun" :size="15" />
+                                    <span>Thème clair</span>
+                                </span>
+                                <span v-if="currentTheme === 'light'" class="theme-active-check">
+                                    <UiIcon name="check" :size="13" />
+                                </span>
+                            </div>
+                            <span class="theme-option-desc">Sable solaire · lumineux et naturel</span>
+                        </div>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="theme-option-card"
+                        :class="{ 'is-selected': currentTheme === 'dark' }"
+                        :aria-pressed="currentTheme === 'dark'"
+                        @click="choisirTheme('dark')"
+                    >
+                        <div class="theme-preview theme-preview-dark" aria-hidden="true">
+                            <div class="tp-bar">
+                                <span class="tp-dot tp-coral"></span>
+                                <span class="tp-dot tp-lagoon"></span>
+                            </div>
+                            <div class="tp-card">
+                                <span class="tp-line tp-line-lg"></span>
+                                <span class="tp-line tp-line-sm"></span>
+                            </div>
+                        </div>
+                        <div class="theme-option-meta">
+                            <div class="theme-option-head">
+                                <span class="theme-option-label">
+                                    <UiIcon name="moon" :size="15" />
+                                    <span>Thème sombre</span>
+                                </span>
+                                <span v-if="currentTheme === 'dark'" class="theme-active-check">
+                                    <UiIcon name="check" :size="13" />
+                                </span>
+                            </div>
+                            <span class="theme-option-desc">Charbon chaud · reposant le soir</span>
+                        </div>
+                    </button>
+                </div>
+            </section>
+
             <main class="dashboard" style="margin-bottom: 28px;">
                 <div class="card card-yellow">
                     <div class="card-title">
@@ -252,7 +338,7 @@ onMounted(() => {
                         <h2>Adresse Email</h2>
                     </div>
                     <p style="margin-bottom: 22px;">
-                        Email actuel : <strong style="color: #FAF6F0;">{{ profil.email }}</strong>
+                        Email actuel : <strong style="color: var(--text-primary);">{{ profil.email }}</strong>
                     </p>
 
                     <form @submit.prevent="enregistrerEmail" style="display: flex; flex-direction: column; gap: 14px;">
@@ -300,7 +386,7 @@ onMounted(() => {
                 <template v-if="profil.est_artiste">
                     <p style="margin-bottom: 18px;">
                         Votre compte est officiellement vérifié. Tous les morceaux que vous déposez reçoivent automatiquement le tampon
-                        <strong style="color: #FFC04D;">Officiel — {{ profil.pseudo }}</strong> et votre accès Premium est inclus.
+                        <strong style="color: var(--accent-mango-ink);">Officiel — {{ profil.pseudo }}</strong> et votre accès Premium est inclus.
                     </p>
                     <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
                         <span class="status-pill pill-green">
@@ -369,7 +455,7 @@ onMounted(() => {
                     <h2>Clé de Secours DJ</h2>
                 </div>
                 <p style="margin-bottom: 18px;">
-                    Générez une clé unique (format <code style="color: #FFC04D;">DJ-XXXX-XXXX</code>) à conserver en lieu sûr.
+                    Générez une clé unique (format <code style="color: var(--accent-coral); font-weight: 700;">DJ-XXXX-XXXX</code>) à conserver en lieu sûr.
                     En cas d'oubli de votre mot de passe, elle vous permet de débloquer instantanément votre compte.
                 </p>
 
@@ -384,10 +470,10 @@ onMounted(() => {
                     </span>
                 </div>
 
-                <div v-if="cleSecoursGeneree" style="background: rgba(21, 203, 184, 0.08); border: 1px solid rgba(21, 203, 184, 0.3); border-radius: 12px; padding: 18px 20px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
+                <div v-if="cleSecoursGeneree" style="background: var(--accent-lagoon-soft); border: 1px solid var(--accent-lagoon-border); border-radius: 14px; padding: 18px 20px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
                     <div>
-                        <div style="font-size: 0.78rem; color: #9FB2BF; margin-bottom: 4px;">Nouvelle Clé de Secours (affichée une seule fois) :</div>
-                        <strong class="mono" style="font-size: 1.35rem; color: #15CBB8; letter-spacing: 0.1em;">{{ cleSecoursGeneree }}</strong>
+                        <div style="font-size: 0.79rem; color: var(--text-secondary); margin-bottom: 4px;">Nouvelle Clé de Secours (affichée une seule fois) :</div>
+                        <strong class="mono" style="font-size: 1.35rem; color: var(--accent-lagoon-ink); letter-spacing: 0.1em;">{{ cleSecoursGeneree }}</strong>
                     </div>
                     <button type="button" @click="copierCleSecours" class="btn btn-green" style="padding: 10px 16px !important;">
                         <UiIcon name="copy" :size="15" />
@@ -402,9 +488,9 @@ onMounted(() => {
             </section>
 
             <!-- SUPPRESSION DU COMPTE & DES DONNÉES (RGPD) -->
-            <section v-if="!profil.est_admin" class="card" style="max-width: 1060px; width: 100%; margin: 28px auto 0 auto; border-color: rgba(227, 80, 80, 0.25);">
+            <section v-if="!profil.est_admin" class="card" style="max-width: 1060px; width: 100%; margin: 28px auto 0 auto; border-color: var(--accent-danger-border);">
                 <div class="card-title">
-                    <div class="icon icon-yellow" style="color: #E35050; border-color: rgba(227,80,80,0.3); background: rgba(227,80,80,0.08);">
+                    <div class="icon icon-danger">
                         <UiIcon name="trash" :size="19" />
                     </div>
                     <h2>Supprimer mon compte et mes données</h2>
@@ -430,3 +516,168 @@ onMounted(() => {
         </template>
     </div>
 </template>
+
+<style scoped>
+.theme-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+}
+
+.theme-option-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 15px;
+    border: 1.5px solid var(--border-subtle);
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+    transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.12s ease;
+}
+
+.theme-option-card:hover {
+    border-color: var(--border-strong);
+}
+
+.theme-option-card:active {
+    transform: scale(0.985);
+}
+
+.theme-option-card.is-selected {
+    border-color: var(--accent-coral);
+    background: var(--accent-coral-soft);
+}
+
+.theme-preview {
+    height: 76px;
+    border-radius: 10px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.theme-preview-light {
+    background: #FAF6EE;
+    border-color: #EAE2D4;
+}
+
+.theme-preview-dark {
+    background: #141210;
+    border-color: #2F2A24;
+}
+
+.tp-bar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.tp-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+}
+
+.tp-coral {
+    background: #F04E2F;
+}
+
+.tp-lagoon {
+    background: #0B9E8E;
+}
+
+.tp-card {
+    flex: 1;
+    border-radius: 7px;
+    padding: 8px 9px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+}
+
+.theme-preview-light .tp-card {
+    background: #FFFFFF;
+    border: 1px solid #EAE2D4;
+}
+
+.theme-preview-dark .tp-card {
+    background: #1E1B18;
+    border: 1px solid #2F2A24;
+}
+
+.tp-line {
+    display: block;
+    height: 6px;
+    border-radius: 999px;
+}
+
+.tp-line-lg {
+    width: 68%;
+}
+
+.tp-line-sm {
+    width: 42%;
+    opacity: 0.55;
+}
+
+.theme-preview-light .tp-line {
+    background: #171512;
+}
+
+.theme-preview-dark .tp-line {
+    background: #F4EFE6;
+}
+
+.theme-option-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.theme-option-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.theme-option-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 800;
+    font-size: 0.93rem;
+    color: var(--text-primary);
+}
+
+.theme-active-check {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--accent-coral);
+    color: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.theme-option-desc {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+
+@media (max-width: 520px) {
+    .theme-picker-grid {
+        grid-template-columns: 1fr;
+    }
+}
+</style>

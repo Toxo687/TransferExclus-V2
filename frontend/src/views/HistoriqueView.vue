@@ -254,11 +254,11 @@ onMounted(() => {
                     <h2>Mes Salles d'Échange ({{ historique.length }})</h2>
                 </div>
 
-                <div v-if="isLoading" style="text-align: center; color: #9FB2BF; padding: 28px;">
+                <div v-if="isLoading" style="text-align: center; color: var(--text-muted); padding: 28px;">
                     Chargement de vos salles...
                 </div>
 
-                <div v-else style="background: rgba(13,13,16,0.45); border: 1px solid rgba(255,255,255,0.05); border-radius: 14px; padding: 8px 14px;">
+                <div v-else style="background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 15px; padding: 8px 14px;">
                     <ul style="list-style: none; padding: 0; margin: 0;" v-if="historique.length > 0">
                         <li v-for="salle in historique" :key="salle.id" class="biblio-row">
                             <div style="display: flex; align-items: center; gap: 16px; flex: 1; min-width: 220px;">
@@ -267,8 +267,8 @@ onMounted(() => {
                                 </div>
                                 <div>
                                     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                                        <span v-if="salle.nom" style="color: #FAF6F0; font-weight: 700; font-size: 1.02rem;">{{ salle.nom }}</span>
-                                        <span class="mono" style="color: #FFC04D; font-weight: 700; font-size: 0.9rem; letter-spacing: 0.08em; background: rgba(255, 192, 77, 0.1); padding: 2px 9px; border-radius: 6px;">
+                                        <span v-if="salle.nom" style="color: var(--text-primary); font-weight: 700; font-size: 1rem;">{{ salle.nom }}</span>
+                                        <span class="mono" style="color: var(--accent-coral-ink); font-weight: 700; font-size: 0.88rem; letter-spacing: 0.08em; background: var(--accent-coral-soft); border: 1px solid var(--accent-coral-border); padding: 2px 9px; border-radius: 7px;">
                                             {{ salle.code }}
                                         </span>
                                         <span v-if="salle.statut === 'annule'" class="status-pill pill-muted">Annulée</span>
@@ -277,16 +277,16 @@ onMounted(() => {
                                         </span>
                                         <CertifiedStamp v-if="salle.piste_recue_artiste_certifie" :artiste="salle.piste_recue_artiste_certifie" compact />
                                     </div>
-                                    <div style="color: #9FB2BF; font-size: 0.86rem; margin-top: 4px;">
-                                        Avec <span style="color: #FAF6F0; font-weight: 600;">{{ salle.autre_dj }}</span>
-                                        <span style="margin-left: 8px; color: #657B8A;">• {{ salle.mon_role }}</span>
-                                        <span v-if="salle.piste_recue_nom" style="margin-left: 8px; color: #15CBB8;">• Reçu : {{ salle.piste_recue_nom }}</span>
+                                    <div style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 4px;">
+                                        Avec <span style="color: var(--text-primary); font-weight: 700;">{{ salle.autre_dj }}</span>
+                                        <span style="margin-left: 8px; color: var(--text-muted);">• {{ salle.mon_role }}</span>
+                                        <span v-if="salle.piste_recue_nom" style="margin-left: 8px; color: var(--accent-lagoon); font-weight: 600;">• Reçu : {{ salle.piste_recue_nom }}</span>
                                     </div>
                                 </div>
                             </div>
 
                             <div class="biblio-actions">
-                                <span class="mono" style="color: #657B8A; font-size: 0.8rem;">{{ salle.date }}</span>
+                                <span class="mono" style="color: var(--text-muted); font-size: 0.8rem;">{{ salle.date }}</span>
 
                                 <button
                                     v-if="salle.statut === 'termine' && salle.autre_dj_id && (salle.statut_amitie === 'aucune' || salle.statut_amitie === 'demande_recue')"
@@ -324,7 +324,7 @@ onMounted(() => {
                             </div>
                         </li>
                     </ul>
-                    <p v-else style="text-align: center; color: #657B8A; padding: 34px 20px;">Vous n'avez participé à aucune salle d'échange pour le moment.</p>
+                    <p v-else style="text-align: center; color: var(--text-muted); padding: 34px 20px;">Vous n'avez participé à aucune salle d'échange pour le moment.</p>
                 </div>
             </div>
 
@@ -337,11 +337,11 @@ onMounted(() => {
                     <h2>Mes Échanges via Recherches ({{ echangesRecherches.length }})</h2>
                 </div>
 
-                <div v-if="isLoading" style="text-align: center; color: #9FB2BF; padding: 28px;">
+                <div v-if="isLoading" style="text-align: center; color: var(--text-muted); padding: 28px;">
                     Chargement...
                 </div>
 
-                <div v-else style="background: rgba(13,13,16,0.45); border: 1px solid rgba(255,255,255,0.05); border-radius: 14px; padding: 8px 14px;">
+                <div v-else style="background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 15px; padding: 8px 14px;">
                     <ul style="list-style: none; padding: 0; margin: 0;" v-if="echangesRecherches.length > 0">
                         <li v-for="er in echangesRecherches" :key="er.proposition_id" class="biblio-row">
                             <div style="display: flex; align-items: center; gap: 16px; flex: 1; min-width: 220px;">
@@ -350,19 +350,19 @@ onMounted(() => {
                                 </div>
                                 <div>
                                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                        <span style="color: #FAF6F0; font-weight: 700;">{{ er.piste_recue_nom }}</span>
+                                        <span style="color: var(--text-primary); font-weight: 700;">{{ er.piste_recue_nom }}</span>
                                         <CertifiedStamp :artiste="er.piste_recue_artiste_certifie" compact />
                                         <span v-if="er.verification_auto" class="status-pill pill-green">Auto TikTok</span>
                                     </div>
-                                    <div style="color: #9FB2BF; font-size: 0.84rem; margin-top: 4px;">
-                                        Recherche « {{ er.quete_titre }} » • Avec <strong style="color: #FAF6F0;">{{ er.autre_dj }}</strong>
-                                        <span style="color: #657B8A;"> • Envoyé : {{ er.piste_envoyee_nom }}</span>
+                                    <div style="color: var(--text-secondary); font-size: 0.84rem; margin-top: 4px;">
+                                        Recherche « {{ er.quete_titre }} » • Avec <strong style="color: var(--text-primary);">{{ er.autre_dj }}</strong>
+                                        <span style="color: var(--text-muted);"> • Envoyé : {{ er.piste_envoyee_nom }}</span>
                                     </div>
                                 </div>
                             </div>
 
                             <div class="biblio-actions">
-                                <span class="mono" style="color: #657B8A; font-size: 0.8rem;">{{ er.date }}</span>
+                                <span class="mono" style="color: var(--text-muted); font-size: 0.8rem;">{{ er.date }}</span>
 
                                 <button
                                     v-if="er.autre_dj_id && (er.statut_amitie === 'aucune' || er.statut_amitie === 'demande_recue')"
@@ -395,7 +395,7 @@ onMounted(() => {
                             </div>
                         </li>
                     </ul>
-                    <p v-else style="text-align: center; color: #657B8A; padding: 34px 20px;">Aucun échange automatisé enregistré pour le moment.</p>
+                    <p v-else style="text-align: center; color: var(--text-muted); padding: 34px 20px;">Aucun échange automatisé enregistré pour le moment.</p>
                 </div>
             </div>
 
@@ -414,11 +414,11 @@ onMounted(() => {
                     </RouterLink>
                 </div>
 
-                <div v-if="isLoading" style="text-align: center; color: #9FB2BF; padding: 28px;">
+                <div v-if="isLoading" style="text-align: center; color: var(--text-muted); padding: 28px;">
                     Chargement de vos liens...
                 </div>
 
-                <div v-else style="background: rgba(13,13,16,0.45); border: 1px solid rgba(255,255,255,0.05); border-radius: 14px; padding: 8px 14px;">
+                <div v-else style="background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 15px; padding: 8px 14px;">
                     <ul style="list-style: none; padding: 0; margin: 0;" v-if="mesTransferts.length > 0">
                         <li v-for="t in mesTransferts" :key="t.id" class="biblio-row">
                             <div style="display: flex; align-items: center; gap: 16px; flex: 1; min-width: 220px;">
@@ -427,19 +427,19 @@ onMounted(() => {
                                 </div>
                                 <div>
                                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
-                                        <span style="color: #FAF6F0; font-weight: 600; word-break: break-word;">{{ t.nom_fichier }}</span>
+                                        <span style="color: var(--text-primary); font-weight: 600; word-break: break-word;">{{ t.nom_fichier }}</span>
                                         <CertifiedStamp :artiste="t.artiste_certifie_pseudo" compact />
                                     </div>
                                     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                                        <span class="mono" style="color: #15CBB8; font-weight: 700; letter-spacing: 0.08em; background: rgba(21, 203, 184, 0.1); padding: 2px 9px; border-radius: 6px; font-size: 0.85rem;">
+                                        <span class="mono" style="color: var(--accent-lagoon-ink); font-weight: 700; letter-spacing: 0.08em; background: var(--accent-lagoon-soft); border: 1px solid var(--accent-lagoon-border); padding: 2px 9px; border-radius: 7px; font-size: 0.85rem;">
                                             {{ t.code }}
                                         </span>
                                         <span v-if="t.est_expire" class="status-pill pill-danger">Expiré</span>
                                         <span v-else class="status-pill pill-green">Actif</span>
-                                        <span style="color: #9FB2BF; font-size: 0.82rem;">
-                                            <strong style="color: #FAF6F0;">{{ t.telechargements }}</strong><template v-if="t.max_telechargements"> / {{ t.max_telechargements }}</template> téléch.
+                                        <span style="color: var(--text-secondary); font-size: 0.82rem;">
+                                            <strong style="color: var(--text-primary);">{{ t.telechargements }}</strong><template v-if="t.max_telechargements"> / {{ t.max_telechargements }}</template> téléch.
                                         </span>
-                                        <span v-if="t.date_expiration" style="color: #657B8A; font-size: 0.78rem;">
+                                        <span v-if="t.date_expiration" style="color: var(--text-muted); font-size: 0.78rem;">
                                             • Expire le {{ t.date_expiration }}
                                         </span>
                                     </div>
@@ -447,7 +447,7 @@ onMounted(() => {
                             </div>
 
                             <div class="biblio-actions">
-                                <span class="mono" style="color: #657B8A; font-size: 0.8rem;">{{ t.date }}</span>
+                                <span class="mono" style="color: var(--text-muted); font-size: 0.8rem;">{{ t.date }}</span>
 
                                 <button v-if="!t.est_expire" @click="copierLienTransfert(t.code)" class="btn btn-ghost" style="padding: 8px 13px !important; font-size: 0.83rem !important;">
                                     <UiIcon :name="codeCopie === t.code ? 'check' : 'copy'" :size="14" />
@@ -464,7 +464,7 @@ onMounted(() => {
                             </div>
                         </li>
                     </ul>
-                    <p v-else style="text-align: center; color: #657B8A; padding: 34px 20px;">Vous n'avez encore créé aucun lien de transfert direct.</p>
+                    <p v-else style="text-align: center; color: var(--text-muted); padding: 34px 20px;">Vous n'avez encore créé aucun lien de transfert direct.</p>
                 </div>
             </div>
         </main>
@@ -479,36 +479,36 @@ onMounted(() => {
                         </div>
                         <h2>Signaler un problème</h2>
                     </div>
-                    <button type="button" @click="cibleSignalement = null" style="background: none; border: none; color: #9FB2BF; cursor: pointer;">
+                    <button type="button" @click="cibleSignalement = null" style="background: none; border: none; color: var(--text-secondary); cursor: pointer;">
                         <UiIcon name="x" :size="18" />
                     </button>
                 </div>
 
-                <p style="font-size: 0.9rem; color: #9FB2BF; margin-bottom: 18px;">
-                    Échange avec <strong style="color: #FAF6F0;">{{ cibleSignalement.autre_dj }}</strong>
-                    <span style="display: block; font-size: 0.82rem; color: #FFC04D; margin-top: 3px;">{{ cibleSignalement.label_contexte }}</span>
+                <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 18px;">
+                    Échange avec <strong style="color: var(--text-primary);">{{ cibleSignalement.autre_dj }}</strong>
+                    <span style="display: block; font-size: 0.82rem; color: var(--accent-coral); font-weight: 600; margin-top: 3px;">{{ cibleSignalement.label_contexte }}</span>
                 </p>
 
                 <form @submit.prevent="envoyerSignalement" style="display: flex; flex-direction: column; gap: 16px;">
                     <div>
-                        <label style="display: block; color: #FAF6F0; font-size: 0.86rem; font-weight: 700; margin-bottom: 8px;">
+                        <label style="display: block; color: var(--text-primary); font-size: 0.86rem; font-weight: 700; margin-bottom: 8px;">
                             Motif du signalement
                         </label>
                         <div style="display: flex; flex-direction: column; gap: 8px;">
                             <label
                                 v-for="opt in MOTIFS_OPTIONS"
                                 :key="opt.value"
-                                style="display: flex; align-items: flex-start; gap: 10px; padding: 11px 13px; border-radius: 10px; cursor: pointer; font-size: 0.85rem; color: #e6eae8;"
+                                style="display: flex; align-items: flex-start; gap: 10px; padding: 11px 13px; border-radius: 12px; cursor: pointer; font-size: 0.85rem; color: var(--text-primary);"
                                 :style="motifSignalement === opt.value
-                                    ? 'background: rgba(255, 192, 77, 0.11); border: 1px solid rgba(255, 192, 77, 0.42);'
-                                    : 'background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.07);'"
+                                    ? 'background: var(--accent-coral-soft); border: 1px solid var(--accent-coral-border);'
+                                    : 'background: var(--bg-deep); border: 1px solid var(--border-subtle);'"
                             >
                                 <input
                                     type="radio"
                                     name="motif-signalement"
                                     :value="opt.value"
                                     v-model="motifSignalement"
-                                    style="accent-color: #FFC04D; margin-top: 3px;"
+                                    style="accent-color: var(--accent-coral); margin-top: 3px;"
                                 >
                                 <span>{{ opt.label }}</span>
                             </label>
@@ -516,7 +516,7 @@ onMounted(() => {
                     </div>
 
                     <div>
-                        <label style="display: block; color: #FAF6F0; font-size: 0.86rem; font-weight: 700; margin-bottom: 8px;">
+                        <label style="display: block; color: var(--text-primary); font-size: 0.86rem; font-weight: 700; margin-bottom: 8px;">
                             Précisions utiles (optionnel)
                         </label>
                         <textarea
@@ -529,7 +529,7 @@ onMounted(() => {
                         ></textarea>
                     </div>
 
-                    <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 11px 14px; font-size: 0.79rem; color: #9FB2BF; line-height: 1.5;">
+                    <div style="background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 12px 14px; font-size: 0.8rem; color: var(--text-secondary); line-height: 1.5;">
                         L'administrateur pourra vérifier l'archive confidentielle de la salle ainsi que l'intégralité des deux pistes audio. En cas d'arnaque confirmée, la piste échangée est retirée de la bibliothèque du fraudeur et son compte est banni.
                     </div>
 

@@ -479,20 +479,20 @@ onMounted(() => {
                     <div
                         v-for="prop in propositionsRecues"
                         :key="prop.id"
-                        style="background: rgba(13,13,16,0.55); border: 1px solid rgba(21, 203, 184, 0.25); border-radius: 14px; padding: 18px 20px;"
+                        style="background: var(--bg-deep); border: 1px solid var(--accent-lagoon-border); border-radius: 15px; padding: 18px 20px;"
                     >
                         <div style="display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: center;">
                             <div style="flex: 1; min-width: 240px;">
-                                <div style="font-size: 0.78rem; color: #FFC04D; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">
+                                <div style="font-size: 0.78rem; color: var(--accent-coral); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">
                                     Recherche : {{ prop.quete_titre }}
                                 </div>
-                                <div style="color: #FAF6F0; font-weight: 700; margin-top: 5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                    <span>Proposé par <span style="color: #15CBB8;">{{ prop.repondant_pseudo }}</span> — {{ prop.nom_fichier_propose }}</span>
+                                <div style="color: var(--text-primary); font-weight: 700; margin-top: 5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                    <span>Proposé par <span style="color: var(--accent-lagoon);">{{ prop.repondant_pseudo }}</span> — {{ prop.nom_fichier_propose }}</span>
                                     <CertifiedStamp :artiste="prop.artiste_certifie_pseudo" compact />
                                     <span v-if="prop.deja_possede" class="status-pill pill-gold">Déjà dans votre bibliothèque</span>
                                 </div>
-                                <div style="color: #9FB2BF; font-size: 0.85rem; margin-top: 4px;">
-                                    Morceau demandé en échange : <strong style="color: #FAF6F0;">{{ prop.recompense_demandee }}</strong>
+                                <div style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 4px;">
+                                    Morceau demandé en échange : <strong style="color: var(--text-primary);">{{ prop.recompense_demandee }}</strong>
                                 </div>
                             </div>
 
@@ -511,7 +511,7 @@ onMounted(() => {
                             </div>
                         </div>
 
-                        <div v-if="propEnEcouteId === prop.id" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.07);" @contextmenu.prevent>
+                        <div v-if="propEnEcouteId === prop.id" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-subtle);" @contextmenu.prevent>
                             <audio
                                 controls
                                 controlslist="nodownload"
@@ -556,9 +556,9 @@ onMounted(() => {
             </div>
 
             <!-- FILTRE PAR DJ DEPUIS L'ANNUAIRE -->
-            <div v-if="filtreDjId" style="max-width: 1060px; margin: 0 auto 24px auto; display: flex; align-items: center; justify-content: space-between; background: rgba(255,192,77,0.07); border: 1px solid rgba(255,192,77,0.25); padding: 12px 18px; border-radius: 12px;">
-                <span style="color: #FAF6F0; font-size: 0.9rem;">
-                    Recherches publiées par <strong style="color: #FFC04D;">{{ filtreDjPseudo || 'ce DJ' }}</strong>
+            <div v-if="filtreDjId" style="max-width: 1060px; margin: 0 auto 24px auto; display: flex; align-items: center; justify-content: space-between; background: var(--accent-coral-soft); border: 1px solid var(--accent-coral-border); padding: 12px 18px; border-radius: 13px;">
+                <span style="color: var(--text-primary); font-size: 0.9rem;">
+                    Recherches publiées par <strong style="color: var(--accent-coral);">{{ filtreDjPseudo || 'ce DJ' }}</strong>
                 </span>
                 <button type="button" @click="effacerFiltreDj" class="btn btn-ghost" style="padding: 6px 12px !important; font-size: 0.8rem !important;">
                     <span>Voir tout</span>
@@ -566,7 +566,7 @@ onMounted(() => {
                 </button>
             </div>
 
-            <div v-if="isLoading" style="text-align: center; color: #9FB2BF; padding: 60px 20px;">
+            <div v-if="isLoading" style="text-align: center; color: var(--text-muted); padding: 60px 20px;">
                 Chargement des recherches musicales...
             </div>
 
@@ -574,8 +574,8 @@ onMounted(() => {
                 <div class="icon icon-yellow" style="margin: 0 auto 16px auto; width: 48px; height: 48px;">
                     <UiIcon name="radar" :size="22" />
                 </div>
-                <h3 style="color: #FAF6F0; margin-bottom: 8px; font-size: 1.2rem;">Aucune recherche active pour le moment</h3>
-                <p style="color: #9FB2BF; margin-bottom: 24px;">Déposez la première recherche pour recevoir automatiquement le morceau qu'il vous manque.</p>
+                <h3 style="color: var(--text-primary); margin-bottom: 8px; font-size: 1.2rem;">Aucune recherche active pour le moment</h3>
+                <p style="color: var(--text-secondary); margin-bottom: 24px;">Déposez la première recherche pour recevoir automatiquement le morceau qu'il vous manque.</p>
                 <button type="button" @click="showPublishModal = true" class="btn btn-yellow">
                     <UiIcon name="plus" :size="16" />
                     <span>Publier une recherche</span>
@@ -583,22 +583,22 @@ onMounted(() => {
             </div>
 
             <!-- LISTE DES RECHERCHES -->
-            <div v-else style="max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px;">
+            <div v-else style="max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px;">
                 <article
                     v-for="r in recherchesFiltrees"
                     :key="r.id"
                     class="card"
                     :class="r.verification_auto ? 'card-green' : 'card-yellow'"
-                    style="padding: 32px;"
+                    style="padding: 26px 28px;"
                 >
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; flex-wrap: wrap;">
                         <div style="flex: 1; min-width: 250px;">
-                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;">
-                                <span style="color: #FAF6F0; font-weight: 700; font-size: 0.86rem;">
+                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
+                                <span style="color: var(--text-primary); font-weight: 700; font-size: 0.87rem;">
                                     {{ r.createur_pseudo }}
                                 </span>
-                                <span style="color: #657B8A;">•</span>
-                                <span class="mono" style="color: #657B8A; font-size: 0.78rem;">{{ r.date }}</span>
+                                <span style="color: var(--border-strong);">•</span>
+                                <span class="mono" style="color: var(--text-muted); font-size: 0.78rem;">{{ r.date }}</span>
 
                                 <span v-if="r.verification_auto" class="status-pill pill-green">
                                     <UiIcon name="shield" :size="13" />
@@ -610,17 +610,17 @@ onMounted(() => {
                                 </span>
                             </div>
 
-                            <h2 style="color: #FAF6F0; font-size: 1.38rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 10px; word-break: break-word;">
+                            <h2 style="color: var(--text-primary); font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 10px; word-break: break-word;">
                                 {{ r.titre_recherche }}
                             </h2>
 
-                            <p v-if="r.description" style="color: #9FB2BF; font-size: 0.94rem; line-height: 1.6; margin-bottom: 16px;">
+                            <p v-if="r.description" style="color: var(--text-secondary); font-size: 0.93rem; line-height: 1.6; margin-bottom: 16px;">
                                 {{ r.description }}
                             </p>
 
-                            <div style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; color: #9FB2BF; background: rgba(255,255,255,0.03); padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.05);">
-                                <UiIcon name="disc" :size="15" style="color: #FFC04D;" />
-                                <span><strong style="color: #FAF6F0;">{{ r.nb_recompenses_dispo }}</strong> titre{{ r.nb_recompenses_dispo > 1 ? 's' : '' }} disponible{{ r.nb_recompenses_dispo > 1 ? 's' : '' }} en échange dans sa bibliothèque</span>
+                            <div style="display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; color: var(--text-secondary); background: var(--bg-deep); padding: 6px 12px; border-radius: 9px; border: 1px solid var(--border-subtle);">
+                                <UiIcon name="disc" :size="15" style="color: var(--accent-coral);" />
+                                <span><strong style="color: var(--text-primary);">{{ r.nb_recompenses_dispo }}</strong> titre{{ r.nb_recompenses_dispo > 1 ? 's' : '' }} disponible{{ r.nb_recompenses_dispo > 1 ? 's' : '' }} en échange dans sa bibliothèque</span>
                             </div>
                         </div>
 
@@ -700,7 +700,7 @@ onMounted(() => {
 
                     <div>
                         <label class="field-label">
-                            Lien TikTok <span style="color: #15CBB8; font-weight: 500;">(recommandé pour l'échange automatique)</span>
+                            Lien TikTok <span style="color: var(--accent-lagoon); font-weight: 600;">(recommandé pour l'échange automatique)</span>
                         </label>
                         <input
                             v-model="nouveauLienTiktok"
@@ -753,13 +753,13 @@ onMounted(() => {
                     </button>
                 </div>
 
-                <p style="color: #FAF6F0; font-weight: 600; margin-bottom: 20px;">
-                    Recherche de {{ annonceSelectionnee.createur_pseudo }} : <span style="color: #FFC04D;">{{ annonceSelectionnee.titre_recherche }}</span>
+                <p style="color: var(--text-primary); font-weight: 600; margin-bottom: 20px;">
+                    Recherche de {{ annonceSelectionnee.createur_pseudo }} : <span style="color: var(--accent-coral);">{{ annonceSelectionnee.titre_recherche }}</span>
                 </p>
 
                 <!-- ÉTAPE 1 -->
                 <div v-if="etapeReponse === 1">
-                    <div v-if="erreurScanSonore" style="background: rgba(227, 80, 80, 0.1); border: 1px solid rgba(227, 80, 80, 0.35); color: #E35050; padding: 14px 16px; border-radius: 12px; margin-bottom: 18px; font-size: 0.88rem; display: flex; gap: 10px; align-items: flex-start;">
+                    <div v-if="erreurScanSonore" style="background: var(--accent-danger-soft); border: 1px solid var(--accent-danger-border); color: var(--accent-danger-ink); padding: 14px 16px; border-radius: 12px; margin-bottom: 18px; font-size: 0.88rem; display: flex; gap: 10px; align-items: flex-start;">
                         <UiIcon name="alert" :size="18" style="margin-top: 1px;" />
                         <span>{{ erreurScanSonore }}</span>
                     </div>
@@ -769,7 +769,7 @@ onMounted(() => {
                         <div class="upload-icon-circle">
                             <UiIcon :name="fichierCandidat ? 'music' : 'upload'" :size="22" />
                         </div>
-                        <p v-if="fichierCandidat" style="color: #15CBB8; word-break: break-word;">{{ fichierCandidat.name }}</p>
+                        <p v-if="fichierCandidat" style="color: var(--accent-lagoon); word-break: break-word;">{{ fichierCandidat.name }}</p>
                         <p v-else>Sélectionnez votre fichier audio</p>
                         <span>MP3, WAV, FLAC • Max {{ MAX_UPLOAD_MB }} Mo</span>
                     </label>
@@ -791,9 +791,9 @@ onMounted(() => {
                     </div>
 
                     <div v-if="isScanningAudio" class="upload-progress-card">
-                        <div style="display: flex; justify-content: space-between; font-size: 0.84rem; color: #FAF6F0; margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
+                        <div style="display: flex; justify-content: space-between; font-size: 0.84rem; color: var(--text-primary); margin-bottom: 8px; gap: 8px; flex-wrap: wrap;">
                             <span>Vérification d'authenticité sonore</span>
-                            <span style="color: #15CBB8; font-weight: 700;">{{ scanStatus }}</span>
+                            <span style="color: var(--accent-lagoon); font-weight: 700;">{{ scanStatus }}</span>
                         </div>
                         <div class="progress-track">
                             <div class="progress-fill fill-green" :style="{ width: `${scanPercent}%` }"></div>
@@ -827,7 +827,7 @@ onMounted(() => {
 
                 <!-- ÉTAPE 2 : CHOIX DU TITRE EN RETOUR -->
                 <div v-else-if="etapeReponse === 2">
-                    <div style="background: rgba(21, 203, 184, 0.1); border: 1px solid rgba(21, 203, 184, 0.3); color: #15CBB8; padding: 14px 16px; border-radius: 12px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem;">
+                    <div style="background: var(--accent-lagoon-soft); border: 1px solid var(--accent-lagoon-border); color: var(--accent-lagoon-ink); padding: 14px 16px; border-radius: 12px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem;">
                         <UiIcon name="check" :size="18" />
                         <span>Correspondance sonore confirmée. Sélectionnez le titre que vous souhaitez recevoir :</span>
                     </div>
@@ -841,22 +841,22 @@ onMounted(() => {
                         style="margin-bottom: 12px;"
                     >
 
-                    <div style="max-height: 260px; overflow-y: auto; background: rgba(13,13,16,0.55); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 8px; margin-bottom: 20px;">
+                    <div style="max-height: 260px; overflow-y: auto; background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 13px; padding: 8px; margin-bottom: 20px;">
                         <label
                             v-for="rec in recompensesFiltrees"
                             :key="rec.id"
-                            style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 9px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.04);"
-                            :style="recompenseChoisieId === rec.id ? 'background: rgba(21, 203, 184, 0.12); border: 1px solid rgba(21, 203, 184, 0.45);' : ''"
+                            style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 10px; cursor: pointer; border-bottom: 1px solid var(--border-subtle);"
+                            :style="recompenseChoisieId === rec.id ? 'background: var(--accent-lagoon-soft); border: 1px solid var(--accent-lagoon);' : ''"
                         >
                             <input
                                 type="radio"
                                 name="choix-recompense"
                                 :value="rec.id"
                                 v-model="recompenseChoisieId"
-                                style="accent-color: #15CBB8; width: 18px; height: 18px;"
+                                style="accent-color: var(--accent-lagoon); width: 18px; height: 18px;"
                             >
-                            <UiIcon name="music" :size="15" style="color: #15CBB8;" />
-                            <span style="color: #FAF6F0; font-size: 0.92rem; word-break: break-word; flex: 1;">{{ rec.nom_fichier }}</span>
+                            <UiIcon name="music" :size="15" style="color: var(--accent-lagoon);" />
+                            <span style="color: var(--text-primary); font-weight: 600; font-size: 0.92rem; word-break: break-word; flex: 1;">{{ rec.nom_fichier }}</span>
                             <CertifiedStamp :artiste="rec.artiste_certifie_pseudo" compact />
                             <span v-if="rec.deja_possede" class="status-pill pill-gold">Déjà possédé</span>
                         </label>
@@ -884,9 +884,9 @@ onMounted(() => {
                     <div class="icon icon-green" style="margin: 0 auto 16px auto; width: 52px; height: 52px;">
                         <UiIcon name="check" :size="24" />
                     </div>
-                    <h3 style="color: #15CBB8; margin-bottom: 10px; font-size: 1.25rem;">Échange conclu avec succès</h3>
-                    <p style="color: #9FB2BF; line-height: 1.6; margin-bottom: 24px;">
-                        Le titre <strong style="color: #FAF6F0;">« {{ pisteGagnee?.nom }} »</strong> a été ajouté automatiquement à votre Bibliothèque Personnelle.
+                    <h3 style="color: var(--accent-lagoon); margin-bottom: 10px; font-size: 1.25rem;">Échange conclu avec succès</h3>
+                    <p style="color: var(--text-secondary); line-height: 1.6; margin-bottom: 24px;">
+                        Le titre <strong style="color: var(--text-primary);">« {{ pisteGagnee?.nom }} »</strong> a été ajouté automatiquement à votre Bibliothèque Personnelle.
                     </p>
                     <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
                         <button type="button" @click="telechargerMorceauGagne" class="btn btn-green">
@@ -907,16 +907,16 @@ onMounted(() => {
 <style scoped>
 .field-label {
     display: block;
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-size: 0.86rem;
-    font-weight: 600;
+    font-weight: 700;
     margin-bottom: 8px;
 }
 
 .btn-icon-plain {
     background: none;
     border: none;
-    color: #9FB2BF;
+    color: var(--text-secondary);
     cursor: pointer;
     padding: 4px;
     display: flex;
@@ -924,14 +924,14 @@ onMounted(() => {
 }
 
 .btn-icon-plain:hover {
-    color: #FAF6F0;
+    color: var(--text-primary);
 }
 
 .hint-box {
     margin-top: 10px;
     padding: 12px 14px;
-    border-radius: 10px;
-    font-size: 0.8rem;
+    border-radius: 11px;
+    font-size: 0.81rem;
     line-height: 1.5;
     display: flex;
     align-items: flex-start;
@@ -939,21 +939,21 @@ onMounted(() => {
 }
 
 .hint-green {
-    background: rgba(21, 203, 184, 0.08);
-    color: #15CBB8;
-    border: 1px solid rgba(21, 203, 184, 0.25);
+    background: var(--accent-lagoon-soft);
+    color: var(--accent-lagoon-ink);
+    border: 1px solid var(--accent-lagoon-border);
 }
 
 .hint-gold {
-    background: rgba(255, 192, 77, 0.07);
-    color: #FFC04D;
-    border: 1px solid rgba(255, 192, 77, 0.24);
+    background: var(--accent-mango-soft);
+    color: var(--accent-mango-ink);
+    border: 1px solid var(--accent-mango-border);
 }
 
 .tiktok-embed-container {
-    margin-top: 24px;
-    padding-top: 22px;
-    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    margin-top: 22px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border-subtle);
     display: flex;
     justify-content: center;
 }
@@ -962,8 +962,8 @@ onMounted(() => {
     width: 325px;
     max-width: 100%;
     height: 575px;
-    border-radius: 14px;
-    background: #0b0d0c;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    background: var(--bg-deep);
+    border: 1px solid var(--border-subtle);
 }
 </style>

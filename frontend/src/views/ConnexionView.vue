@@ -82,11 +82,11 @@ const seConnecter = async () => {
 <template>
     <div class="page-shell" style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100dvh - 80px);">
         <div style="width: 100%; max-width: 400px;">
-            <RouterLink to="/" style="display: inline-flex; align-items: center; gap: 9px; text-decoration: none; margin-bottom: 28px;">
-                <span style="width: 29px; height: 29px; border-radius: 8px; background: linear-gradient(135deg, #FF6B47, #FFA53B); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;">
-                    <UiIcon name="logo" :size="15" />
+            <RouterLink to="/" style="display: inline-flex; align-items: center; gap: 10px; text-decoration: none; margin-bottom: 26px;">
+                <span style="width: 32px; height: 32px; border-radius: 10px; background: var(--accent-coral); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;">
+                    <UiIcon name="logo" :size="16" />
                 </span>
-                <span style="color: #FAF6F0; font-weight: 700; font-size: 0.98rem; font-family: 'Space Grotesk', sans-serif;">TransferExclus</span>
+                <span style="color: var(--text-primary); font-weight: 800; font-size: 1.04rem; font-family: 'Bricolage Grotesque', sans-serif;">TransferExclus</span>
             </RouterLink>
 
             <div class="card">
@@ -95,12 +95,12 @@ const seConnecter = async () => {
 
             <div
                 v-if="codeLivraison"
-                style="background: rgba(21, 203, 184, 0.08); border: 1px solid rgba(21, 203, 184, 0.3); color: #d8f8e3; border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.85rem; line-height: 1.5;"
+                style="background: var(--accent-lagoon-soft); border: 1px solid var(--accent-lagoon-border); color: var(--accent-lagoon-ink); border-radius: 12px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.85rem; line-height: 1.5;"
             >
                 Connectez-vous pour ranger automatiquement cette livraison certifiée en mode <strong>Privé</strong> dans votre bibliothèque.
             </div>
 
-            <div v-if="errorMessage" style="color: #E35050; background: rgba(227, 80, 80, 0.08); padding: 12px 14px; border: 1px solid rgba(227, 80, 80, 0.32); border-radius: 10px; margin-bottom: 20px; text-align: center; font-weight: 600; font-size: 0.88rem;">
+            <div v-if="errorMessage" style="color: var(--accent-danger-ink); background: var(--accent-danger-soft); padding: 12px 14px; border: 1px solid var(--accent-danger-border); border-radius: 12px; margin-bottom: 20px; text-align: center; font-weight: 600; font-size: 0.88rem;">
                 {{ errorMessage }}
             </div>
 
@@ -111,7 +111,7 @@ const seConnecter = async () => {
                 <input v-model="motDePasse" type="password" placeholder="Mot de passe" class="input-field green-focus" required>
 
                 <div style="text-align: right; margin-top: -4px;">
-                    <RouterLink to="/mot-de-passe-oublie" style="color: #FFC04D; text-decoration: none; font-size: 0.84rem; font-weight: 600;">
+                    <RouterLink to="/mot-de-passe-oublie" style="color: var(--accent-coral); text-decoration: none; font-size: 0.84rem; font-weight: 700;">
                         Mot de passe oublié ?
                     </RouterLink>
                 </div>

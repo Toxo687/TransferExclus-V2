@@ -75,22 +75,21 @@ const iconeParType = (type) => {
     display: flex;
     align-items: center;
     gap: 11px;
-    background: rgba(18, 29, 38, 0.95);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    color: #FAF6F0;
-    padding: 12px 14px;
-    border-radius: 13px;
-    border: 1px solid rgba(255, 244, 230, 0.12);
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
-    font-size: 0.85rem;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    padding: 13px 15px;
+    border-radius: 14px;
+    border: 1px solid var(--border-subtle);
+    box-shadow: 0 12px 32px rgba(23, 21, 18, 0.14);
+    font-size: 0.86rem;
+    font-weight: 500;
     line-height: 1.4;
 }
 
 .te-toast-icon {
-    width: 26px;
-    height: 26px;
-    border-radius: 7px;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -98,19 +97,19 @@ const iconeParType = (type) => {
 }
 
 .icon-tone-success {
-    background: rgba(21, 203, 184, 0.16);
-    color: #15CBB8;
+    background: var(--accent-lagoon-soft);
+    color: var(--accent-lagoon);
 }
 
 .icon-tone-error {
-    background: rgba(255, 90, 95, 0.16);
-    color: #FF7A7E;
+    background: var(--accent-danger-soft);
+    color: var(--accent-danger);
 }
 
 .icon-tone-warning,
 .icon-tone-info {
-    background: rgba(255, 165, 59, 0.16);
-    color: #FFC04D;
+    background: var(--accent-mango-soft);
+    color: var(--accent-mango-ink);
 }
 
 .te-toast-msg {
@@ -121,7 +120,7 @@ const iconeParType = (type) => {
 .te-toast-close {
     background: none;
     border: none;
-    color: #657B8A;
+    color: var(--text-muted);
     cursor: pointer;
     padding: 4px;
     display: flex;
@@ -129,7 +128,7 @@ const iconeParType = (type) => {
 }
 
 .te-toast-close:hover {
-    color: #FAF6F0;
+    color: var(--text-primary);
 }
 
 .te-toast-enter-active,
@@ -146,9 +145,9 @@ const iconeParType = (type) => {
 .te-confirm-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.76);
-    backdrop-filter: blur(7px);
-    -webkit-backdrop-filter: blur(7px);
+    background: var(--bg-overlay);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -157,13 +156,13 @@ const iconeParType = (type) => {
 }
 
 .te-confirm-box {
-    background: #141418;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 18px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 20px;
     padding: 26px;
     max-width: 410px;
     width: 100%;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+    box-shadow: 0 24px 60px rgba(23, 21, 18, 0.22);
 }
 
 .te-confirm-header {
@@ -174,15 +173,15 @@ const iconeParType = (type) => {
 }
 
 .te-confirm-header h3 {
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-size: 1.08rem;
     margin: 0;
 }
 
 .te-confirm-badge {
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -190,18 +189,18 @@ const iconeParType = (type) => {
 }
 
 .te-confirm-badge.is-danger {
-    background: rgba(239, 68, 68, 0.14);
-    color: #F87171;
+    background: var(--accent-danger-soft);
+    color: var(--accent-danger);
 }
 
 .te-confirm-badge.is-neutral {
-    background: rgba(255, 255, 255, 0.06);
-    color: #FAF6F0;
+    background: var(--bg-deep);
+    color: var(--text-primary);
 }
 
 .te-confirm-text {
-    color: #9FB2BF;
-    font-size: 0.89rem;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
     line-height: 1.58;
     margin-bottom: 22px;
     white-space: pre-line;
@@ -214,9 +213,9 @@ const iconeParType = (type) => {
 }
 
 .te-btn-danger {
-    background: #EF4444 !important;
-    border-color: #EF4444 !important;
-    color: #ffffff !important;
+    background: var(--accent-danger) !important;
+    border-color: var(--accent-danger) !important;
+    color: #FFFFFF !important;
 }
 
 @media (max-width: 820px) {

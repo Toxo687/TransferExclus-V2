@@ -232,18 +232,18 @@ const effacerSelection = () => {
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 11px 14px;
-    border-radius: 12px;
-    background: rgba(21, 203, 184, 0.1);
-    border: 1px solid rgba(21, 203, 184, 0.34);
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--accent-lagoon-soft);
+    border: 1px solid var(--accent-lagoon-border);
 }
 
 .stp-music-badge {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    background: rgba(21, 203, 184, 0.2);
-    color: #15CBB8;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--accent-lagoon);
+    color: #FFFFFF;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -251,18 +251,18 @@ const effacerSelection = () => {
 }
 
 .stp-selected-title {
-    color: #FAF6F0;
-    font-size: 0.88rem;
-    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 0.89rem;
+    font-weight: 700;
     word-break: break-word;
 }
 
 .stp-change-btn {
-    padding: 6px 11px;
-    border-radius: 8px;
-    border: 1px solid var(--border-strong);
-    background: rgba(11, 18, 24, 0.8);
-    color: #FAF6F0;
+    padding: 7px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    color: var(--text-primary);
     font-family: inherit;
     font-size: 0.78rem;
     font-weight: 700;
@@ -271,8 +271,8 @@ const effacerSelection = () => {
 }
 
 .stp-picker-panel {
-    border-radius: 12px;
-    background: var(--bg-input);
+    border-radius: 14px;
+    background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     overflow: hidden;
 }
@@ -283,10 +283,11 @@ const effacerSelection = () => {
     gap: 9px;
     padding: 0 10px 0 13px;
     min-height: 46px;
+    background: var(--bg-input);
 }
 
 .stp-search-icon {
-    color: #9FB2BF;
+    color: var(--text-muted);
     flex-shrink: 0;
 }
 
@@ -295,14 +296,14 @@ const effacerSelection = () => {
     min-width: 0;
     border: none;
     background: transparent;
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-size: 16px !important;
     padding: 10px 0;
     outline: none;
 }
 
 .stp-search-input::placeholder {
-    color: #657B8A;
+    color: var(--text-muted);
 }
 
 .stp-clear-btn {
@@ -310,8 +311,8 @@ const effacerSelection = () => {
     height: 30px;
     border-radius: 8px;
     border: none;
-    background: rgba(255, 255, 255, 0.04);
-    color: #9FB2BF;
+    background: var(--bg-surface-elevated);
+    color: var(--text-secondary);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -321,19 +322,19 @@ const effacerSelection = () => {
 
 .stp-dropdown-body {
     border-top: 1px solid var(--border-subtle);
-    background: #0B1218;
+    background: var(--bg-surface);
 }
 
 .stp-empty {
     padding: 18px 14px;
     text-align: center;
-    color: #657B8A;
-    font-size: 0.83rem;
+    color: var(--text-muted);
+    font-size: 0.84rem;
 }
 
 .stp-list {
     list-style: none;
-    padding: 5px;
+    padding: 6px;
     margin: 0;
     display: flex;
     flex-direction: column;
@@ -345,18 +346,18 @@ const effacerSelection = () => {
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 9px 11px;
-    border-radius: 9px;
+    padding: 10px 11px;
+    border-radius: 10px;
     cursor: pointer;
     transition: background-color 0.12s ease;
 }
 
 .stp-row:hover {
-    background: rgba(255, 165, 59, 0.11);
+    background: var(--accent-coral-soft);
 }
 
 .stp-row.is-selected {
-    background: rgba(21, 203, 184, 0.13);
+    background: var(--accent-lagoon-soft);
 }
 
 .stp-row-info {
@@ -366,8 +367,8 @@ const effacerSelection = () => {
 
 .stp-row-name {
     display: block;
-    color: #FAF6F0;
-    font-size: 0.85rem;
+    color: var(--text-primary);
+    font-size: 0.86rem;
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -375,17 +376,17 @@ const effacerSelection = () => {
 }
 
 .stp-row-size {
-    font-size: 0.7rem;
-    color: #657B8A;
+    font-size: 0.71rem;
+    color: var(--text-muted);
 }
 
 .stp-row-cta {
     font-size: 0.75rem;
     font-weight: 700;
-    color: #FFC04D;
-    background: rgba(255, 192, 77, 0.12);
-    padding: 4px 9px;
-    border-radius: 7px;
+    color: var(--accent-coral);
+    background: var(--accent-coral-soft);
+    padding: 5px 10px;
+    border-radius: 8px;
     flex-shrink: 0;
     display: inline-flex;
     align-items: center;
@@ -397,16 +398,16 @@ const effacerSelection = () => {
     justify-content: space-between;
     gap: 8px;
     padding: 8px 10px;
-    border-top: 1px solid rgba(255, 244, 230, 0.06);
-    background: rgba(18, 29, 38, 0.75);
+    border-top: 1px solid var(--border-subtle);
+    background: var(--bg-deep);
 }
 
 .stp-page-btn {
     padding: 5px 10px;
-    border-radius: 7px;
+    border-radius: 8px;
     border: 1px solid var(--border-subtle);
-    background: rgba(255, 255, 255, 0.04);
-    color: #FAF6F0;
+    background: var(--bg-surface);
+    color: var(--text-primary);
     font-family: inherit;
     font-size: 0.75rem;
     font-weight: 600;
@@ -417,12 +418,12 @@ const effacerSelection = () => {
 }
 
 .stp-page-btn:disabled {
-    opacity: 0.35;
+    opacity: 0.38;
     cursor: not-allowed;
 }
 
 .stp-page-indicator {
     font-size: 0.72rem;
-    color: #9FB2BF;
+    color: var(--text-secondary);
 }
 </style>

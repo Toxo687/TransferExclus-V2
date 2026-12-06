@@ -21,7 +21,7 @@ import { RouterLink } from 'vue-router'
     width: 100%;
     padding: 22px 24px 32px 24px;
     margin-top: auto;
-    border-top: 1px solid rgba(255, 255, 255, 0.055);
+    border-top: 1px solid var(--border-subtle);
 }
 
 .global-legal-inner {
@@ -32,13 +32,14 @@ import { RouterLink } from 'vue-router'
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
-    font-size: 0.78rem;
-    color: #657B8A;
+    font-size: 0.79rem;
+    color: var(--text-muted);
 }
 
 .footer-copy {
-    font-weight: 600;
-    color: #6E6E7A;
+    font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif;
+    font-weight: 700;
+    color: var(--text-secondary);
 }
 
 .footer-legal-links {
@@ -49,13 +50,13 @@ import { RouterLink } from 'vue-router'
 }
 
 .footer-legal-links a {
-    color: #7E7E8A;
+    color: var(--text-muted);
     text-decoration: none;
     transition: color 0.15s ease;
 }
 
 .footer-legal-links a:hover {
-    color: #FAF6F0;
+    color: var(--text-primary);
 }
 
 @media (max-width: 820px) {

@@ -362,7 +362,7 @@ onMounted(() => {
             <p>Certifiez vos masters, livrez vos exclusivités en mode privé et suivez leur diffusion réelle.</p>
         </header>
 
-        <div v-if="isLoading" style="text-align: center; color: #9FB2BF; padding: 60px 20px;">
+        <div v-if="isLoading" style="text-align: center; color: var(--text-muted); padding: 60px 20px;">
             Chargement de votre Studio Artiste...
         </div>
 
@@ -371,11 +371,11 @@ onMounted(() => {
             <div class="icon icon-yellow" style="margin: 0 auto 16px auto; width: 50px; height: 50px;">
                 <UiIcon name="badge-check" :size="24" />
             </div>
-            <h2 style="color: #FAF6F0; margin-bottom: 10px;">Accès réservé aux Artistes Vérifiés</h2>
-            <p v-if="statutDemande === 'en_attente'" style="color: #9FB2BF; margin-bottom: 24px;">
+            <h2 style="color: var(--text-primary); margin-bottom: 10px;">Accès réservé aux Artistes Vérifiés</h2>
+            <p v-if="statutDemande === 'en_attente'" style="color: var(--text-secondary); margin-bottom: 24px;">
                 Votre demande de statut Artiste est actuellement en attente de validation manuelle par l'administrateur. Vous recevrez une notification dès son activation.
             </p>
-            <p v-else style="color: #9FB2BF; margin-bottom: 24px;">
+            <p v-else style="color: var(--text-secondary); margin-bottom: 24px;">
                 Vous pouvez soumettre une demande de certification officielle depuis les paramètres de votre compte.
             </p>
             <button type="button" @click="router.push('/parametres')" class="btn btn-yellow">
@@ -386,7 +386,7 @@ onMounted(() => {
 
         <template v-else>
             <!-- 1. INDICATEUR DE DISPONIBILITÉ DÉDICACES -->
-            <section class="card" style="max-width: 1060px; width: 100%; margin: 0 auto 28px auto; padding: 26px 32px;">
+            <section class="card" style="max-width: 1060px; width: 100%; margin: 0 auto 28px auto; padding: 26px 28px;">
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;">
                     <div style="display: flex; align-items: center; gap: 16px; flex: 1; min-width: 260px;">
                         <div :class="dedicacesOuvertes ? 'icon icon-green' : 'icon icon-yellow'">
@@ -394,7 +394,7 @@ onMounted(() => {
                         </div>
                         <div>
                             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                                <h3 style="color: #FAF6F0; font-size: 1.06rem; margin: 0;">Disponibilité de vos commandes :</h3>
+                                <h3 style="color: var(--text-primary); font-size: 1.06rem; margin: 0;">Disponibilité de vos commandes :</h3>
                                 <span
                                     class="dedicace-status-badge"
                                     :class="dedicacesOuvertes ? 'is-open' : 'is-closed'"
@@ -403,7 +403,7 @@ onMounted(() => {
                                     <span>{{ dedicacesOuvertes ? 'Dédicaces : Ouvertes' : 'Dédicaces : Fermées' }}</span>
                                 </span>
                             </div>
-                            <p style="font-size: 0.85rem; color: #9FB2BF; margin: 5px 0 0 0;">
+                            <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 5px 0 0 0;">
                                 Affiché sur votre carte dans l'Annuaire et sur vos pages de livraison.
                             </p>
                         </div>
@@ -420,7 +420,7 @@ onMounted(() => {
                     </button>
                 </div>
 
-                <form @submit.prevent="enregistrerDisponibilite(false)" style="margin-top: 18px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.06); display: flex; gap: 12px; flex-wrap: wrap;">
+                <form @submit.prevent="enregistrerDisponibilite(false)" style="margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border-subtle); display: flex; gap: 12px; flex-wrap: wrap;">
                     <input
                         v-model="messageDedicaces"
                         type="text"
@@ -440,7 +440,7 @@ onMounted(() => {
             <section
                 v-if="derniereLivraison"
                 class="card card-green"
-                style="max-width: 1060px; width: 100%; margin: 0 auto 28px auto; padding: 24px 30px;"
+                style="max-width: 1060px; width: 100%; margin: 0 auto 28px auto; padding: 24px 28px;"
             >
                 <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
                     <div>
@@ -451,12 +451,12 @@ onMounted(() => {
                             </span>
                             <CertifiedStamp :artiste="derniereLivraison.artiste_certifie_pseudo" compact />
                         </div>
-                        <h3 style="color: #FAF6F0; font-size: 1.12rem; margin: 0 0 6px 0;">
+                        <h3 style="color: var(--text-primary); font-size: 1.12rem; margin: 0 0 6px 0;">
                             {{ derniereLivraison.nom_fichier }}
                         </h3>
-                        <p v-if="derniereLivraison.destinataires_livres?.length" style="color: #9FB2BF; font-size: 0.88rem; margin: 0;">
-                            Rangé en mode <strong style="color: #FAF6F0;">Privé</strong> chez :
-                            <strong style="color: #15CBB8;">{{ derniereLivraison.destinataires_livres.map(p => '@' + p).join(', ') }}</strong>
+                        <p v-if="derniereLivraison.destinataires_livres?.length" style="color: var(--text-secondary); font-size: 0.88rem; margin: 0;">
+                            Rangé en mode <strong style="color: var(--text-primary);">Privé</strong> chez :
+                            <strong style="color: var(--accent-lagoon);">{{ derniereLivraison.destinataires_livres.map(p => '@' + p).join(', ') }}</strong>
                         </p>
                     </div>
                     <button type="button" @click="derniereLivraison = null" class="btn-icon-plain" aria-label="Fermer">
@@ -466,15 +466,15 @@ onMounted(() => {
 
                 <div
                     v-if="derniereLivraison.lien_livraison"
-                    style="margin-top: 16px; padding: 14px 18px; background: rgba(13,13,16,0.6); border: 1px solid rgba(21,203,184,0.28); border-radius: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;"
+                    style="margin-top: 16px; padding: 14px 18px; background: var(--bg-deep); border: 1px solid var(--accent-lagoon-border); border-radius: 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;"
                 >
                     <div style="min-width: 220px; flex: 1;">
-                        <div style="font-size: 0.78rem; color: #9FB2BF; margin-bottom: 3px;">
+                        <div style="font-size: 0.79rem; color: var(--text-secondary); margin-bottom: 3px;">
                             Lien propre sans compte
-                            <span v-if="derniereLivraison.lien_livraison.nom_destinataire">pour <strong style="color: #FAF6F0;">{{ derniereLivraison.lien_livraison.nom_destinataire }}</strong></span>
+                            <span v-if="derniereLivraison.lien_livraison.nom_destinataire">pour <strong style="color: var(--text-primary);">{{ derniereLivraison.lien_livraison.nom_destinataire }}</strong></span>
                             ({{ derniereLivraison.lien_livraison.usage_unique ? 'Usage unique — 1 téléchargement' : 'Multi-usages' }}) :
                         </div>
-                        <div class="mono" style="color: #15CBB8; font-size: 0.86rem; word-break: break-all;">
+                        <div class="mono" style="color: var(--accent-lagoon-ink); font-size: 0.86rem; word-break: break-all;">
                             {{ construireUrlLivraison(derniereLivraison.lien_livraison.code) }}
                         </div>
                     </div>
@@ -546,7 +546,7 @@ onMounted(() => {
                                 for="upload-studio-artiste"
                                 class="upload-area"
                                 style="display: block; margin-top: 8px;"
-                                :style="isDragging || fichierStudio ? 'border-color: rgba(255, 192, 77, 0.55); background: rgba(255, 192, 77, 0.05);' : ''"
+                                :style="isDragging || fichierStudio ? 'border-color: var(--accent-coral); background: var(--accent-coral-soft);' : ''"
                                 @dragover.prevent="isDragging = true"
                                 @dragleave.prevent="isDragging = false"
                                 @drop.prevent="surDropStudio"
@@ -554,9 +554,9 @@ onMounted(() => {
                                 <div class="upload-icon-circle">
                                     <UiIcon :name="fichierStudio ? 'music' : 'upload'" :size="22" />
                                 </div>
-                                <p v-if="fichierStudio" style="color: #FFC04D; word-break: break-word;">
+                                <p v-if="fichierStudio" style="color: var(--accent-coral); word-break: break-word;">
                                     {{ fichierStudio.name }}
-                                    <span style="display: block; color: #9FB2BF; margin-top: 4px;">
+                                    <span style="display: block; color: var(--text-secondary); margin-top: 4px;">
                                         {{ (fichierStudio.size / (1024 * 1024)).toFixed(1) }} Mo
                                     </span>
                                 </p>
@@ -578,9 +578,9 @@ onMounted(() => {
                         </template>
 
                         <div v-if="isSendingLivraison && modeSource === 'upload'" class="upload-progress-card" style="margin-top: 18px; margin-bottom: 0;">
-                            <div style="display: flex; justify-content: space-between; font-size: 0.83rem; margin-bottom: 8px; color: #FAF6F0;">
+                            <div style="display: flex; justify-content: space-between; font-size: 0.83rem; margin-bottom: 8px; color: var(--text-primary);">
                                 <span>Import studio</span>
-                                <span style="color: #FFC04D; font-weight: 700;">{{ uploadDetail }}</span>
+                                <span style="color: var(--accent-coral); font-weight: 700;">{{ uploadDetail }}</span>
                             </div>
                             <div class="progress-track">
                                 <div class="progress-fill fill-yellow" :style="{ width: `${uploadPercent}%` }"></div>
@@ -602,15 +602,15 @@ onMounted(() => {
                         <!-- CERCLE PROCHE -->
                         <div class="cercle-box">
                             <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap;">
-                                <span style="font-size: 0.84rem; font-weight: 700; color: #FAF6F0; display: inline-flex; align-items: center; gap: 6px;">
-                                    <UiIcon name="users" :size="15" style="color: #15CBB8;" />
+                                <span style="font-size: 0.84rem; font-weight: 700; color: var(--text-primary); display: inline-flex; align-items: center; gap: 6px;">
+                                    <UiIcon name="users" :size="15" style="color: var(--accent-lagoon);" />
                                     <span>Mon Cercle Proche ({{ cercleProche.length }})</span>
                                 </span>
                                 <button
                                     v-if="cercleProche.length > 0"
                                     type="button"
                                     @click="basculerToutLeCercle"
-                                    style="background: none; border: none; color: #15CBB8; font-size: 0.78rem; font-weight: 700; cursor: pointer; font-family: inherit;"
+                                    style="background: none; border: none; color: var(--accent-lagoon); font-size: 0.78rem; font-weight: 700; cursor: pointer; font-family: inherit;"
                                 >
                                     {{ tousMembresSelectionnes ? 'Tout décocher' : 'Tout sélectionner' }}
                                 </button>
@@ -636,7 +636,7 @@ onMounted(() => {
                                     </button>
                                 </div>
                             </div>
-                            <p v-else style="font-size: 0.8rem; color: #657B8A; margin: 0 0 10px 0;">
+                            <p v-else style="font-size: 0.81rem; color: var(--text-muted); margin: 0 0 10px 0;">
                                 Pré-enregistrez vos DJs proches une seule fois pour leur envoyer vos prochains sons en un clic.
                             </p>
 
@@ -664,7 +664,7 @@ onMounted(() => {
                                 placeholder="Ex : @Jean (plusieurs possibles séparés par une virgule)"
                                 class="input-field green-focus"
                             >
-                            <span style="display: block; font-size: 0.76rem; color: #657B8A; margin-top: 5px;">
+                            <span style="display: block; font-size: 0.77rem; color: var(--text-muted); margin-top: 5px;">
                                 Arrive directement en mode Privé dans sa bibliothèque avec notification instantanée.
                             </span>
                         </div>
@@ -672,8 +672,8 @@ onMounted(() => {
                         <!-- LIEN PROPRE CLIENT SANS COMPTE -->
                         <div class="external-link-toggle-box" :class="{ 'is-active': creerLienExterne }">
                             <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none;">
-                                <input v-model="creerLienExterne" type="checkbox" style="width: 17px; height: 17px; accent-color: #15CBB8; cursor: pointer;">
-                                <span style="font-weight: 700; color: #FAF6F0; font-size: 0.88rem;">
+                                <input v-model="creerLienExterne" type="checkbox" style="width: 17px; height: 17px; accent-color: var(--accent-lagoon); cursor: pointer;">
+                                <span style="font-weight: 700; color: var(--text-primary); font-size: 0.88rem;">
                                     Générer un lien de livraison (client sans compte)
                                 </span>
                             </label>
@@ -686,9 +686,9 @@ onMounted(() => {
                                     class="input-field green-focus"
                                     style="padding: 10px 13px;"
                                 >
-                                <label style="display: flex; align-items: center; gap: 9px; cursor: pointer; font-size: 0.82rem; color: #9FB2BF; user-select: none;">
-                                    <input v-model="lienUsageUnique" type="checkbox" style="width: 16px; height: 16px; accent-color: #FFC04D; cursor: pointer;">
-                                    <span>Lien à usage unique <strong style="color: #FFC04D;">(1 seul téléchargement — autodestruction immédiate)</strong></span>
+                                <label style="display: flex; align-items: center; gap: 9px; cursor: pointer; font-size: 0.82rem; color: var(--text-secondary); user-select: none;">
+                                    <input v-model="lienUsageUnique" type="checkbox" style="width: 16px; height: 16px; accent-color: var(--accent-coral); cursor: pointer;">
+                                    <span>Lien à usage unique <strong style="color: var(--accent-mango-ink);">(1 seul téléchargement — autodestruction immédiate)</strong></span>
                                 </label>
                             </div>
                         </div>
@@ -715,8 +715,8 @@ onMounted(() => {
                             <UiIcon name="bar-chart" :size="20" />
                         </div>
                         <div>
-                            <h2 style="color: #FAF6F0; font-size: 1.25rem; margin: 0;">Propagation de mes morceaux</h2>
-                            <p style="font-size: 0.84rem; color: #9FB2BF; margin: 3px 0 0 0;">
+                            <h2 style="color: var(--text-primary); font-size: 1.25rem; margin: 0;">Propagation de mes morceaux</h2>
+                            <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 3px 0 0 0;">
                                 Statistiques strictement confidentielles — visibles uniquement par vous.
                             </p>
                         </div>
@@ -734,7 +734,7 @@ onMounted(() => {
                     </div>
                 </div>
 
-                <div v-if="pistesCertifiees.length === 0" style="padding: 40px 20px; text-align: center; color: #657B8A; background: rgba(13,13,16,0.45); border-radius: 14px; border: 1px dashed rgba(255,255,255,0.1);">
+                <div v-if="pistesCertifiees.length === 0" style="padding: 40px 20px; text-align: center; color: var(--text-muted); background: var(--bg-deep); border-radius: 14px; border: 1px dashed var(--border-strong);">
                     Aucun morceau certifié pour le moment. Utilisez le studio ci-dessus pour envoyer votre première livraison officielle.
                 </div>
 
@@ -747,7 +747,7 @@ onMounted(() => {
                         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 14px;">
                             <div>
                                 <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px;">
-                                    <h3 style="color: #FAF6F0; font-size: 1.1rem; margin: 0; word-break: break-word;">{{ p.nom_fichier }}</h3>
+                                    <h3 style="color: var(--text-primary); font-size: 1.1rem; margin: 0; word-break: break-word;">{{ p.nom_fichier }}</h3>
                                     <CertifiedStamp :artiste="artistePseudo" compact />
                                 </div>
                                 <div class="propagation-summary-line">
@@ -797,17 +797,17 @@ onMounted(() => {
                     <h2>Liens clients sans compte ({{ liensLivraison.length }})</h2>
                 </div>
 
-                <div style="background: rgba(13,13,16,0.45); border: 1px solid rgba(255,255,255,0.05); border-radius: 14px; padding: 6px 14px;">
+                <div style="background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 6px 14px;">
                     <ul style="list-style: none; padding: 0; margin: 0;">
                         <li v-for="l in liensLivraison" :key="l.id" class="biblio-row">
                             <div style="flex: 1; min-width: 220px;">
                                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                    <strong style="color: #FAF6F0;">{{ l.nom_fichier }}</strong>
+                                    <strong style="color: var(--text-primary);">{{ l.nom_fichier }}</strong>
                                     <span v-if="l.nom_destinataire" class="status-pill pill-gold">Pour {{ l.nom_destinataire }}</span>
                                     <span v-if="l.est_consomme" class="status-pill pill-muted">Déjà utilisé</span>
                                     <span v-else class="status-pill pill-green">Actif</span>
                                 </div>
-                                <div class="mono" style="font-size: 0.76rem; color: #657B8A; margin-top: 4px;">
+                                <div class="mono" style="font-size: 0.76rem; color: var(--text-muted); margin-top: 4px;">
                                     Code {{ l.code }} • {{ l.usage_unique ? 'Usage unique' : 'Multi-usages' }} • {{ l.telechargements }} téléch.
                                 </div>
                             </div>
@@ -872,8 +872,8 @@ onMounted(() => {
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 12px;">
-                        <span style="color: #9FB2BF; font-size: 0.82rem;">Format vertical calibré pour Story / TikTok</span>
-                        <button type="button" @click="pisteStoryActive = null" class="btn btn-ghost" style="padding: 8px 16px !important; font-size: 0.84rem !important;">
+                        <span style="color: #FFFFFF; font-size: 0.82rem; font-weight: 600;">Format vertical calibré pour Story / TikTok</span>
+                        <button type="button" @click="pisteStoryActive = null" class="btn btn-ghost" style="padding: 8px 16px !important; font-size: 0.84rem !important; background: var(--bg-surface) !important;">
                             <span>Fermer</span>
                         </button>
                     </div>
@@ -895,15 +895,15 @@ onMounted(() => {
 }
 
 .dedicace-status-badge.is-open {
-    background: rgba(21, 203, 184, 0.12);
-    border: 1px solid rgba(21, 203, 184, 0.35);
-    color: #15CBB8;
+    background: var(--accent-lagoon-soft);
+    border: 1px solid var(--accent-lagoon-border);
+    color: var(--accent-lagoon-ink);
 }
 
 .dedicace-status-badge.is-closed {
-    background: rgba(227, 80, 80, 0.1);
-    border: 1px solid rgba(227, 80, 80, 0.3);
-    color: #eb7b7b;
+    background: var(--accent-danger-soft);
+    border: 1px solid var(--accent-danger-border);
+    color: var(--accent-danger-ink);
 }
 
 .dedicace-dot {
@@ -911,14 +911,13 @@ onMounted(() => {
     height: 8px;
     border-radius: 50%;
     background: currentColor;
-    box-shadow: 0 0 8px currentColor;
 }
 
 .cercle-box {
-    background: rgba(13, 13, 16, 0.52);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 14px;
-    padding: 14px 16px;
+    background: var(--bg-deep);
+    border: 1px solid var(--border-subtle);
+    border-radius: 15px;
+    padding: 15px 16px;
 }
 
 .cercle-chip {
@@ -927,9 +926,9 @@ onMounted(() => {
     gap: 6px;
     padding: 6px 10px 6px 12px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: #d3d8d5;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
     font-size: 0.82rem;
     font-weight: 600;
     cursor: pointer;
@@ -938,15 +937,15 @@ onMounted(() => {
 }
 
 .cercle-chip.is-selected {
-    background: rgba(21, 203, 184, 0.14);
-    border-color: rgba(21, 203, 184, 0.48);
-    color: #15CBB8;
+    background: var(--accent-lagoon-soft);
+    border-color: var(--accent-lagoon);
+    color: var(--accent-lagoon-ink);
 }
 
 .cercle-remove-x {
     background: none;
     border: none;
-    color: #657B8A;
+    color: var(--text-muted);
     cursor: pointer;
     padding: 2px;
     display: inline-flex;
@@ -954,20 +953,20 @@ onMounted(() => {
 }
 
 .cercle-remove-x:hover {
-    color: #E35050;
+    color: var(--accent-danger);
 }
 
 .external-link-toggle-box {
     margin-top: 16px;
-    padding: 13px 15px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.025);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    padding: 14px 15px;
+    border-radius: 13px;
+    background: var(--bg-deep);
+    border: 1px solid var(--border-subtle);
 }
 
 .external-link-toggle-box.is-active {
-    background: rgba(21, 203, 184, 0.05);
-    border-color: rgba(21, 203, 184, 0.28);
+    background: var(--accent-lagoon-soft);
+    border-color: var(--accent-lagoon-border);
 }
 
 .artist-stats-list {
@@ -977,21 +976,21 @@ onMounted(() => {
 }
 
 .artist-track-stat-card {
-    background: rgba(13, 13, 16, 0.55);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: var(--bg-deep);
+    border: 1px solid var(--border-subtle);
     border-radius: 16px;
-    padding: 22px 24px;
+    padding: 20px 22px;
 }
 
 .propagation-summary-line {
     display: inline-block;
-    color: #d6dcd9;
-    font-size: 0.88rem;
+    color: var(--accent-mango-ink);
+    font-size: 0.86rem;
     font-weight: 600;
-    background: rgba(255, 192, 77, 0.08);
-    border: 1px solid rgba(255, 192, 77, 0.22);
+    background: var(--accent-mango-soft);
+    border: 1px solid var(--accent-mango-border);
     padding: 5px 12px;
-    border-radius: 8px;
+    border-radius: 9px;
 }
 
 .metrics-four-grid {
@@ -1001,9 +1000,9 @@ onMounted(() => {
 }
 
 .metric-tile {
-    background: rgba(255, 255, 255, 0.025);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 12px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 13px;
     padding: 14px 12px;
     text-align: center;
     display: flex;
@@ -1014,44 +1013,42 @@ onMounted(() => {
 .metric-value {
     font-size: 1.55rem;
     font-weight: 800;
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-family: 'JetBrains Mono', monospace;
 }
 
 .metric-label {
     font-size: 0.78rem;
-    color: #9FB2BF;
+    color: var(--text-secondary);
     font-weight: 600;
 }
 
 .text-green {
-    color: #15CBB8 !important;
+    color: var(--accent-lagoon) !important;
 }
 
 .text-gold {
-    color: #FFC04D !important;
+    color: var(--accent-coral) !important;
 }
 
-/* CARTE FORMAT STORY PORTRAIT */
+/* CARTE FORMAT STORY PORTRAIT (ÉDITORIAL SOLAIRE) */
 .story-portrait-card {
     width: 350px;
     max-width: calc(100vw - 32px);
-    background:
-        radial-gradient(circle at 18% 0%, rgba(255, 114, 71, 0.24), transparent 54%),
-        radial-gradient(circle at 88% 100%, rgba(21, 203, 184, 0.2), transparent 54%),
-        #0D161E;
-    border: 1px solid rgba(255, 184, 77, 0.34);
+    background: var(--bg-deep);
+    border: 2px solid var(--border-subtle);
+    border-top: 6px solid var(--accent-coral);
     border-radius: 26px;
-    padding: 32px 24px;
+    padding: 30px 24px;
     text-align: center;
-    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.8);
+    box-shadow: 0 28px 70px rgba(23, 21, 18, 0.35);
 }
 
 .story-top-brand {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    color: #9FB2BF;
+    color: var(--text-secondary);
     font-size: 0.76rem;
     font-weight: 700;
     letter-spacing: 0.05em;
@@ -1059,10 +1056,10 @@ onMounted(() => {
 }
 
 .story-logo-dot {
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    background: linear-gradient(135deg, #FF6B47, #FFA53B);
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--accent-coral);
     color: #FFFFFF;
     display: inline-flex;
     align-items: center;
@@ -1070,20 +1067,20 @@ onMounted(() => {
 }
 
 .story-track-title {
-    color: #FAF6F0;
-    font-size: 1.28rem;
+    color: var(--text-primary);
+    font-size: 1.3rem;
     font-weight: 800;
-    line-height: 1.28;
+    line-height: 1.25;
     margin: 0 0 16px 0;
     word-break: break-word;
 }
 
 .story-propagation-pill {
-    background: rgba(21, 203, 184, 0.11);
-    border: 1px solid rgba(21, 203, 184, 0.3);
-    color: #E8FBF8;
-    font-size: 0.8rem;
-    font-weight: 600;
+    background: var(--accent-lagoon-soft);
+    border: 1px solid var(--accent-lagoon-border);
+    color: var(--accent-lagoon-ink);
+    font-size: 0.81rem;
+    font-weight: 700;
     line-height: 1.45;
     padding: 10px 14px;
     border-radius: 12px;
@@ -1098,8 +1095,8 @@ onMounted(() => {
 }
 
 .story-metric-box {
-    background: rgba(255, 255, 255, 0.035);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
     border-radius: 16px;
     padding: 18px 12px;
     display: flex;
@@ -1110,19 +1107,19 @@ onMounted(() => {
 .story-num {
     font-size: 1.75rem;
     font-weight: 800;
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-family: 'JetBrains Mono', monospace;
 }
 
 .story-lbl {
-    font-size: 0.74rem;
-    color: #9FB2BF;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
     font-weight: 600;
 }
 
 .story-footer-sig {
     font-size: 0.72rem;
-    color: #657B8A;
+    color: var(--text-muted);
     letter-spacing: 0.04em;
     text-transform: uppercase;
     font-weight: 700;

@@ -117,7 +117,7 @@ onMounted(() => {
         <div v-if="estConnecteReel" class="psc-referral-box">
             <div class="psc-ref-head">
                 <div style="display: flex; align-items: center; gap: 8px;">
-                    <UiIcon name="gift" :size="17" style="color: #FFC04D;" />
+                    <UiIcon name="gift" :size="17" style="color: var(--accent-mango-ink);" />
                     <strong>Débloquez 7 jours gratuits avec vos potes</strong>
                 </div>
                 <span v-if="infoParrainage" class="status-pill pill-gold">
@@ -168,19 +168,16 @@ onMounted(() => {
 .premium-showcase-card {
     max-width: 590px;
     margin: 0 auto;
-    padding: 30px 26px;
+    padding: 28px 26px;
     border-radius: 22px;
-    background:
-        radial-gradient(circle at 100% 0%, rgba(255, 118, 71, 0.16), transparent 56%),
-        radial-gradient(circle at 0% 100%, rgba(21, 203, 184, 0.12), transparent 58%),
-        linear-gradient(180deg, rgba(22, 34, 44, 0.96) 0%, rgba(15, 25, 33, 0.98) 100%);
-    border: 1px solid rgba(255, 176, 66, 0.28);
-    box-shadow: 0 24px 60px rgba(3, 8, 12, 0.55);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    box-shadow: 0 12px 36px rgba(23, 21, 18, 0.07);
     text-align: left;
 }
 
 .premium-showcase-card.is-compact {
-    padding: 24px 20px;
+    padding: 22px 20px;
 }
 
 .psc-top-row {
@@ -199,18 +196,18 @@ onMounted(() => {
     border-radius: 999px;
     font-size: 0.75rem;
     font-weight: 700;
-    color: #FFC04D;
-    background: rgba(255, 192, 77, 0.13);
-    border: 1px solid rgba(255, 192, 77, 0.32);
+    color: var(--accent-mango-ink);
+    background: var(--accent-mango-soft);
+    border: 1px solid var(--accent-mango-border);
 }
 
 .psc-close-btn {
     width: 34px;
     height: 34px;
-    border-radius: 9px;
+    border-radius: 10px;
     border: 1px solid var(--border-subtle);
-    background: rgba(255, 255, 255, 0.04);
-    color: #9FB2BF;
+    background: var(--bg-deep);
+    color: var(--text-secondary);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -218,15 +215,15 @@ onMounted(() => {
 }
 
 .psc-title {
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-size: clamp(1.25rem, 2.8vw, 1.52rem);
     line-height: 1.2;
     margin: 0 0 10px 0;
 }
 
 .psc-desc {
-    color: #9FB2BF;
-    font-size: 0.9rem;
+    color: var(--text-secondary);
+    font-size: 0.91rem;
     line-height: 1.6;
     margin: 0 0 18px 0;
 }
@@ -244,17 +241,17 @@ onMounted(() => {
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    font-size: 0.86rem;
-    color: #FAF6F0;
+    font-size: 0.87rem;
+    color: var(--text-primary);
     line-height: 1.45;
 }
 
 .psc-check {
-    width: 20px;
-    height: 20px;
+    width: 21px;
+    height: 21px;
     border-radius: 50%;
-    background: rgba(21, 203, 184, 0.16);
-    color: #15CBB8;
+    background: var(--accent-lagoon-soft);
+    color: var(--accent-lagoon);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -263,9 +260,9 @@ onMounted(() => {
 }
 
 .psc-referral-box {
-    background: rgba(11, 18, 24, 0.78);
-    border: 1px solid rgba(255, 192, 77, 0.22);
-    border-radius: 15px;
+    background: var(--bg-deep);
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
     padding: 16px;
     margin-bottom: 16px;
 }
@@ -276,20 +273,20 @@ onMounted(() => {
     justify-content: space-between;
     gap: 10px;
     flex-wrap: wrap;
-    color: #FAF6F0;
-    font-size: 0.88rem;
+    color: var(--text-primary);
+    font-size: 0.89rem;
     margin-bottom: 8px;
 }
 
 .psc-ref-sub {
-    color: #9FB2BF;
-    font-size: 0.82rem;
+    color: var(--text-secondary);
+    font-size: 0.83rem;
     line-height: 1.5;
     margin: 0 0 13px 0;
 }
 
 .psc-ref-sub strong {
-    color: #FAF6F0;
+    color: var(--text-primary);
 }
 
 .psc-ref-actions {
@@ -308,9 +305,9 @@ onMounted(() => {
     width: 100%;
     text-align: center;
     margin-top: 4px;
-    color: #FFC04D;
-    font-size: 0.82rem;
-    font-weight: 600;
+    color: var(--accent-coral);
+    font-size: 0.83rem;
+    font-weight: 700;
     text-decoration: none;
 }
 

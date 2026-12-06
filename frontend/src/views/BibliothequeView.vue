@@ -36,6 +36,23 @@ const dossiersCochesIds = ref([])
 const nouveauDossierRapideNom = ref('')
 const isSavingRangement = ref(false)
 
+// Tiroir d'actions façon Spotify (···) sur une piste
+const pisteMenuOuvert = ref(null)
+
+const ouvrirMenuPiste = (piste) => {
+    pisteMenuOuvert.value = piste
+}
+
+const fermerMenuPiste = () => {
+    pisteMenuOuvert.value = null
+}
+
+const libelleVisibiliteCourt = (vis) => {
+    if (vis === 'cachee') return 'Privée'
+    if (vis === 'visible_non_echangeable') return 'Visible seule'
+    return 'Publique'
+}
+
 // Nettoyage global ex-exclus YouTube (Premium)
 const isCleaningYoutube = ref(false)
 
@@ -907,7 +924,7 @@ const iconeVisibilite = (vis) => {
                         <UiIcon name="x" :size="15" />
                     </button>
                 </div>
-                <p style="font-size: 0.83rem; color: #FFC04D; font-weight: 600; margin: 0 0 4px 0; word-break: break-word;">
+                <p style="font-size: 0.85rem; color: var(--accent-coral); font-weight: 700; margin: 0 0 4px 0; word-break: break-word;">
                     {{ nettoyerTitrePiste(pisteEnRangement.nom) }}
                 </p>
                 <p style="font-size: 0.78rem; color: var(--text-secondary); margin: 0 0 14px 0;">
@@ -973,11 +990,131 @@ const iconeVisibilite = (vis) => {
             </div>
         </div>
 
+        <!-- TIROIR D'ACTIONS SUR UNE PISTE (··· FAÇON SPOTIFY) -->
+        <div v-if="pisteMenuOuvert" @click="fermerMenuPiste" class="sheet-overlay">
+            <div @click.stop class="track-action-sheet">
+                <div class="sheet-drag-handle"></div>
+                <div class="sheet-head">
+                    <div style="min-width: 0; flex: 1;">
+                        <h3 class="sheet-track-title">{{ nettoyerTitrePiste(pisteMenuOuvert.nom) }}</h3>
+                        <span class="sheet-track-sub mono">
+                            {{ pisteMenuOuvert.date }}<template v-if="pisteMenuOuvert.tailleMo"> · {{ pisteMenuOuvert.tailleMo }} Mo</template>
+                        </span>
+                    </div>
+                    <button type="button" class="batch-dismiss-btn" @click="fermerMenuPiste" aria-label="Fermer">
+                        <UiIcon name="x" :size="16" />
+                    </button>
+                </div>
+
+                <!-- Sélecteur tactile de visibilité -->
+                <div class="sheet-vis-block">
+                    <span class="sheet-section-label">Visibilité dans votre catalogue</span>
+                    <div class="sheet-vis-pills">
+                        <button
+                            type="button"
+                            class="sheet-vis-pill"
+                            :class="{ 'is-active': pisteMenuOuvert.visibilite === 'publique_echangeable' }"
+                            @click="changerVisibilitePiste(pisteMenuOuvert, 'publique_echangeable')"
+                        >
+                            Publique
+                        </button>
+                        <button
+                            type="button"
+                            class="sheet-vis-pill"
+                            :class="{ 'is-active': pisteMenuOuvert.visibilite === 'visible_non_echangeable' }"
+                            @click="changerVisibilitePiste(pisteMenuOuvert, 'visible_non_echangeable')"
+                        >
+                            Visible seule
+                        </button>
+                        <button
+                            type="button"
+                            class="sheet-vis-pill"
+                            :class="{ 'is-active': pisteMenuOuvert.visibilite === 'cachee' }"
+                            @click="changerVisibilitePiste(pisteMenuOuvert, 'cachee')"
+                        >
+                            Privée
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Liste des actions -->
+                <div class="sheet-actions-list">
+                    <button
+                        type="button"
+                        class="sheet-action-btn"
+                        @click="ajouterPisteALaSuite(pisteMenuOuvert); fermerMenuPiste()"
+                    >
+                        <span class="sheet-action-icon"><UiIcon name="list-plus" :size="17" /></span>
+                        <span class="sheet-action-label">Ajouter à la suite</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="sheet-action-btn"
+                        @click="() => { const p = pisteMenuOuvert; fermerMenuPiste(); ouvrirRangementMultiDossiers(p) }"
+                    >
+                        <span class="sheet-action-icon"><UiIcon name="folder-plus" :size="17" /></span>
+                        <span class="sheet-action-label">Ranger dans mes dossiers</span>
+                        <span v-if="(pisteMenuOuvert.dossiersIds || []).length > 0" class="sheet-action-badge mono">
+                            {{ pisteMenuOuvert.dossiersIds.length }}
+                        </span>
+                    </button>
+
+                    <button
+                        v-if="dossierSelectionneId !== null"
+                        type="button"
+                        class="sheet-action-btn"
+                        @click="() => { const p = pisteMenuOuvert; fermerMenuPiste(); retirerDuDossierCourantSeulement(p) }"
+                    >
+                        <span class="sheet-action-icon"><UiIcon name="x" :size="17" /></span>
+                        <span class="sheet-action-label">Retirer de « {{ dossierActifObjet?.nom }} »</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="sheet-action-btn"
+                        @click="() => { const p = pisteMenuOuvert; fermerMenuPiste(); creerLienTransfert(p) }"
+                    >
+                        <span class="sheet-action-icon"><UiIcon name="link" :size="17" /></span>
+                        <span class="sheet-action-label">Créer un lien direct (7 jours)</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="sheet-action-btn"
+                        @click="() => { const p = pisteMenuOuvert; fermerMenuPiste(); telechargerFichier(p) }"
+                    >
+                        <span class="sheet-action-icon"><UiIcon name="download" :size="17" /></span>
+                        <span class="sheet-action-label">Télécharger le fichier</span>
+                    </button>
+
+                    <button
+                        v-if="estPremium && pisteMenuOuvert.youtubeDetecte"
+                        type="button"
+                        class="sheet-action-btn is-danger"
+                        @click="() => { const p = pisteMenuOuvert; fermerMenuPiste(); supprimerUneExExcluYoutube(p) }"
+                    >
+                        <span class="sheet-action-icon"><UiIcon name="youtube-play" :size="17" /></span>
+                        <span class="sheet-action-label">Supprimer cette ex-exclu YouTube</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="sheet-action-btn is-danger"
+                        @click="() => { const p = pisteMenuOuvert; fermerMenuPiste(); supprimerPiste(p) }"
+                    >
+                        <span class="sheet-action-icon"><UiIcon name="trash" :size="17" /></span>
+                        <span class="sheet-action-label">Supprimer de ma bibliothèque</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <!-- EN-TÊTE COMPACT -->
         <header class="biblio-top-header">
             <div>
                 <h1>Bibliothèque <span style="color: var(--text-muted); font-weight: 500;">({{ pistes.length }})</span></h1>
-                <p>Organisez vos dossiers librement, importez par lot sur téléphone et gérez votre confidentialité.</p>
+                <p>Vos sons, vos dossiers et vos réglages en un geste.</p>
             </div>
 
             <div class="biblio-header-controls">
@@ -988,8 +1125,8 @@ const iconeVisibilite = (vis) => {
                     style="padding: 10px 14px !important; min-height: 42px;"
                 >
                     <span
-                        style="width: 7px; height: 7px; border-radius: 50%;"
-                        :style="{ background: (estPremium && bibliothequePublique) ? '#15CBB8' : '#9FB2BF' }"
+                        style="width: 8px; height: 8px; border-radius: 50%;"
+                        :style="{ background: (estPremium && bibliothequePublique) ? 'var(--accent-lagoon)' : 'var(--text-muted)' }"
                     ></span>
                     <span>{{ (estPremium && bibliothequePublique) ? 'Catalogue public' : 'Catalogue privé' }}</span>
                 </button>
@@ -1001,7 +1138,7 @@ const iconeVisibilite = (vis) => {
                     style="padding: 10px 16px !important; min-height: 42px;"
                 >
                     <UiIcon :name="showUploadDrawer ? 'x' : 'plus'" :size="16" />
-                    <span>{{ showUploadDrawer ? 'Fermer' : 'Importer des sons' }}</span>
+                    <span>{{ showUploadDrawer ? 'Fermer' : 'Importer' }}</span>
                 </button>
             </div>
         </header>
@@ -1013,10 +1150,10 @@ const iconeVisibilite = (vis) => {
                     <UiIcon name="youtube-play" :size="18" />
                 </div>
                 <div>
-                    <strong style="color: #FAF6F0; font-size: 0.94rem; display: block;">
+                    <strong style="color: var(--text-primary); font-size: 0.94rem; display: block;">
                         {{ nbExExclusYoutube }} ex-exclu{{ nbExExclusYoutube > 1 ? 's' : '' }} détectée{{ nbExExclusYoutube > 1 ? 's' : '' }} sur YouTube
                     </strong>
-                    <span style="font-size: 0.8rem; color: #9FB2BF;">
+                    <span style="font-size: 0.81rem; color: var(--text-secondary);">
                         Le Bot Scanner YouTube a repéré {{ nbExExclusYoutube > 1 ? 'ces morceaux' : 'ce morceau' }} sur les chaînes surveillées. Nettoyez votre coffre et vos dossiers en un clic.
                     </span>
                 </div>
@@ -1052,8 +1189,8 @@ const iconeVisibilite = (vis) => {
                         <UiIcon name="check" :size="18" />
                     </div>
                     <div>
-                        <strong style="color: #FAF6F0; font-size: 0.96rem;">Bilan de l'import multiple</strong>
-                        <p style="margin: 0; font-size: 0.8rem; color: #9FB2BF;">
+                        <strong style="color: var(--text-primary); font-size: 0.96rem;">Bilan de l'import multiple</strong>
+                        <p style="margin: 0; font-size: 0.81rem; color: var(--text-secondary);">
                             {{ bilanImport.totalSelection }} fichier{{ bilanImport.totalSelection > 1 ? 's' : '' }} traité{{ bilanImport.totalSelection > 1 ? 's' : '' }} sans interruption
                         </p>
                     </div>
@@ -1128,12 +1265,12 @@ const iconeVisibilite = (vis) => {
                 <div v-if="isBatchRunning" class="batch-live-progress">
                     <div class="batch-live-head">
                         <strong>{{ nbImporteesCompteur }} / {{ totalEnvoiLot }} musiques importées</strong>
-                        <span class="mono" style="color: #FFC04D;">{{ pourcentageGlobalLot }}%</span>
+                        <span class="mono" style="color: var(--accent-coral);">{{ pourcentageGlobalLot }}%</span>
                     </div>
                     <div class="progress-track" style="height: 9px; margin-bottom: 8px;">
                         <div class="progress-fill fill-yellow" :style="{ width: `${pourcentageGlobalLot}%` }"></div>
                     </div>
-                    <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 0.77rem; color: #9FB2BF;">
+                    <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 0.78rem; color: var(--text-secondary);">
                         <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                             En cours : {{ fileAttente.filter(i => !i.erreurValidation)[indexEnCours]?.nom || '' }}
                         </span>
@@ -1276,10 +1413,10 @@ const iconeVisibilite = (vis) => {
             <!-- Barre de gestion du dossier actif (Renommer / Supprimer sans toucher aux fichiers) -->
             <div v-if="dossierActifObjet" class="active-folder-bar">
                 <div style="display: flex; align-items: center; gap: 9px; min-width: 0;">
-                    <UiIcon name="folder" :size="17" style="color: #FFC04D; flex-shrink: 0;" />
+                    <UiIcon name="folder" :size="17" style="color: var(--accent-coral); flex-shrink: 0;" />
                     <div style="min-width: 0;">
-                        <strong style="color: #FAF6F0; font-size: 0.92rem;">{{ dossierActifObjet.nom }}</strong>
-                        <span style="display: block; font-size: 0.75rem; color: #9FB2BF;">
+                        <strong style="color: var(--text-primary); font-size: 0.92rem;">{{ dossierActifObjet.nom }}</strong>
+                        <span style="display: block; font-size: 0.76rem; color: var(--text-secondary);">
                             Retirer un titre ou supprimer ce dossier ne supprime jamais le fichier de votre bibliothèque.
                         </span>
                     </div>
@@ -1399,8 +1536,8 @@ const iconeVisibilite = (vis) => {
                             />
                         </button>
                         <div style="min-width: 0; flex: 1;">
-                            <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
-                                <span class="track-title-text">{{ piste.nom }}</span>
+                            <div class="track-title-line">
+                                <span class="track-title-text">{{ nettoyerTitrePiste(piste.nom) }}</span>
                                 <CertifiedStamp :artiste="piste.artisteCertifie" compact />
                                 <!-- Pastille Dispo sur YouTube strictement réservée aux membres Premium -->
                                 <a
@@ -1422,7 +1559,8 @@ const iconeVisibilite = (vis) => {
                             </div>
 
                             <div class="track-sub-meta">
-                                <span class="mono">{{ piste.date }}<template v-if="piste.tailleMo"> · {{ piste.tailleMo }} Mo</template></span>
+                                <span class="track-vis-dot" :class="`vis-${piste.visibilite}`">{{ libelleVisibiliteCourt(piste.visibilite) }}</span>
+                                <span class="mono">· {{ piste.date }}<template v-if="piste.tailleMo"> · {{ piste.tailleMo }} Mo</template></span>
                                 <span
                                     v-for="did in (piste.dossiersIds || [])"
                                     :key="did"
@@ -1435,81 +1573,15 @@ const iconeVisibilite = (vis) => {
                         </div>
                     </div>
 
-                    <div class="track-item-controls">
-                        <!-- Bouton Premium 1 clic « Supprimer cette ex-exclu » si détectée sur YouTube -->
-                        <button
-                            v-if="estPremium && piste.youtubeDetecte"
-                            type="button"
-                            @click="supprimerUneExExcluYoutube(piste)"
-                            class="btn btn-danger-soft"
-                            style="min-height: 38px; padding: 8px 12px !important; font-size: 0.8rem !important;"
-                        >
-                            <UiIcon name="trash" :size="14" />
-                            <span>Supprimer cette ex-exclu</span>
-                        </button>
-
-                        <select
-                            :value="piste.visibilite"
-                            @change="(e) => changerVisibilitePiste(piste, e.target.value)"
-                            class="custom-select track-vis-select"
-                        >
-                            <option value="publique_echangeable">Publique · échangeable</option>
-                            <option value="visible_non_echangeable">Visible · non échangeable</option>
-                            <option value="cachee">Privée (cachée)</option>
-                        </select>
-
-                        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                            <!-- Ajouter à la suite -->
-                            <button
-                                type="button"
-                                @click="ajouterPisteALaSuite(piste)"
-                                class="btn btn-ghost"
-                                style="min-height: 38px; padding: 8px 11px !important; font-size: 0.8rem !important;"
-                                title="Ajouter à la suite (joue juste après le titre en cours)"
-                            >
-                                <UiIcon name="list-plus" :size="15" />
-                                <span class="hide-sm">À la suite</span>
-                            </button>
-
-                            <!-- Affectation multi-dossiers -->
-                            <button
-                                type="button"
-                                @click="ouvrirRangementMultiDossiers(piste)"
-                                class="btn btn-ghost"
-                                style="min-height: 38px; padding: 8px 11px !important; font-size: 0.8rem !important;"
-                                title="Ranger dans un ou plusieurs dossiers"
-                            >
-                                <UiIcon name="folder-plus" :size="15" />
-                                <span v-if="(piste.dossiersIds || []).length > 0" class="mono">{{ piste.dossiersIds.length }}</span>
-                            </button>
-
-                            <!-- Retirer uniquement du dossier courant si on consulte un dossier -->
-                            <button
-                                v-if="dossierSelectionneId !== null"
-                                type="button"
-                                @click="retirerDuDossierCourantSeulement(piste)"
-                                class="btn btn-ghost"
-                                style="min-height: 38px; padding: 8px 11px !important; font-size: 0.8rem !important;"
-                                title="Retirer de ce dossier uniquement (conserve le fichier dans votre bibliothèque)"
-                            >
-                                <UiIcon name="x" :size="14" />
-                                <span class="hide-sm">Retirer du dossier</span>
-                            </button>
-
-                            <button @click="creerLienTransfert(piste)" class="btn btn-ghost" style="min-height: 38px; padding: 8px 11px !important; font-size: 0.8rem !important;" title="Créer un lien direct">
-                                <UiIcon name="link" :size="14" />
-                                <span class="hide-sm">Lien</span>
-                            </button>
-
-                            <button @click="telechargerFichier(piste)" class="btn btn-ghost" style="min-height: 38px; padding: 8px 11px !important;" title="Télécharger">
-                                <UiIcon name="download" :size="15" />
-                            </button>
-
-                            <button @click="supprimerPiste(piste)" class="btn btn-danger-soft" style="min-height: 38px; padding: 8px 11px !important;" title="Supprimer de la bibliothèque">
-                                <UiIcon name="trash" :size="15" />
-                            </button>
-                        </div>
-                    </div>
+                    <button
+                        type="button"
+                        class="track-more-btn"
+                        @click.stop="ouvrirMenuPiste(piste)"
+                        aria-label="Options du morceau"
+                        title="Options du morceau"
+                    >
+                        <UiIcon name="more-horizontal" :size="19" />
+                    </button>
                 </li>
             </ul>
 
@@ -1579,12 +1651,13 @@ const iconeVisibilite = (vis) => {
     justify-content: space-between;
     gap: 16px;
     flex-wrap: wrap;
-    margin-bottom: 20px;
+    margin-bottom: 22px;
 }
 
 .biblio-top-header h1 {
     font-size: clamp(1.65rem, 3.5vw, 2.2rem);
     margin-bottom: 4px;
+    color: var(--text-primary);
 }
 
 .biblio-top-header p {
@@ -1605,13 +1678,11 @@ const iconeVisibilite = (vis) => {
     justify-content: space-between;
     gap: 14px;
     flex-wrap: wrap;
-    padding: 15px 18px;
+    padding: 16px 18px;
     margin-bottom: 18px;
-    border-radius: 16px;
-    background:
-        radial-gradient(circle at 0% 50%, rgba(255, 90, 95, 0.14), transparent 60%),
-        var(--bg-surface);
-    border: 1px solid rgba(255, 90, 95, 0.34);
+    border-radius: 18px;
+    background: var(--bg-danger-tint);
+    border: 1px solid var(--accent-danger-border);
 }
 
 .yt-cleanup-info {
@@ -1634,9 +1705,9 @@ const iconeVisibilite = (vis) => {
     gap: 4px;
     padding: 2px 8px;
     border-radius: 999px;
-    background: rgba(255, 90, 95, 0.15);
-    border: 1px solid rgba(255, 90, 95, 0.38);
-    color: #FF8589;
+    background: var(--accent-danger-soft);
+    border: 1px solid var(--accent-danger-border);
+    color: var(--accent-danger-ink);
     font-size: 0.69rem;
     font-weight: 700;
     text-decoration: none;
@@ -1644,7 +1715,7 @@ const iconeVisibilite = (vis) => {
 
 /* SECTION DOSSIERS FIXES ET HOMOGÈNES */
 .biblio-folders-section {
-    margin-bottom: 18px;
+    margin-bottom: 20px;
 }
 
 .biblio-folders-head {
@@ -1657,12 +1728,13 @@ const iconeVisibilite = (vis) => {
 }
 
 .biblio-folders-head h2 {
-    font-size: 1.02rem;
+    font-size: 1.04rem;
     margin: 0;
+    color: var(--text-primary);
 }
 
 .biblio-folders-head span {
-    font-size: 0.78rem;
+    font-size: 0.79rem;
     color: var(--text-secondary);
 }
 
@@ -1676,8 +1748,8 @@ const iconeVisibilite = (vis) => {
     display: flex;
     align-items: center;
     gap: 11px;
-    padding: 12px 14px;
-    border-radius: 14px;
+    padding: 13px 14px;
+    border-radius: 15px;
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     color: var(--text-primary);
@@ -1693,17 +1765,17 @@ const iconeVisibilite = (vis) => {
 }
 
 .fixed-folder-card.is-active {
-    background: linear-gradient(135deg, rgba(255, 107, 71, 0.14), rgba(255, 165, 59, 0.08));
-    border-color: rgba(255, 176, 77, 0.48);
+    background: var(--accent-coral-soft);
+    border-color: var(--accent-coral);
 }
 
 .fixed-folder-icon {
-    width: 35px;
-    height: 35px;
+    width: 36px;
+    height: 36px;
     border-radius: 10px;
-    background: rgba(255, 152, 63, 0.12);
-    border: 1px solid rgba(255, 152, 63, 0.24);
-    color: #FFC04D;
+    background: var(--bg-deep);
+    border: 1px solid var(--border-subtle);
+    color: var(--accent-coral);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1711,7 +1783,7 @@ const iconeVisibilite = (vis) => {
 }
 
 .fixed-folder-card.is-active .fixed-folder-icon {
-    background: var(--accent-sunset-grad);
+    background: var(--accent-coral);
     border-color: transparent;
     color: #FFFFFF;
 }
@@ -1724,9 +1796,9 @@ const iconeVisibilite = (vis) => {
 }
 
 .fixed-folder-meta strong {
-    font-size: 0.87rem;
+    font-size: 0.88rem;
     font-weight: 700;
-    color: #FAF6F0;
+    color: var(--text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1734,15 +1806,15 @@ const iconeVisibilite = (vis) => {
 
 .fixed-folder-meta span {
     font-size: 0.74rem;
-    color: #9FB2BF;
+    color: var(--text-muted);
 }
 
 .active-folder-bar {
     margin-top: 10px;
-    padding: 11px 14px;
-    border-radius: 12px;
-    background: rgba(255, 152, 63, 0.07);
-    border: 1px solid rgba(255, 192, 77, 0.24);
+    padding: 12px 15px;
+    border-radius: 14px;
+    background: var(--accent-coral-soft);
+    border: 1px solid var(--accent-coral-border);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1763,9 +1835,9 @@ const iconeVisibilite = (vis) => {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 12px;
-    border-radius: 11px;
-    background: var(--bg-input);
+    padding: 11px 13px;
+    border-radius: 12px;
+    background: var(--bg-deep);
     border: 1px solid var(--border-subtle);
     cursor: pointer;
     user-select: none;
@@ -1773,8 +1845,8 @@ const iconeVisibilite = (vis) => {
 }
 
 .folder-check-row.is-checked {
-    border-color: rgba(21, 203, 184, 0.42);
-    background: rgba(21, 203, 184, 0.1);
+    border-color: var(--accent-lagoon);
+    background: var(--accent-lagoon-soft);
 }
 
 .folder-native-cb {
@@ -1786,23 +1858,24 @@ const iconeVisibilite = (vis) => {
     height: 20px;
     border-radius: 6px;
     border: 1.5px solid var(--border-strong);
+    background: var(--bg-surface);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: #04221F;
+    color: #FFFFFF;
     flex-shrink: 0;
 }
 
 .folder-check-row.is-checked .folder-check-box {
-    background: var(--accent-lagoon-grad);
+    background: var(--accent-lagoon);
     border-color: transparent;
 }
 
 .folder-check-name {
     flex: 1;
     min-width: 0;
-    color: #FAF6F0;
-    font-size: 0.87rem;
+    color: var(--text-primary);
+    font-size: 0.88rem;
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1811,28 +1884,28 @@ const iconeVisibilite = (vis) => {
 
 .folder-check-count {
     font-size: 0.74rem;
-    color: #9FB2BF;
+    color: var(--text-muted);
 }
 
 .upload-area.is-dragging {
-    border-color: #FFC04D;
-    background: rgba(255, 192, 77, 0.08);
+    border-color: var(--accent-coral);
+    background: var(--accent-coral-soft);
 }
 
 /* FILE D'ATTENTE & APERÇU EN LOT */
 .batch-queue-panel {
-    background: rgba(11, 18, 24, 0.78);
+    background: var(--bg-deep);
     border: 1px solid var(--border-subtle);
-    border-radius: 15px;
-    padding: 15px;
+    border-radius: 16px;
+    padding: 16px;
 }
 
 .batch-live-progress {
     margin-bottom: 14px;
     padding: 12px 14px;
     border-radius: 12px;
-    background: rgba(255, 152, 63, 0.08);
-    border: 1px solid rgba(255, 192, 77, 0.24);
+    background: var(--accent-coral-soft);
+    border: 1px solid var(--accent-coral-border);
 }
 
 .batch-live-head {
@@ -1840,7 +1913,7 @@ const iconeVisibilite = (vis) => {
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-size: 0.9rem;
     margin-bottom: 8px;
 }
@@ -1858,13 +1931,13 @@ const iconeVisibilite = (vis) => {
     display: flex;
     align-items: baseline;
     gap: 8px;
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-size: 0.9rem;
 }
 
 .batch-count-info span {
-    font-size: 0.76rem;
-    color: #9FB2BF;
+    font-size: 0.77rem;
+    color: var(--text-secondary);
 }
 
 .batch-quick-btns {
@@ -1874,13 +1947,13 @@ const iconeVisibilite = (vis) => {
 }
 
 .mini-pill-btn {
-    padding: 6px 10px;
-    border-radius: 8px;
+    padding: 6px 11px;
+    border-radius: 9px;
     border: 1px solid var(--border-subtle);
-    background: rgba(255, 255, 255, 0.04);
-    color: #FAF6F0;
+    background: var(--bg-surface);
+    color: var(--text-primary);
     font-family: inherit;
-    font-size: 0.75rem;
+    font-size: 0.76rem;
     font-weight: 600;
     cursor: pointer;
     display: inline-flex;
@@ -1891,17 +1964,18 @@ const iconeVisibilite = (vis) => {
 
 .mini-pill-btn:hover {
     border-color: var(--border-strong);
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--bg-subtle);
 }
 
 .mini-pill-btn.is-danger {
-    color: #FF7A7E;
-    border-color: rgba(255, 90, 95, 0.25);
+    color: var(--accent-danger);
+    border-color: var(--accent-danger-border);
+    background: var(--bg-danger-tint);
 }
 
 .batch-helper-note {
-    font-size: 0.78rem;
-    color: #9FB2BF;
+    font-size: 0.79rem;
+    color: var(--text-secondary);
     margin: 0 0 10px 0;
     line-height: 1.45;
 }
@@ -1923,9 +1997,9 @@ const iconeVisibilite = (vis) => {
     justify-content: space-between;
     gap: 10px;
     padding: 9px 11px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(255, 244, 230, 0.06);
+    border-radius: 11px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
     content-visibility: auto;
     contain-intrinsic-size: 46px;
 }
@@ -1944,19 +2018,19 @@ const iconeVisibilite = (vis) => {
     align-items: center;
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
-    border-radius: 14px;
+    border-radius: 15px;
     padding: 0 12px 0 15px;
     min-height: 48px;
     transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .biblio-search-input-wrap:focus-within {
-    border-color: rgba(255, 154, 72, 0.6);
-    box-shadow: 0 0 0 3px rgba(255, 138, 71, 0.12);
+    border-color: var(--accent-coral);
+    box-shadow: 0 0 0 3px rgba(240, 78, 47, 0.1);
 }
 
 .biblio-search-icon {
-    color: #9FB2BF;
+    color: var(--text-muted);
     flex-shrink: 0;
     margin-right: 10px;
 }
@@ -1966,14 +2040,14 @@ const iconeVisibilite = (vis) => {
     min-width: 0;
     border: none;
     background: transparent;
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-size: 16px !important;
     padding: 12px 0;
     outline: none;
 }
 
 .biblio-search-input::placeholder {
-    color: #657B8A;
+    color: var(--text-muted);
 }
 
 .biblio-clear-search {
@@ -1981,8 +2055,8 @@ const iconeVisibilite = (vis) => {
     height: 30px;
     border-radius: 8px;
     border: none;
-    background: rgba(255, 255, 255, 0.05);
-    color: #9FB2BF;
+    background: var(--bg-surface-elevated);
+    color: var(--text-secondary);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -2002,7 +2076,7 @@ const iconeVisibilite = (vis) => {
     align-items: center;
     gap: 10px;
     font-size: 0.78rem;
-    color: #9FB2BF;
+    color: var(--text-secondary);
 }
 
 .per-page-select {
@@ -2020,7 +2094,7 @@ const iconeVisibilite = (vis) => {
     flex-wrap: wrap;
     padding: 16px 4px 10px 4px;
     margin-top: 6px;
-    border-top: 1px solid rgba(255, 244, 230, 0.08);
+    border-top: 1px solid var(--border-subtle);
 }
 
 .page-nav-btn {
@@ -2028,8 +2102,8 @@ const iconeVisibilite = (vis) => {
     padding: 7px 13px;
     border-radius: 10px;
     border: 1px solid var(--border-subtle);
-    background: var(--bg-surface-elevated);
-    color: #FAF6F0;
+    background: var(--bg-deep);
+    color: var(--text-primary);
     font-family: inherit;
     font-size: 0.82rem;
     font-weight: 600;
@@ -2042,11 +2116,11 @@ const iconeVisibilite = (vis) => {
 
 .page-nav-btn:hover:not(:disabled) {
     border-color: var(--border-strong);
-    background: #203140;
+    background: var(--bg-surface-elevated);
 }
 
 .page-nav-btn:disabled {
-    opacity: 0.35;
+    opacity: 0.38;
     cursor: not-allowed;
 }
 
@@ -2064,8 +2138,8 @@ const iconeVisibilite = (vis) => {
     padding: 0 8px;
     border-radius: 9px;
     border: 1px solid var(--border-subtle);
-    background: transparent;
-    color: #9FB2BF;
+    background: var(--bg-surface);
+    color: var(--text-secondary);
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.8rem;
     font-weight: 700;
@@ -2074,26 +2148,25 @@ const iconeVisibilite = (vis) => {
 }
 
 .page-num-btn:hover {
-    color: #FAF6F0;
+    color: var(--text-primary);
     border-color: var(--border-strong);
 }
 
 .page-num-btn.is-current {
-    background: var(--accent-sunset-grad);
+    background: var(--accent-coral);
     border-color: transparent;
     color: #FFFFFF;
-    box-shadow: 0 4px 12px rgba(255, 107, 71, 0.28);
 }
 
 .page-ellipsis {
-    color: #657B8A;
+    color: var(--text-muted);
     padding: 0 4px;
     font-weight: 700;
 }
 
 .batch-preview-row.is-invalid {
-    border-color: rgba(255, 90, 95, 0.28);
-    background: rgba(255, 90, 95, 0.05);
+    border-color: var(--accent-danger-border);
+    background: var(--bg-danger-tint);
 }
 
 .batch-row-main {
@@ -2104,8 +2177,8 @@ const iconeVisibilite = (vis) => {
 }
 
 .batch-row-name {
-    color: #FAF6F0;
-    font-size: 0.84rem;
+    color: var(--text-primary);
+    font-size: 0.85rem;
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2113,8 +2186,8 @@ const iconeVisibilite = (vis) => {
 }
 
 .batch-row-meta {
-    font-size: 0.71rem;
-    color: #657B8A;
+    font-size: 0.72rem;
+    color: var(--text-muted);
 }
 
 .batch-row-actions {
@@ -2134,16 +2207,16 @@ const iconeVisibilite = (vis) => {
     font-weight: 700;
     cursor: pointer;
     user-select: none;
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--bg-surface-elevated);
     border: 1px solid var(--border-subtle);
-    color: #9FB2BF;
+    color: var(--text-secondary);
     transition: all 0.15s ease;
 }
 
 .vis-check-pill.is-public {
-    background: rgba(21, 203, 184, 0.14);
-    border-color: rgba(21, 203, 184, 0.34);
-    color: #15CBB8;
+    background: var(--accent-lagoon-soft);
+    border-color: var(--accent-lagoon-border);
+    color: var(--accent-lagoon-ink);
 }
 
 .vis-native-cb {
@@ -2153,10 +2226,10 @@ const iconeVisibilite = (vis) => {
 .batch-remove-btn {
     width: 28px;
     height: 28px;
-    border-radius: 7px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(255, 255, 255, 0.03);
-    color: #9FB2BF;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-deep);
+    color: var(--text-secondary);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -2164,19 +2237,18 @@ const iconeVisibilite = (vis) => {
 }
 
 .batch-remove-btn:hover {
-    color: #FF7A7E;
-    border-color: rgba(255, 90, 95, 0.35);
+    color: var(--accent-danger);
+    border-color: var(--accent-danger-border);
+    background: var(--accent-danger-soft);
 }
 
 /* BILAN D'IMPORT */
 .batch-summary-card {
     margin-bottom: 18px;
     padding: 16px 18px;
-    border-radius: 16px;
-    background:
-        radial-gradient(circle at 0% 0%, rgba(21, 203, 184, 0.13), transparent 58%),
-        var(--bg-surface);
-    border: 1px solid rgba(21, 203, 184, 0.28);
+    border-radius: 18px;
+    background: var(--accent-lagoon-soft);
+    border: 1px solid var(--accent-lagoon-border);
 }
 
 .batch-summary-top {
@@ -2188,16 +2260,17 @@ const iconeVisibilite = (vis) => {
 }
 
 .batch-dismiss-btn {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
     border: 1px solid var(--border-subtle);
-    background: rgba(255, 255, 255, 0.04);
-    color: #9FB2BF;
+    background: var(--bg-deep);
+    color: var(--text-secondary);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
 }
 
 .batch-summary-pills {
@@ -2209,19 +2282,19 @@ const iconeVisibilite = (vis) => {
 .batch-error-list {
     margin: 12px 0 0 0;
     padding-left: 18px;
-    color: #FF8E91;
-    font-size: 0.79rem;
+    color: var(--accent-danger-ink);
+    font-size: 0.8rem;
     line-height: 1.5;
 }
 
-/* LISTE DES PISTES EXISTANTES */
+/* LISTE DES PISTES ULTRA-ÉPURÉE FAÇON SPOTIFY */
 .track-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
-    padding: 14px 4px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+    gap: 12px;
+    padding: 13px 2px;
+    border-bottom: 1px solid var(--bg-surface-elevated);
 }
 
 .track-item:last-child {
@@ -2237,10 +2310,10 @@ const iconeVisibilite = (vis) => {
 }
 
 .track-item-icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    background: var(--bg-surface-elevated);
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--bg-deep);
     border: 1px solid var(--border-subtle);
     color: var(--text-primary);
     display: flex;
@@ -2255,20 +2328,28 @@ const iconeVisibilite = (vis) => {
 }
 
 .track-play-btn:hover {
-    border-color: rgba(255, 176, 77, 0.45);
-    color: #FFC04D;
+    border-color: var(--accent-coral-border);
+    background: var(--accent-coral-soft);
+    color: var(--accent-coral);
 }
 
 .track-play-btn.is-playing {
-    background: var(--accent-lagoon-grad);
+    background: var(--accent-lagoon);
     border-color: transparent;
-    color: #04221F;
+    color: #FFFFFF;
+}
+
+.track-title-line {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
 }
 
 .track-title-text {
     color: var(--text-primary);
-    font-weight: 500;
-    font-size: 0.92rem;
+    font-weight: 600;
+    font-size: 0.93rem;
     word-break: break-word;
 }
 
@@ -2277,9 +2358,25 @@ const iconeVisibilite = (vis) => {
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
-    margin-top: 4px;
+    margin-top: 3px;
     color: var(--text-muted);
-    font-size: 0.73rem;
+    font-size: 0.74rem;
+}
+
+.track-vis-dot {
+    font-weight: 700;
+}
+
+.track-vis-dot.vis-publique_echangeable {
+    color: var(--accent-lagoon);
+}
+
+.track-vis-dot.vis-visible_non_echangeable {
+    color: var(--accent-mango-ink);
+}
+
+.track-vis-dot.vis-cachee {
+    color: var(--text-muted);
 }
 
 .track-folder-chip {
@@ -2288,26 +2385,193 @@ const iconeVisibilite = (vis) => {
     gap: 4px;
     padding: 1px 7px;
     border-radius: 999px;
-    background: rgba(255, 152, 63, 0.1);
-    border: 1px solid rgba(255, 152, 63, 0.22);
-    color: #FFC04D;
+    background: var(--accent-coral-soft);
+    border: 1px solid var(--accent-coral-border);
+    color: var(--accent-coral-ink);
     font-size: 0.69rem;
     font-weight: 600;
 }
 
-.track-item-controls {
-    display: flex;
+.track-more-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.track-vis-select {
-    width: auto;
-    min-width: 190px;
-    min-height: 38px;
-    padding: 7px 32px 7px 11px;
-    font-size: 0.81rem !important;
+.track-more-btn:hover {
+    background: var(--bg-deep);
+    border-color: var(--border-subtle);
+    color: var(--text-primary);
+}
+
+/* TIROIR BOTTOM-SHEET D'ACTIONS (···) */
+.sheet-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10040;
+    background: var(--bg-overlay);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 16px;
+}
+
+.track-action-sheet {
+    width: 100%;
+    max-width: 460px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 24px;
+    padding: 12px 18px 18px 18px;
+    box-shadow: 0 24px 64px rgba(23, 21, 18, 0.22);
+    max-height: 86dvh;
+    overflow-y: auto;
+}
+
+.sheet-drag-handle {
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    margin: 0 auto 14px auto;
+}
+
+.sheet-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--bg-surface-elevated);
+}
+
+.sheet-track-title {
+    margin: 0 0 2px 0;
+    font-size: 1.02rem;
+    color: var(--text-primary);
+    word-break: break-word;
+}
+
+.sheet-track-sub {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.sheet-vis-block {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--bg-surface-elevated);
+}
+
+.sheet-section-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+
+.sheet-vis-pills {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    background: var(--bg-deep);
+    padding: 4px;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+}
+
+.sheet-vis-pill {
+    min-height: 36px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.sheet-vis-pill.is-active {
+    background: var(--bg-surface);
+    color: var(--accent-coral);
+    box-shadow: 0 1px 4px rgba(23, 21, 18, 0.08);
+}
+
+.sheet-actions-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-top: 10px;
+}
+
+.sheet-action-btn {
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 12px;
+    border-radius: 13px;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.14s ease;
+}
+
+.sheet-action-btn:hover {
+    background: var(--bg-deep);
+}
+
+.sheet-action-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--bg-deep);
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.sheet-action-label {
+    flex: 1;
+}
+
+.sheet-action-badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-coral-soft);
+    color: var(--accent-coral);
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+
+.sheet-action-btn.is-danger {
+    color: var(--accent-danger);
+}
+
+.sheet-action-btn.is-danger .sheet-action-icon {
+    background: var(--accent-danger-soft);
+    color: var(--accent-danger);
 }
 
 @media (max-width: 720px) {
@@ -2339,24 +2603,15 @@ const iconeVisibilite = (vis) => {
         align-items: stretch;
     }
 
-    .track-item {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 10px;
+    .sheet-overlay {
+        padding: 0;
     }
 
-    .track-item-controls {
-        width: 100%;
-        justify-content: space-between;
-    }
-
-    .track-vis-select {
-        flex: 1;
-        min-width: 0;
-    }
-
-    .hide-sm {
-        display: none;
+    .track-action-sheet {
+        max-width: 100%;
+        border-radius: 24px 24px 0 0;
+        border-bottom: none;
+        padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
     }
 }
 </style>

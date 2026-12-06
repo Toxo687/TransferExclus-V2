@@ -652,10 +652,10 @@ onUnmounted(() => {
                         />
 
                         <label class="single-use-row" :class="{ 'is-checked': usageUniqueTransfert }">
-                            <input type="checkbox" v-model="usageUniqueTransfert" style="width: 17px; height: 17px; accent-color: #15CBB8;">
+                            <input type="checkbox" v-model="usageUniqueTransfert" style="width: 17px; height: 17px; accent-color: var(--accent-lagoon);">
                             <div>
-                                <strong style="color: #FAF6F0; font-size: 0.85rem; display: block;">Lien à usage unique</strong>
-                                <span style="font-size: 0.75rem; color: #9FB2BF;">Autodestruction dès que votre ami récupère le fichier</span>
+                                <strong style="color: var(--text-primary); font-size: 0.85rem; display: block;">Lien à usage unique</strong>
+                                <span style="font-size: 0.76rem; color: var(--text-secondary);">Autodestruction dès que votre ami récupère le fichier</span>
                             </div>
                         </label>
 
@@ -687,10 +687,10 @@ onUnmounted(() => {
                 <div style="display: flex; align-items: center; gap: 12px;">
                     <span class="ami-avatar">{{ profilInvitationLien.pseudo.slice(0, 1).toUpperCase() }}</span>
                     <div>
-                        <strong style="color: #FAF6F0; font-size: 0.96rem;">
+                        <strong style="color: var(--text-primary); font-size: 0.96rem;">
                             Ajouter {{ profilInvitationLien.pseudo }} à vos amis ?
                         </strong>
-                        <span style="display: block; font-size: 0.78rem; color: #9FB2BF;">
+                        <span style="display: block; font-size: 0.79rem; color: var(--text-secondary);">
                             {{ profilInvitationLien.echanges_reussis }} {{ profilInvitationLien.echanges_reussis > 1 ? 'échanges réussis' : 'échange réussi' }}
                         </span>
                     </div>
@@ -725,7 +725,7 @@ onUnmounted(() => {
 
                         <!-- BARRE DE RECHERCHE PAR PSEUDO -->
                         <div class="ami-search-box">
-                            <UiIcon name="search" :size="15" style="color: #9FB2BF; flex-shrink: 0;" />
+                            <UiIcon name="search" :size="15" style="color: var(--text-muted); flex-shrink: 0;" />
                             <input
                                 v-model="recherchePseudo"
                                 type="text"
@@ -745,10 +745,10 @@ onUnmounted(() => {
                             <li v-for="m in resultatsRecherche" :key="m.id" class="search-result-item">
                                 <div style="min-width: 0;">
                                     <div style="display: flex; align-items: center; gap: 5px;">
-                                        <strong style="color: #FAF6F0; font-size: 0.86rem;">{{ m.pseudo }}</strong>
-                                        <UiIcon v-if="m.est_artiste" name="badge-check" :size="13" style="color: #FFC04D;" />
+                                        <strong style="color: var(--text-primary); font-size: 0.86rem;">{{ m.pseudo }}</strong>
+                                        <UiIcon v-if="m.est_artiste" name="badge-check" :size="13" style="color: var(--accent-mango-ink);" />
                                     </div>
-                                    <span style="font-size: 0.72rem; color: #657B8A;">{{ m.echanges_reussis }} échange{{ m.echanges_reussis > 1 ? 's' : '' }} réussi{{ m.echanges_reussis > 1 ? 's' : '' }}</span>
+                                    <span style="font-size: 0.72rem; color: var(--text-muted);">{{ m.echanges_reussis }} échange{{ m.echanges_reussis > 1 ? 's' : '' }} réussi{{ m.echanges_reussis > 1 ? 's' : '' }}</span>
                                 </div>
 
                                 <button
@@ -787,10 +787,10 @@ onUnmounted(() => {
                                         <span class="ami-avatar is-sunset">{{ req.pseudo.slice(0, 1).toUpperCase() }}</span>
                                         <div style="min-width: 0;">
                                             <div style="display: flex; align-items: center; gap: 5px;">
-                                                <strong style="color: #FAF6F0; font-size: 0.88rem;">{{ req.pseudo }}</strong>
-                                                <UiIcon v-if="req.est_artiste" name="badge-check" :size="13" style="color: #FFC04D;" />
+                                                <strong style="color: var(--text-primary); font-size: 0.88rem;">{{ req.pseudo }}</strong>
+                                                <UiIcon v-if="req.est_artiste" name="badge-check" :size="13" style="color: var(--accent-mango-ink);" />
                                             </div>
-                                            <span style="font-size: 0.71rem; color: #7D95A5;">{{ req.echanges_reussis }} échange{{ req.echanges_reussis > 1 ? 's' : '' }} réussi{{ req.echanges_reussis > 1 ? 's' : '' }}</span>
+                                            <span style="font-size: 0.72rem; color: var(--text-secondary);">{{ req.echanges_reussis }} échange{{ req.echanges_reussis > 1 ? 's' : '' }} réussi{{ req.echanges_reussis > 1 ? 's' : '' }}</span>
                                         </div>
                                     </div>
                                     <button type="button" class="icon-mini-btn" title="Bloquer ce compte" @click="bloquerCompte(req.ami_id, req.pseudo)">
@@ -832,7 +832,7 @@ onUnmounted(() => {
                                     <div class="ami-conv-top">
                                         <span class="ami-conv-name">
                                             {{ ami.pseudo }}
-                                            <UiIcon v-if="ami.est_artiste" name="badge-check" :size="13" style="color: #FFC04D;" />
+                                            <UiIcon v-if="ami.est_artiste" name="badge-check" :size="13" style="color: var(--accent-mango-ink);" />
                                         </span>
                                         <span v-if="ami.derniere_heure" class="mono ami-conv-time">{{ ami.derniere_heure }}</span>
                                     </div>
@@ -873,9 +873,9 @@ onUnmounted(() => {
 
                         <!-- ÉTAT VIDE SI AUCUN AMI ENCORE -->
                         <div v-if="!isLoading && amis.length === 0 && demandesRecues.length === 0 && demandesEnvoyees.length === 0" class="empty-friends-state">
-                            <UiIcon name="users" :size="24" style="color: #657B8A; margin-bottom: 8px;" />
-                            <p style="margin: 0 0 6px 0; color: #FAF6F0; font-weight: 600; font-size: 0.9rem;">Aucun ami pour le moment</p>
-                            <span style="font-size: 0.79rem; color: #9FB2BF; line-height: 1.45;">
+                            <UiIcon name="users" :size="24" style="color: var(--text-muted); margin-bottom: 8px;" />
+                            <p style="margin: 0 0 6px 0; color: var(--text-primary); font-weight: 700; font-size: 0.92rem;">Aucun ami pour le moment</p>
+                            <span style="font-size: 0.8rem; color: var(--text-secondary); line-height: 1.45;">
                                 Recherchez le pseudo d'un pote ci-dessus ou envoyez-lui votre lien d'ami personnel.
                             </span>
                         </div>
@@ -903,7 +903,7 @@ onUnmounted(() => {
                             <UiIcon name="message-square" :size="22" />
                         </div>
                         <h3 style="font-size: 1.1rem; margin-bottom: 6px;">Sélectionnez un ami</h3>
-                        <p style="max-width: 340px; font-size: 0.85rem; color: #9FB2BF;">
+                        <p style="max-width: 340px; font-size: 0.85rem; color: var(--text-secondary);">
                             Ouvrez une discussion pour lancer une salle d'échange ou partager un son en deux secondes avec le bouton « + ».
                         </p>
                     </div>
@@ -918,10 +918,10 @@ onUnmounted(() => {
                                 <span class="ami-avatar">{{ convData.ami.pseudo.slice(0, 1).toUpperCase() }}</span>
                                 <div style="min-width: 0;">
                                     <div style="display: flex; align-items: center; gap: 6px;">
-                                        <strong style="color: #FAF6F0; font-size: 0.96rem;">{{ convData.ami.pseudo }}</strong>
-                                        <UiIcon v-if="convData.ami.est_artiste" name="badge-check" :size="14" style="color: #FFC04D;" />
+                                        <strong style="color: var(--text-primary); font-size: 0.96rem;">{{ convData.ami.pseudo }}</strong>
+                                        <UiIcon v-if="convData.ami.est_artiste" name="badge-check" :size="14" style="color: var(--accent-mango-ink);" />
                                     </div>
-                                    <span style="font-size: 0.72rem; color: #7D95A5;">
+                                    <span style="font-size: 0.73rem; color: var(--text-muted);">
                                         {{ convData.ami.echanges_reussis }} {{ convData.ami.echanges_reussis > 1 ? 'échanges réussis' : 'échange réussi' }}
                                     </span>
                                 </div>
@@ -950,7 +950,7 @@ onUnmounted(() => {
 
                         <!-- REPÈRE DISCRET D'ÉPHÉMÉRITÉ 48H APRÈS LECTURE -->
                         <div class="ephemeral-48h-notice">
-                            <UiIcon name="clock" :size="13" style="color: #15CBB8; flex-shrink: 0;" />
+                            <UiIcon name="clock" :size="13" style="color: var(--accent-lagoon); flex-shrink: 0;" />
                             <span>Messagerie éphémère : les messages s'effacent 2 jours après avoir été lus.</span>
                         </div>
 
@@ -1067,7 +1067,7 @@ onUnmounted(() => {
                         <footer class="conv-composer-wrap">
                             <!-- Cas A : Demande reçue en attente d'acceptation -->
                             <div v-if="convData.raison_verrouillage === 'accepter_avant_repondre'" class="locked-composer-bar">
-                                <span style="font-size: 0.82rem; color: #FAF6F0;">
+                                <span style="font-size: 0.83rem; color: var(--text-primary); font-weight: 600;">
                                     Acceptez {{ convData.ami.pseudo }} pour ouvrir la discussion :
                                 </span>
                                 <div style="display: flex; gap: 8px;">
@@ -1082,8 +1082,8 @@ onUnmounted(() => {
 
                             <!-- Cas B : Premier message unique déjà envoyé -> verrouillé anti-spam -->
                             <div v-else-if="convData.raison_verrouillage === 'accroche_deja_envoyee'" class="locked-composer-bar">
-                                <UiIcon name="lock" :size="15" style="color: #FFC04D; flex-shrink: 0;" />
-                                <span style="font-size: 0.8rem; color: #9FB2BF;">
+                                <UiIcon name="lock" :size="15" style="color: var(--accent-mango-ink); flex-shrink: 0;" />
+                                <span style="font-size: 0.81rem; color: var(--text-secondary);">
                                     Message d'accroche envoyé. La messagerie se débloquera dès que <strong>{{ convData.ami.pseudo }}</strong> acceptera votre demande.
                                 </span>
                             </div>
@@ -1169,9 +1169,9 @@ onUnmounted(() => {
     gap: 12px;
     flex-wrap: wrap;
     padding: 14px 18px;
-    border-radius: 16px;
-    background: rgba(255, 192, 77, 0.1);
-    border: 1px solid rgba(255, 192, 77, 0.32);
+    border-radius: 18px;
+    background: var(--accent-mango-soft);
+    border: 1px solid var(--accent-mango-border);
     margin-bottom: 14px;
 }
 
@@ -1182,9 +1182,9 @@ onUnmounted(() => {
     min-height: 500px;
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
-    border-radius: 20px;
+    border-radius: 22px;
     overflow: hidden;
-    box-shadow: 0 20px 50px rgba(3, 8, 12, 0.45);
+    box-shadow: 0 4px 20px rgba(23, 21, 18, 0.05);
 }
 
 /* SIDEBAR LISTE D'AMIS */
@@ -1193,7 +1193,7 @@ onUnmounted(() => {
     display: flex;
     flex-direction: column;
     min-height: 0;
-    background: rgba(13, 22, 30, 0.75);
+    background: var(--bg-surface);
 }
 
 .amis-sidebar-top {
@@ -1203,11 +1203,11 @@ onUnmounted(() => {
 }
 
 .mini-share-btn {
-    padding: 6px 10px;
-    border-radius: 9px;
-    border: 1px solid rgba(255, 192, 77, 0.3);
-    background: rgba(255, 192, 77, 0.1);
-    color: #FFC04D;
+    padding: 6px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--accent-coral-border);
+    background: var(--accent-coral-soft);
+    color: var(--accent-coral-ink);
     font-family: inherit;
     font-size: 0.74rem;
     font-weight: 700;
@@ -1223,8 +1223,8 @@ onUnmounted(() => {
     gap: 8px;
     padding: 0 10px;
     min-height: 42px;
-    border-radius: 11px;
-    background: var(--bg-input);
+    border-radius: 12px;
+    background: var(--bg-deep);
     border: 1px solid var(--border-subtle);
 }
 
@@ -1233,22 +1233,23 @@ onUnmounted(() => {
     min-width: 0;
     border: none;
     background: transparent;
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-size: 16px !important;
     outline: none;
 }
 
 .ami-search-input::placeholder {
-    color: #657B8A;
+    color: var(--text-muted);
 }
 
 .search-results-dropdown {
     list-style: none;
     padding: 6px;
     margin: 8px 0 0 0;
-    border-radius: 12px;
-    background: #0B1218;
+    border-radius: 14px;
+    background: var(--bg-surface);
     border: 1px solid var(--border-strong);
+    box-shadow: 0 12px 28px rgba(23, 21, 18, 0.12);
     max-height: 220px;
     overflow-y: auto;
     display: flex;
@@ -1259,8 +1260,8 @@ onUnmounted(() => {
 .search-empty-row {
     padding: 10px;
     text-align: center;
-    font-size: 0.8rem;
-    color: #657B8A;
+    font-size: 0.81rem;
+    color: var(--text-muted);
 }
 
 .search-result-item {
@@ -1269,18 +1270,18 @@ onUnmounted(() => {
     justify-content: space-between;
     gap: 8px;
     padding: 8px 10px;
-    border-radius: 9px;
-    background: rgba(255, 255, 255, 0.03);
+    border-radius: 10px;
+    background: var(--bg-deep);
 }
 
 .mini-add-btn {
-    padding: 5px 10px;
-    border-radius: 8px;
+    padding: 6px 11px;
+    border-radius: 9px;
     border: none;
-    background: var(--accent-sunset-grad);
+    background: var(--accent-coral);
     color: #FFFFFF;
     font-family: inherit;
-    font-size: 0.74rem;
+    font-size: 0.75rem;
     font-weight: 700;
     cursor: pointer;
     display: inline-flex;
@@ -1290,8 +1291,8 @@ onUnmounted(() => {
 }
 
 .mini-add-btn.is-lagoon {
-    background: var(--accent-lagoon-grad);
-    color: #04221F;
+    background: var(--accent-lagoon);
+    color: #FFFFFF;
 }
 
 .amis-list-scroll {
@@ -1307,7 +1308,7 @@ onUnmounted(() => {
     padding: 6px 8px;
     font-size: 0.72rem;
     font-weight: 700;
-    color: #7D95A5;
+    color: var(--text-muted);
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
@@ -1317,20 +1318,21 @@ onUnmounted(() => {
 }
 
 .pending-req-card {
-    padding: 11px;
-    border-radius: 12px;
-    background: rgba(255, 192, 77, 0.07);
-    border: 1px solid rgba(255, 192, 77, 0.24);
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--bg-pending);
+    border: 1px solid var(--accent-mango-border);
     margin-bottom: 8px;
 }
 
 .intro-quote-box {
     margin: 8px 0 0 0;
     padding: 8px 10px;
-    border-radius: 9px;
-    background: rgba(11, 18, 24, 0.7);
-    color: #FAF6F0;
-    font-size: 0.8rem;
+    border-radius: 10px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    font-size: 0.81rem;
     line-height: 1.4;
     word-break: break-word;
 }
@@ -1339,8 +1341,8 @@ onUnmounted(() => {
     width: 38px;
     height: 38px;
     border-radius: 50%;
-    background: var(--accent-lagoon-grad);
-    color: #04221F;
+    background: var(--accent-lagoon);
+    color: #FFFFFF;
     font-weight: 800;
     font-size: 0.9rem;
     display: inline-flex;
@@ -1350,19 +1352,19 @@ onUnmounted(() => {
 }
 
 .ami-avatar.is-sunset {
-    background: var(--accent-sunset-grad);
+    background: var(--accent-coral);
     color: #FFFFFF;
 }
 
 .ami-avatar.is-muted {
-    background: rgba(255, 255, 255, 0.07);
-    color: #9FB2BF;
+    background: var(--bg-surface-elevated);
+    color: var(--text-secondary);
 }
 
 .ami-conv-row {
     width: 100%;
     padding: 10px;
-    border-radius: 12px;
+    border-radius: 13px;
     border: 1px solid transparent;
     background: transparent;
     display: flex;
@@ -1376,12 +1378,12 @@ onUnmounted(() => {
 }
 
 .ami-conv-row:hover {
-    background: rgba(255, 255, 255, 0.035);
+    background: var(--bg-deep);
 }
 
 .ami-conv-row.is-active {
-    background: rgba(255, 152, 63, 0.11);
-    border-color: rgba(255, 165, 59, 0.25);
+    background: var(--accent-coral-soft);
+    border-color: var(--accent-coral-border);
 }
 
 .ami-conv-text {
@@ -1397,9 +1399,9 @@ onUnmounted(() => {
 }
 
 .ami-conv-name {
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-weight: 700;
-    font-size: 0.88rem;
+    font-size: 0.89rem;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -1410,7 +1412,7 @@ onUnmounted(() => {
 
 .ami-conv-time {
     font-size: 0.69rem;
-    color: #657B8A;
+    color: var(--text-muted);
     flex-shrink: 0;
 }
 
@@ -1423,8 +1425,8 @@ onUnmounted(() => {
 }
 
 .ami-conv-preview {
-    font-size: 0.77rem;
-    color: #9FB2BF;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1435,7 +1437,7 @@ onUnmounted(() => {
     height: 19px;
     padding: 0 5px;
     border-radius: 999px;
-    background: #FF6B47;
+    background: var(--accent-coral);
     color: #FFFFFF;
     font-size: 0.68rem;
     font-weight: 800;
@@ -1453,12 +1455,13 @@ onUnmounted(() => {
 .blocked-toggle-btn {
     width: 100%;
     padding: 7px 10px;
-    border-radius: 8px;
+    border-radius: 9px;
     border: 1px solid var(--border-subtle);
-    background: transparent;
-    color: #657B8A;
+    background: var(--bg-deep);
+    color: var(--text-secondary);
     font-family: inherit;
-    font-size: 0.75rem;
+    font-size: 0.76rem;
+    font-weight: 600;
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -1470,10 +1473,10 @@ onUnmounted(() => {
     align-items: center;
     justify-content: space-between;
     padding: 7px 10px;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.03);
-    font-size: 0.8rem;
-    color: #9FB2BF;
+    border-radius: 9px;
+    background: var(--bg-deep);
+    font-size: 0.81rem;
+    color: var(--text-primary);
 }
 
 /* PANNEAU CONVERSATION */
@@ -1482,7 +1485,7 @@ onUnmounted(() => {
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    background: #101A22;
+    background: var(--bg-deep);
 }
 
 .chat-placeholder-desktop {
@@ -1502,17 +1505,17 @@ onUnmounted(() => {
     gap: 12px;
     padding: 12px 16px;
     border-bottom: 1px solid var(--border-subtle);
-    background: rgba(18, 29, 38, 0.95);
+    background: var(--bg-surface);
 }
 
 .mobile-back-conv-btn {
     display: none;
     width: 36px;
     height: 36px;
-    border-radius: 9px;
+    border-radius: 10px;
     border: 1px solid var(--border-subtle);
-    background: rgba(255, 255, 255, 0.04);
-    color: #FAF6F0;
+    background: var(--bg-deep);
+    color: var(--text-primary);
     align-items: center;
     justify-content: center;
     cursor: pointer;
@@ -1522,10 +1525,10 @@ onUnmounted(() => {
 .icon-mini-btn {
     width: 32px;
     height: 32px;
-    border-radius: 8px;
+    border-radius: 9px;
     border: 1px solid var(--border-subtle);
-    background: rgba(255, 255, 255, 0.04);
-    color: #9FB2BF;
+    background: var(--bg-deep);
+    color: var(--text-secondary);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1536,24 +1539,24 @@ onUnmounted(() => {
     position: absolute;
     top: calc(100% + 6px);
     right: 0;
-    width: 200px;
-    background: #16222C;
-    border: 1px solid var(--border-strong);
-    border-radius: 12px;
-    padding: 5px;
+    width: 204px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    padding: 6px;
     z-index: 30;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+    box-shadow: 0 14px 36px rgba(23, 21, 18, 0.14);
 }
 
 .pop-opt-item {
     width: 100%;
     padding: 9px 10px;
-    border-radius: 8px;
+    border-radius: 9px;
     border: none;
     background: none;
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-family: inherit;
-    font-size: 0.8rem;
+    font-size: 0.81rem;
     font-weight: 600;
     cursor: pointer;
     display: flex;
@@ -1563,11 +1566,11 @@ onUnmounted(() => {
 }
 
 .pop-opt-item:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--bg-deep);
 }
 
 .pop-opt-item.is-danger {
-    color: #FF7A7E;
+    color: var(--accent-danger);
 }
 
 .ephemeral-48h-notice {
@@ -1576,10 +1579,11 @@ onUnmounted(() => {
     justify-content: center;
     gap: 7px;
     padding: 7px 14px;
-    background: rgba(21, 203, 184, 0.06);
-    border-bottom: 1px solid rgba(21, 203, 184, 0.14);
+    background: var(--accent-lagoon-soft);
+    border-bottom: 1px solid var(--accent-lagoon-border);
     font-size: 0.74rem;
-    color: #9FB2BF;
+    font-weight: 600;
+    color: var(--accent-lagoon-ink);
     text-align: center;
 }
 
@@ -1596,8 +1600,8 @@ onUnmounted(() => {
     margin: auto;
     max-width: 320px;
     text-align: center;
-    font-size: 0.82rem;
-    color: #7D95A5;
+    font-size: 0.83rem;
+    color: var(--text-muted);
     line-height: 1.5;
 }
 
@@ -1620,22 +1624,22 @@ onUnmounted(() => {
 
 .dm-bubble {
     padding: 10px 14px;
-    border-radius: 15px;
-    font-size: 0.88rem;
+    border-radius: 16px;
+    font-size: 0.89rem;
     line-height: 1.46;
     word-break: break-word;
-    color: #FAF6F0;
 }
 
 .dm-row.is-mine .dm-bubble {
-    background: linear-gradient(135deg, rgba(255, 107, 71, 0.24), rgba(255, 165, 59, 0.22));
-    border: 1px solid rgba(255, 165, 59, 0.36);
+    background: var(--accent-coral);
+    color: #FFFFFF;
     border-bottom-right-radius: 4px;
 }
 
 .dm-row.is-theirs .dm-bubble {
-    background: rgba(255, 255, 255, 0.055);
-    border: 1px solid rgba(255, 244, 230, 0.1);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
     border-bottom-left-radius: 4px;
 }
 
@@ -1644,27 +1648,29 @@ onUnmounted(() => {
     align-items: center;
     gap: 5px;
     font-size: 0.69rem;
-    color: #657B8A;
+    color: var(--text-muted);
     padding: 0 3px;
 }
 
 .seen-tag {
-    color: #15CBB8;
+    color: var(--accent-lagoon);
     font-weight: 700;
 }
 
 .sent-tag {
-    color: #9FB2BF;
+    color: var(--text-muted);
     font-weight: 600;
 }
 
 /* CARTES INTERACTIVES DANS LE TCHAT */
 .interactive-code-card {
-    width: 265px;
+    width: 268px;
     max-width: 100%;
-    padding: 13px 14px;
-    border-radius: 15px;
+    padding: 14px 15px;
+    border-radius: 16px;
+    background: var(--bg-surface);
     text-align: left;
+    box-shadow: 0 2px 10px rgba(23, 21, 18, 0.05);
     transition: transform 0.14s ease, border-color 0.14s ease;
 }
 
@@ -1677,21 +1683,17 @@ onUnmounted(() => {
 }
 
 .card-type-music {
-    background:
-        radial-gradient(circle at 100% 0%, rgba(21, 203, 184, 0.2), transparent 62%),
-        #13232D;
-    border: 1px solid rgba(21, 203, 184, 0.38);
+    border: 1.5px solid var(--accent-lagoon-border);
+    border-top: 4px solid var(--accent-lagoon);
 }
 
 .card-type-room {
-    background:
-        radial-gradient(circle at 100% 0%, rgba(255, 118, 71, 0.22), transparent 62%),
-        #17232E;
-    border: 1px solid rgba(255, 165, 59, 0.38);
+    border: 1.5px solid var(--accent-coral-border);
+    border-top: 4px solid var(--accent-coral);
 }
 
 .interactive-code-card.is-finished {
-    opacity: 0.78;
+    opacity: 0.72;
     border-color: var(--border-subtle);
 }
 
@@ -1702,8 +1704,8 @@ onUnmounted(() => {
 }
 
 .icc-icon {
-    width: 34px;
-    height: 34px;
+    width: 36px;
+    height: 36px;
     border-radius: 10px;
     display: inline-flex;
     align-items: center;
@@ -1712,28 +1714,28 @@ onUnmounted(() => {
 }
 
 .icc-lagoon {
-    background: rgba(21, 203, 184, 0.18);
-    color: #15CBB8;
+    background: var(--accent-lagoon-soft);
+    color: var(--accent-lagoon);
 }
 
 .icc-sunset {
-    background: rgba(255, 152, 63, 0.18);
-    color: #FFC04D;
+    background: var(--accent-coral-soft);
+    color: var(--accent-coral);
 }
 
 .icc-eyebrow {
     display: block;
     font-size: 0.69rem;
     font-weight: 700;
-    color: #9FB2BF;
+    color: var(--text-muted);
     text-transform: uppercase;
     letter-spacing: 0.03em;
 }
 
 .icc-title {
     display: block;
-    color: #FAF6F0;
-    font-size: 0.88rem;
+    color: var(--text-primary);
+    font-size: 0.89rem;
     font-weight: 700;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1743,7 +1745,7 @@ onUnmounted(() => {
 .icc-footer {
     margin-top: 11px;
     padding-top: 9px;
-    border-top: 1px solid rgba(255, 244, 230, 0.08);
+    border-top: 1px solid var(--bg-surface-elevated);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1753,37 +1755,37 @@ onUnmounted(() => {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 0.8rem;
+    font-size: 0.81rem;
     font-weight: 700;
 }
 
 .icc-cta-lagoon {
-    color: #15CBB8;
+    color: var(--accent-lagoon);
 }
 
 .icc-cta-sunset {
-    color: #FFC04D;
+    color: var(--accent-coral);
 }
 
 .icc-status-done {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 0.76rem;
+    font-size: 0.77rem;
     font-weight: 700;
-    color: #15CBB8;
+    color: var(--accent-lagoon);
 }
 
 .icc-status-expired {
-    font-size: 0.76rem;
+    font-size: 0.77rem;
     font-weight: 600;
-    color: #657B8A;
+    color: var(--text-muted);
 }
 
 /* COMPOSER & BOUTON '+' */
 .conv-composer-wrap {
     border-top: 1px solid var(--border-subtle);
-    background: rgba(15, 25, 33, 0.96);
+    background: var(--bg-surface);
     padding: 10px 12px;
     position: relative;
 }
@@ -1806,23 +1808,23 @@ onUnmounted(() => {
     left: 0;
     right: 0;
     bottom: calc(100% + 10px);
-    background: #16222C;
-    border: 1px solid var(--border-strong);
-    border-radius: 16px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 18px;
     padding: 8px;
     display: flex;
     flex-direction: column;
     gap: 6px;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    box-shadow: 0 18px 44px rgba(23, 21, 18, 0.16);
     z-index: 25;
 }
 
 .plus-action-item {
     width: 100%;
     padding: 11px 12px;
-    border-radius: 12px;
-    border: 1px solid transparent;
-    background: rgba(11, 18, 24, 0.7);
+    border-radius: 13px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-deep);
     display: flex;
     align-items: center;
     gap: 12px;
@@ -1834,27 +1836,29 @@ onUnmounted(() => {
 
 .plus-action-item strong {
     display: block;
-    color: #FAF6F0;
-    font-size: 0.87rem;
+    color: var(--text-primary);
+    font-size: 0.88rem;
 }
 
 .plus-action-item span {
-    font-size: 0.75rem;
-    color: #9FB2BF;
+    font-size: 0.76rem;
+    color: var(--text-secondary);
 }
 
 .item-sunset:hover {
-    border-color: rgba(255, 165, 59, 0.4);
+    border-color: var(--accent-coral-border);
+    background: var(--accent-coral-soft);
 }
 
 .item-lagoon:hover {
-    border-color: rgba(21, 203, 184, 0.4);
+    border-color: var(--accent-lagoon-border);
+    background: var(--accent-lagoon-soft);
 }
 
 .plus-act-icon {
     width: 38px;
     height: 38px;
-    border-radius: 10px;
+    border-radius: 11px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1862,13 +1866,13 @@ onUnmounted(() => {
 }
 
 .icon-sunset-bg {
-    background: rgba(255, 152, 63, 0.16);
-    color: #FFC04D;
+    background: var(--accent-coral-soft);
+    color: var(--accent-coral);
 }
 
 .icon-lagoon-bg {
-    background: rgba(21, 203, 184, 0.16);
-    color: #15CBB8;
+    background: var(--accent-lagoon-soft);
+    color: var(--accent-lagoon);
 }
 
 .composer-form-row {
@@ -1881,9 +1885,9 @@ onUnmounted(() => {
     width: 42px;
     height: 42px;
     border-radius: 12px;
-    border: 1px solid rgba(255, 192, 77, 0.35);
-    background: rgba(255, 192, 77, 0.11);
-    color: #FFC04D;
+    border: 1px solid var(--accent-coral-border);
+    background: var(--accent-coral-soft);
+    color: var(--accent-coral);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1893,7 +1897,8 @@ onUnmounted(() => {
 }
 
 .composer-plus-btn.is-open {
-    background: var(--accent-sunset-grad);
+    background: var(--accent-coral);
+    border-color: transparent;
     color: #FFFFFF;
 }
 
@@ -1904,14 +1909,15 @@ onUnmounted(() => {
     padding: 9px 13px;
     border-radius: 12px;
     border: 1px solid var(--border-subtle);
-    background: var(--bg-input);
-    color: #FAF6F0;
+    background: var(--bg-deep);
+    color: var(--text-primary);
     font-size: 16px !important;
     outline: none;
 }
 
 .composer-input:focus {
-    border-color: rgba(255, 165, 59, 0.55);
+    border-color: var(--accent-coral);
+    background: var(--bg-surface);
 }
 
 .composer-send-btn {
@@ -1919,7 +1925,7 @@ onUnmounted(() => {
     height: 42px;
     border-radius: 12px;
     border: none;
-    background: var(--accent-sunset-grad);
+    background: var(--accent-coral);
     color: #FFFFFF;
     display: flex;
     align-items: center;
@@ -1936,8 +1942,8 @@ onUnmounted(() => {
 .single-use-row {
     margin-top: 12px;
     padding: 11px 13px;
-    border-radius: 12px;
-    background: var(--bg-input);
+    border-radius: 13px;
+    background: var(--bg-deep);
     border: 1px solid var(--border-subtle);
     display: flex;
     align-items: center;
@@ -1946,8 +1952,8 @@ onUnmounted(() => {
 }
 
 .single-use-row.is-checked {
-    border-color: rgba(21, 203, 184, 0.38);
-    background: rgba(21, 203, 184, 0.08);
+    border-color: var(--accent-lagoon-border);
+    background: var(--accent-lagoon-soft);
 }
 
 /* RESPONSIVE MOBILE PLEIN ÉCRAN (LISTE OU CONVERSATION) */

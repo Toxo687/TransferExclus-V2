@@ -34,9 +34,9 @@ defineProps({
     gap: 5px;
     padding: 3px 10px 3px 7px;
     border-radius: 999px;
-    background: linear-gradient(135deg, rgba(255, 122, 69, 0.16), rgba(255, 192, 77, 0.14));
-    border: 1px solid rgba(255, 180, 77, 0.36);
-    color: #FFC04D;
+    background: var(--accent-mango-soft);
+    border: 1px solid var(--accent-mango-border);
+    color: var(--accent-mango-ink);
     font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.01em;
@@ -54,10 +54,10 @@ defineProps({
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: #15CBB8;
+    color: var(--accent-lagoon);
 }
 
 .certified-label {
-    color: #FFD27D;
+    color: var(--accent-mango-ink);
 }
 </style>

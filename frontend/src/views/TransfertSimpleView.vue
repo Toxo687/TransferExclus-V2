@@ -222,7 +222,7 @@ onMounted(() => {
                     for="upload-transfert-direct"
                     class="upload-area"
                     style="display: block; margin-top: 0;"
-                    :style="isDragging || fichierSelectionne ? 'border-color: rgba(244, 244, 246, 0.4);' : ''"
+                    :style="isDragging || fichierSelectionne ? 'border-color: var(--accent-coral); background: var(--accent-coral-soft);' : ''"
                     @dragover.prevent="isDragging = true"
                     @dragleave.prevent="isDragging = false"
                     @drop.prevent="surDropFichier"
@@ -297,13 +297,13 @@ onMounted(() => {
                 <label
                     style="margin-top: 14px; padding: 13px 15px; border-radius: 12px; display: flex; align-items: center; gap: 12px; cursor: pointer; user-select: none;"
                     :style="estUsageUnique
-                        ? 'background: rgba(255, 192, 77, 0.08); border: 1px solid rgba(255, 192, 77, 0.32);'
+                        ? 'background: var(--accent-coral-soft); border: 1px solid var(--accent-coral-border);'
                         : 'background: var(--bg-input); border: 1px solid var(--border-subtle);'"
                 >
                     <input
                         v-model="estUsageUnique"
                         type="checkbox"
-                        style="width: 18px; height: 18px; accent-color: #FFC04D; cursor: pointer; flex-shrink: 0;"
+                        style="width: 18px; height: 18px; accent-color: var(--accent-coral); cursor: pointer; flex-shrink: 0;"
                         :disabled="isSubmitting"
                     >
                     <div>

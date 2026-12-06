@@ -1,7 +1,8 @@
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, onMounted, nextTick, watch } from 'vue'
 import { useRouter, RouterLink } from 'vue-router'
 import { showToast } from '../utils/toast'
+import { currentTheme } from '../utils/theme'
 import UiIcon from './UiIcon.vue'
 
 const props = defineProps({
@@ -203,6 +204,27 @@ function clicBoutonNonConfigure() {
   configNoteVisible.value = !configNoteVisible.value
 }
 
+function renderGoogleButton() {
+  if (!window.google?.accounts?.id || !gsiContainerRef.value) return
+  gsiContainerRef.value.innerHTML = ''
+  const largeur = Math.min(360, Math.max(260, gsiContainerRef.value.clientWidth || 320))
+  window.google.accounts.id.renderButton(gsiContainerRef.value, {
+    type: 'standard',
+    theme: currentTheme.value === 'dark' ? 'filled_black' : 'outline',
+    size: 'large',
+    shape: 'pill',
+    text: props.mode === 'inscription' ? 'signup_with' : 'continue_with',
+    locale: 'fr',
+    width: largeur,
+  })
+}
+
+watch(currentTheme, () => {
+  if (googleActive.value && !etapeFinalisation.value) {
+    renderGoogleButton()
+  }
+})
+
 onMounted(async () => {
   try {
     const res = await fetch('/api/utilisateurs/config-oauth')
@@ -220,16 +242,7 @@ onMounted(async () => {
           callback: surCredentialGoogle,
           ux_mode: 'popup',
         })
-        const largeur = Math.min(360, Math.max(260, gsiContainerRef.value.clientWidth || 320))
-        window.google.accounts.id.renderButton(gsiContainerRef.value, {
-          type: 'standard',
-          theme: 'filled_black',
-          size: 'large',
-          shape: 'pill',
-          text: props.mode === 'inscription' ? 'signup_with' : 'continue_with',
-          locale: 'fr',
-          width: largeur,
-        })
+        renderGoogleButton()
       }
     }
   } catch (e) {
@@ -272,7 +285,7 @@ onMounted(async () => {
         />
 
         <label class="google-check-line">
-          <input v-model="demandeArtiste" type="checkbox" style="width: 17px; height: 17px; accent-color: #FFC04D;" />
+          <input v-model="demandeArtiste" type="checkbox" style="width: 17px; height: 17px; accent-color: var(--accent-coral);" />
           <span>Je suis artiste / producteur (demande de badge officiel)</span>
         </label>
 
@@ -285,12 +298,12 @@ onMounted(async () => {
         />
 
         <label class="google-check-line">
-          <input v-model="accepteCgu" type="checkbox" style="width: 17px; height: 17px; accent-color: #15CBB8;" required />
+          <input v-model="accepteCgu" type="checkbox" style="width: 17px; height: 17px; accent-color: var(--accent-lagoon);" required />
           <span>
             J'accepte les
-            <RouterLink to="/cgu" target="_blank" style="color: #FFC04D; text-decoration: underline;">CGU</RouterLink>
+            <RouterLink to="/cgu" target="_blank" style="color: var(--accent-coral); text-decoration: underline;">CGU</RouterLink>
             et la
-            <RouterLink to="/confidentialite" target="_blank" style="color: #15CBB8; text-decoration: underline;">Politique de confidentialité</RouterLink>
+            <RouterLink to="/confidentialite" target="_blank" style="color: var(--accent-lagoon); text-decoration: underline;">Politique de confidentialité</RouterLink>
           </span>
         </label>
 
@@ -353,19 +366,19 @@ onMounted(async () => {
 }
 
 .gsi-loading-caption {
-  font-size: 0.78rem;
-  color: #FFC04D;
-  font-weight: 600;
+  font-size: 0.79rem;
+  color: var(--accent-coral);
+  font-weight: 700;
 }
 
 .google-fallback-btn {
   width: 100%;
   min-height: 46px;
   padding: 11px 16px;
-  border-radius: 12px;
+  border-radius: 999px;
   border: 1px solid var(--border-strong);
-  background: rgba(255, 255, 255, 0.04);
-  color: #FAF6F0;
+  background: var(--bg-surface);
+  color: var(--text-primary);
   font-family: inherit;
   font-size: 0.9rem;
   font-weight: 700;
@@ -378,18 +391,18 @@ onMounted(async () => {
 }
 
 .google-fallback-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 192, 77, 0.4);
+  background: var(--bg-deep);
+  border-color: var(--accent-mango-ink);
 }
 
 .google-setup-hint {
   margin-top: 10px;
   padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(255, 192, 77, 0.08);
-  border: 1px solid rgba(255, 192, 77, 0.28);
-  color: #D9E2E8;
-  font-size: 0.78rem;
+  border-radius: 12px;
+  background: var(--accent-mango-soft);
+  border: 1px solid var(--accent-mango-border);
+  color: var(--accent-mango-ink);
+  font-size: 0.79rem;
   line-height: 1.5;
 }
 
@@ -398,7 +411,7 @@ onMounted(async () => {
   align-items: center;
   gap: 12px;
   margin-top: 16px;
-  color: #657B8A;
+  color: var(--text-muted);
   font-size: 0.78rem;
   font-weight: 600;
 }
@@ -408,14 +421,14 @@ onMounted(async () => {
   content: '';
   flex: 1;
   height: 1px;
-  background: rgba(255, 244, 230, 0.09);
+  background: var(--border-subtle);
 }
 
 .google-finalize-box {
-  padding: 16px;
-  border-radius: 14px;
-  background: rgba(21, 203, 184, 0.06);
-  border: 1px solid rgba(21, 203, 184, 0.3);
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--accent-lagoon-soft);
+  border: 1px solid var(--accent-lagoon-border);
 }
 
 .google-finalize-head {
@@ -430,19 +443,19 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 700;
-  color: #15CBB8;
+  color: var(--accent-lagoon-ink);
   word-break: break-all;
 }
 
 .finalize-cancel-btn {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
-  border: 1px solid var(--border-subtle);
-  background: rgba(255, 255, 255, 0.04);
-  color: #9FB2BF;
+  border-radius: 8px;
+  border: 1px solid var(--accent-lagoon-border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -451,24 +464,24 @@ onMounted(async () => {
 }
 
 .google-finalize-title {
-  font-size: 1.04rem;
+  font-size: 1.05rem;
   margin: 0 0 4px 0;
-  color: #FAF6F0;
+  color: var(--text-primary);
 }
 
 .google-finalize-sub {
-  font-size: 0.8rem;
-  color: #9FB2BF;
+  font-size: 0.81rem;
+  color: var(--text-secondary);
   margin: 0 0 12px 0;
 }
 
 .google-finalize-error {
   padding: 9px 11px;
-  border-radius: 9px;
-  background: rgba(255, 90, 95, 0.12);
-  border: 1px solid rgba(255, 90, 95, 0.34);
-  color: #FF8589;
-  font-size: 0.8rem;
+  border-radius: 10px;
+  background: var(--accent-danger-soft);
+  border: 1px solid var(--accent-danger-border);
+  color: var(--accent-danger-ink);
+  font-size: 0.81rem;
   font-weight: 600;
   margin-bottom: 10px;
 }
@@ -477,8 +490,8 @@ onMounted(async () => {
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  font-size: 0.8rem;
-  color: #C2C8C5;
+  font-size: 0.81rem;
+  color: var(--text-secondary);
   cursor: pointer;
   line-height: 1.45;
 }

@@ -96,7 +96,7 @@ const allerVers = (chemin) => {
                         L'hébergement technique de la plateforme et la conservation légale des données d'identification de l'éditeur sont assurés par :
                     </p>
                     <div class="legal-highlight-box">
-                        <div><strong style="color: #FAF6F0;">{{ HEBERGEUR_NOM }}</strong></div>
+                        <div><strong style="color: var(--text-primary);">{{ HEBERGEUR_NOM }}</strong></div>
                         <div>{{ HEBERGEUR_ADRESSE }}</div>
                         <div>
                             Site web :
@@ -201,15 +201,15 @@ const allerVers = (chemin) => {
 
 <style scoped>
 .legal-article {
-    padding: 38px 40px;
+    padding: 36px 38px;
 }
 
 .legal-article h2 {
-    color: #FAF6F0;
+    color: var(--text-primary);
     font-size: 1.5rem;
     margin: 0 0 24px 0;
     padding-bottom: 16px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--border-subtle);
 }
 
 .legal-block {
@@ -221,14 +221,14 @@ const allerVers = (chemin) => {
 }
 
 .legal-block h3 {
-    color: #FFC04D;
-    font-size: 1.02rem;
+    color: var(--accent-coral);
+    font-size: 1.04rem;
     margin: 0 0 8px 0;
 }
 
 .legal-block p {
-    color: #c2c8c5;
-    font-size: 0.93rem;
+    color: var(--text-secondary);
+    font-size: 0.94rem;
     line-height: 1.7;
     margin: 0 0 10px 0;
 }
@@ -236,8 +236,8 @@ const allerVers = (chemin) => {
 .legal-list {
     margin: 8px 0 0 0;
     padding-left: 20px;
-    color: #c2c8c5;
-    font-size: 0.92rem;
+    color: var(--text-secondary);
+    font-size: 0.93rem;
     line-height: 1.7;
 }
 
@@ -246,25 +246,25 @@ const allerVers = (chemin) => {
 }
 
 .legal-link {
-    color: #15CBB8;
-    font-weight: 600;
+    color: var(--accent-lagoon);
+    font-weight: 700;
     text-decoration: underline;
 }
 
 .legal-highlight-box {
     margin-top: 10px;
     padding: 16px 20px;
-    background: rgba(13, 13, 16, 0.55);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 12px;
-    color: #c2c8c5;
+    background: var(--bg-deep);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    color: var(--text-secondary);
     font-size: 0.9rem;
     line-height: 1.65;
 }
 
 @media (max-width: 640px) {
     .legal-article {
-        padding: 26px 22px;
+        padding: 24px 20px;
     }
 }
 </style>

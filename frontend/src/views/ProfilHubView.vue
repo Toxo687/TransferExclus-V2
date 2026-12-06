@@ -115,7 +115,7 @@ onMounted(() => {
                     <div style="min-width: 0; flex: 1;">
                         <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
                             <h1 class="profile-pseudo">{{ profil.pseudo }}</h1>
-                            <UiIcon v-if="profil.est_artiste" name="badge-check" :size="17" style="color: #FFC04D;" />
+                            <UiIcon v-if="profil.est_artiste" name="badge-check" :size="17" style="color: var(--accent-mango-ink);" />
                         </div>
                         <div class="profile-meta-pills">
                             <span :class="profil.est_premium ? 'status-pill pill-gold' : 'status-pill pill-muted'">
@@ -131,7 +131,7 @@ onMounted(() => {
 
                 <!-- RACCOURCI LIEN D'AMI & PARRAINAGE -->
                 <div v-if="lienInvitationPerso" class="profile-share-box">
-                    <div style="font-size: 0.78rem; color: #9FB2BF; margin-bottom: 8px;">
+                    <div style="font-size: 0.79rem; color: var(--text-secondary); margin-bottom: 8px;">
                         Votre lien personnel (ajoute en ami et compte pour vos 7j de Premium)
                     </div>
                     <div style="display: flex; gap: 8px;">
@@ -219,11 +219,10 @@ onMounted(() => {
 
 <style scoped>
 .profile-hero-card {
-    background:
-        radial-gradient(circle at 100% 0%, rgba(255, 118, 71, 0.14), transparent 56%),
-        linear-gradient(180deg, #16222C 0%, #101A22 100%);
-    border: 1px solid rgba(255, 165, 59, 0.22);
-    border-radius: 20px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-top: 4px solid var(--accent-coral);
+    border-radius: 22px;
     padding: 22px 20px;
     margin-bottom: 16px;
 }
@@ -235,12 +234,12 @@ onMounted(() => {
 }
 
 .profile-big-avatar {
-    width: 52px;
-    height: 52px;
+    width: 54px;
+    height: 54px;
     border-radius: 50%;
-    background: var(--accent-lagoon-grad);
-    color: #04221F;
-    font-size: 1.3rem;
+    background: var(--accent-lagoon);
+    color: #FFFFFF;
+    font-size: 1.35rem;
     font-weight: 800;
     display: flex;
     align-items: center;
@@ -251,7 +250,7 @@ onMounted(() => {
 .profile-pseudo {
     font-size: 1.35rem;
     margin: 0;
-    color: #FAF6F0;
+    color: var(--text-primary);
     word-break: break-word;
 }
 
@@ -280,7 +279,7 @@ onMounted(() => {
     align-items: center;
     gap: 13px;
     padding: 15px 16px;
-    border-radius: 16px;
+    border-radius: 17px;
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     text-decoration: none;
@@ -295,17 +294,17 @@ onMounted(() => {
 }
 
 .hub-row-gold {
-    border-color: rgba(255, 192, 77, 0.24);
+    border-color: var(--accent-mango-border);
 }
 
 .hub-row-danger {
-    border-color: rgba(255, 90, 95, 0.2);
+    border-color: var(--accent-danger-border);
 }
 
 .hub-icon {
     width: 40px;
     height: 40px;
-    border-radius: 11px;
+    border-radius: 12px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -313,23 +312,23 @@ onMounted(() => {
 }
 
 .icon-gold {
-    background: rgba(255, 192, 77, 0.14);
-    color: #FFC04D;
+    background: var(--accent-mango-soft);
+    color: var(--accent-mango-ink);
 }
 
 .icon-lagoon {
-    background: rgba(21, 203, 184, 0.14);
-    color: #15CBB8;
+    background: var(--accent-lagoon-soft);
+    color: var(--accent-lagoon);
 }
 
 .icon-neutral {
-    background: rgba(255, 255, 255, 0.05);
-    color: #FAF6F0;
+    background: var(--bg-deep);
+    color: var(--text-primary);
 }
 
 .icon-danger-soft {
-    background: rgba(255, 90, 95, 0.12);
-    color: #FF7A7E;
+    background: var(--accent-danger-soft);
+    color: var(--accent-danger);
 }
 
 .hub-text {
@@ -341,19 +340,19 @@ onMounted(() => {
 }
 
 .hub-text strong {
-    color: #FAF6F0;
-    font-size: 0.93rem;
+    color: var(--text-primary);
+    font-size: 0.94rem;
     font-weight: 700;
 }
 
 .hub-text span {
-    color: #9FB2BF;
-    font-size: 0.78rem;
+    color: var(--text-secondary);
+    font-size: 0.79rem;
     line-height: 1.35;
 }
 
 .hub-arrow {
-    color: #657B8A;
+    color: var(--text-muted);
     flex-shrink: 0;
 }
 </style>
