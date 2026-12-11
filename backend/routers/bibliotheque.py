@@ -111,6 +111,44 @@ def uploader_piste(
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
+    # Anti-DoS : rate limit + quotas de bibliothèque (stricte pour les Invités temporaires)
+    ip_client = core.extraire_ip_client(request)
+    if utilisateur_actuel.est_invite:
+        core.verifier_limite_requetes(
+            f"upload_invite:{ip_client}",
+            max_essais=6,
+            fenetre_secondes=900,
+            message_erreur="Trop d'envois en mode invité. Créez un compte gratuit ou patientez 15 minutes.",
+        )
+        nb_pistes_invite = (
+            db.query(models.EntreeBibliotheque)
+            .filter(models.EntreeBibliotheque.utilisateur_id == utilisateur_actuel.id)
+            .count()
+        )
+        if nb_pistes_invite >= 3:
+            raise HTTPException(
+                status_code=403,
+                detail="Limite de 3 pistes atteinte en mode invité. Créez un compte gratuit pour en stocker davantage.",
+            )
+    else:
+        core.verifier_limite_requetes(
+            f"upload_membre:{utilisateur_actuel.id}",
+            max_essais=40,
+            fenetre_secondes=600,
+            message_erreur="Trop d'envois simultanés. Patientez quelques minutes avant d'ajouter d'autres pistes.",
+        )
+        quota_max = 2000 if (utilisateur_actuel.est_admin or utilisateur_actuel.est_artiste or utilisateur_actuel.est_premium) else 500
+        nb_pistes_user = (
+            db.query(models.EntreeBibliotheque)
+            .filter(models.EntreeBibliotheque.utilisateur_id == utilisateur_actuel.id)
+            .count()
+        )
+        if nb_pistes_user >= quota_max:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Quota de bibliothèque atteint ({quota_max} pistes). Supprimez des anciens morceaux pour libérer de l'espace.",
+            )
+
     nom_premier_upload, chemin_temp, sha256_hex, taille_octets = (
         storage.recevoir_fichier_temporaire_et_hasher(request, fichier)
     )
@@ -130,13 +168,16 @@ def uploader_piste(
         utilisateur_id=utilisateur_actuel.id,
         fichier_audio=fichier_audio,
         visibilite=visibilite_initiale,
+        nom_personnalise=nom_premier_upload,
     )
+
+    nom_affiche_propre = entree_biblio.nom_affiche or nom_premier_upload
 
     if deja_possede and not autoriser_reutilisation and not mode_lot:
         db.commit()
         raise HTTPException(
             status_code=409,
-            detail=f"Vous possédez déjà cette musique dans votre bibliothèque (« {fichier_audio.nom_original} »).",
+            detail=f"Vous possédez déjà cette musique dans votre bibliothèque (« {nom_affiche_propre} »).",
         )
 
     db.commit()
@@ -146,17 +187,17 @@ def uploader_piste(
     return {
         "statut": "doublon" if (deja_possede and mode_lot) else "succès",
         "message": (
-            f"Déjà présente dans votre bibliothèque (« {fichier_audio.nom_original} »)."
+            f"Déjà présente dans votre bibliothèque (« {nom_affiche_propre} »)."
             if (deja_possede and mode_lot)
             else (
-                f"Musique reconnue par empreinte SHA-256 et liée instantanément (« {fichier_audio.nom_original} »)."
+                f"Musique ajoutée instantanément à votre bibliothèque (« {nom_affiche_propre} »)."
                 if deja_sur_serveur
                 else "Piste sauvegardée dans le coffre-fort !"
             )
         ),
         "id_piste": entree_biblio.id,
         "fichier_id": fichier_audio.id,
-        "nom_fichier": fichier_audio.nom_original,
+        "nom_fichier": nom_affiche_propre,
         "artiste_certifie_pseudo": pseudo_certif,
         "deduplique": deja_sur_serveur,
         "deja_possede": deja_possede,
@@ -195,7 +236,7 @@ def recuperer_mes_pistes(
             {
                 "id": entree.id,
                 "fichier_id": fich.id,
-                "nom_fichier": fich.nom_original,
+                "nom_fichier": entree.nom_affiche or fich.nom_original,
                 "taille_mo": round((fich.taille_octets or 0) / (1024 * 1024), 2),
                 "visibilite": entree.visibilite,
                 "est_public": bool(entree.est_public),
@@ -263,14 +304,15 @@ def modifier_visibilite_piste(
 def ecouter_ma_piste_complete(
     piste_id: int,
     request: Request,
-    token: Optional[str] = None,
+    mt: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     """
     Flux audio intégral (compatible requêtes HTTP Range / 206 Partial Content) pour le Lecteur
     dédié, le mini-lecteur en arrière-plan, l'écran verrouillé et le Bluetooth voiture/écouteurs.
+    Authentifié via en-tête Bearer ou jeton média éphémère `?mt=` scopé à cette piste.
     """
-    appelant = core.obtenir_utilisateur_optionnel(request, db, token)
+    appelant = core.verifier_appelant_media(request, db, "biblio", str(piste_id), mt)
     if not appelant or appelant.en_quarantaine:
         raise HTTPException(status_code=401, detail="Authentification requise pour l'écoute.")
 

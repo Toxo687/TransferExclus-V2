@@ -249,7 +249,7 @@ def lister_pistes_du_dossier(
             {
                 "id": entree.id,
                 "fichier_id": fich.id,
-                "nom_fichier": fich.nom_original,
+                "nom_fichier": entree.nom_affiche or fich.nom_original,
                 "taille_mo": round((fich.taille_octets or 0) / (1024 * 1024), 2),
                 "visibilite": entree.visibilite,
                 "est_public": bool(entree.est_public),

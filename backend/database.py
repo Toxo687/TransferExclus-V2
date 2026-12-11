@@ -1,14 +1,28 @@
+import os
+
+from dotenv import load_dotenv
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, declarative_base
+from sqlalchemy.orm import declarative_base, sessionmaker
 
-# Remplace "root" et "" par tes vrais identifiants si tu as un mot de passe sur ton serveur local
-SQLALCHEMY_DATABASE_URL = "mysql+pymysql://root:Weika2021@localhost:3306/transferexclus_v2"
+# Charge les variables sensibles depuis backend/.env (non suivi par Git)
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
-engine = create_engine(SQLALCHEMY_DATABASE_URL)
+SQLALCHEMY_DATABASE_URL = (os.getenv("DATABASE_URL") or "").strip()
+if not SQLALCHEMY_DATABASE_URL:
+    raise RuntimeError(
+        "Variable d'environnement DATABASE_URL manquante. "
+        "Renseignez DATABASE_URL dans backend/.env (voir backend/.env.example)."
+    )
+
+engine = create_engine(
+    SQLALCHEMY_DATABASE_URL,
+    pool_pre_ping=True,
+    pool_recycle=1800,
+)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-# Fonction magique qui ouvrira et fermera la connexion SQL à chaque requête web
+
 def get_db():
     db = SessionLocal()
     try:

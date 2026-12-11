@@ -1,7 +1,6 @@
 import os
 import re
-import random
-import string
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
@@ -256,7 +255,13 @@ def publier_recherche(
     utilisateur_actuel: models.Utilisateur = Depends(get_premium_actuel),
     db: Session = Depends(get_db)
 ):
-    titre = donnees.titre_recherche.strip()
+    core.verifier_limite_requetes(
+        f"publier_quete:{utilisateur_actuel.id}",
+        max_essais=10,
+        fenetre_secondes=900,
+        message_erreur="Trop de recherches publiées récemment. Patientez 15 minutes.",
+    )
+    titre = donnees.titre_recherche.strip()[:255]
     if not titre:
         raise HTTPException(status_code=400, detail="Le titre recherché est obligatoire.")
 
@@ -417,6 +422,12 @@ def verifier_audio_pour_recherche_automatique(
     utilisateur_actuel: models.Utilisateur = Depends(get_premium_actuel),
     db: Session = Depends(get_db)
 ):
+    core.verifier_limite_requetes(
+        f"verif_audio_quete:{utilisateur_actuel.id}",
+        max_essais=15,
+        fenetre_secondes=900,
+        message_erreur="Trop de vérifications sonores récentes. Patientez 15 minutes.",
+    )
     annonce = db.query(models.Quete).filter(models.Quete.id == quete_id, models.Quete.statut == "active").first()
     if not annonce:
         raise HTTPException(status_code=404, detail="Cette recherche vient d'être complétée ou n'existe plus.")
@@ -433,10 +444,14 @@ def verifier_audio_pour_recherche_automatique(
 
     try:
         verdict = audio_matcher.comparer_piste_avec_signature(chemin_temp, annonce.chemin_signature)
-    except Exception as err:
+    except ValueError as err:
         if os.path.exists(chemin_temp):
             os.remove(chemin_temp)
         raise HTTPException(status_code=400, detail=f"Fichier audio invalide : {err}")
+    except Exception:
+        if os.path.exists(chemin_temp):
+            os.remove(chemin_temp)
+        raise HTTPException(status_code=400, detail="Impossible d'analyser ce fichier audio.")
 
     if not verdict["correspondance"]:
         if os.path.exists(chemin_temp):
@@ -564,22 +579,47 @@ def finaliser_echange_recherche_automatique(
     utilisateur_actuel: models.Utilisateur = Depends(get_premium_actuel),
     db: Session = Depends(get_db)
 ):
-    annonce = db.query(models.Quete).filter(models.Quete.id == quete_id, models.Quete.statut == "active").first()
+    annonce = (
+        db.query(models.Quete)
+        .filter(models.Quete.id == quete_id, models.Quete.statut == "active")
+        .with_for_update()
+        .first()
+    )
     if not annonce:
         raise HTTPException(status_code=404, detail="Cette recherche vient déjà d'être complétée.")
 
-    prop = db.query(models.PropositionQuete).filter(
-        models.PropositionQuete.id == donnees.proposition_id,
-        models.PropositionQuete.quete_id == annonce.id,
-        models.PropositionQuete.repondant_id == utilisateur_actuel.id,
-        models.PropositionQuete.statut == "verifiee_choix_recompense"
-    ).first()
-    if not prop or prop.jeton_validation != donnees.jeton_validation:
+    prop = (
+        db.query(models.PropositionQuete)
+        .filter(
+            models.PropositionQuete.id == donnees.proposition_id,
+            models.PropositionQuete.quete_id == annonce.id,
+            models.PropositionQuete.repondant_id == utilisateur_actuel.id,
+            models.PropositionQuete.statut == "verifiee_choix_recompense",
+        )
+        .with_for_update()
+        .first()
+    )
+    if (
+        not prop
+        or not prop.jeton_validation
+        or not secrets.compare_digest(prop.jeton_validation, donnees.jeton_validation or "")
+    ):
         raise HTTPException(status_code=403, detail="Validation sonore introuvable ou expirée.")
+
+    dt_prop = normaliser_utc(prop.date_creation)
+    if dt_prop and datetime.now(timezone.utc) > dt_prop + timedelta(minutes=30):
+        raise HTTPException(status_code=403, detail="Le jeton de validation sonore a expiré (30 min). Veuillez renvoyer votre piste.")
 
     fichier_propose = db.query(models.FichierAudio).filter(models.FichierAudio.id == prop.fichier_propose_id).first()
     if not fichier_propose or not os.path.exists(fichier_propose.chemin_disque):
         raise HTTPException(status_code=404, detail="Le fichier vérifié n'est plus disponible, veuillez réessayer.")
+
+    demandeur = db.query(models.Utilisateur).filter(models.Utilisateur.id == annonce.createur_id).first()
+    if not demandeur or demandeur.en_quarantaine or not demandeur.bibliotheque_publique:
+        raise HTTPException(
+            status_code=403,
+            detail="La bibliothèque du demandeur n'est plus ouverte aux échanges.",
+        )
 
     # Vérifier que la récompense est bien publique et échangeable chez le demandeur
     entree_recompense_createur = db.query(models.EntreeBibliotheque).filter(
@@ -589,9 +629,8 @@ def finaliser_echange_recherche_automatique(
         models.EntreeBibliotheque.echange_autorise == True
     ).first()
     fichier_recompense = db.query(models.FichierAudio).filter(models.FichierAudio.id == donnees.piste_recompense_id).first()
-    demandeur = db.query(models.Utilisateur).filter(models.Utilisateur.id == annonce.createur_id).first()
 
-    if not demandeur or not entree_recompense_createur or not fichier_recompense or not os.path.exists(fichier_recompense.chemin_disque):
+    if not entree_recompense_createur or not fichier_recompense or not os.path.exists(fichier_recompense.chemin_disque):
         raise HTTPException(status_code=404, detail="Le titre choisi en échange n'est plus disponible.")
 
     entree_gagnee = executer_echange_sans_copie_disque(
@@ -622,12 +661,25 @@ def proposer_piste_recherche_sans_tiktok(
     utilisateur_actuel: models.Utilisateur = Depends(get_premium_actuel),
     db: Session = Depends(get_db)
 ):
+    core.verifier_limite_requetes(
+        f"proposer_quete_manuel:{utilisateur_actuel.id}",
+        max_essais=15,
+        fenetre_secondes=900,
+        message_erreur="Trop de propositions envoyées récemment. Patientez 15 minutes.",
+    )
     annonce = db.query(models.Quete).filter(models.Quete.id == quete_id, models.Quete.statut == "active").first()
     if not annonce:
         raise HTTPException(status_code=404, detail="Cette recherche n'est plus active.")
 
     if annonce.createur_id == utilisateur_actuel.id:
         raise HTTPException(status_code=400, detail="Vous ne pouvez pas répondre à votre propre recherche.")
+
+    demandeur = db.query(models.Utilisateur).filter(models.Utilisateur.id == annonce.createur_id).first()
+    if not demandeur or demandeur.en_quarantaine or not demandeur.bibliotheque_publique:
+        raise HTTPException(
+            status_code=403,
+            detail="La bibliothèque du demandeur n'est plus ouverte aux échanges.",
+        )
 
     entree_recompense = db.query(models.EntreeBibliotheque).filter(
         models.EntreeBibliotheque.utilisateur_id == annonce.createur_id,
@@ -646,10 +698,14 @@ def proposer_piste_recherche_sans_tiktok(
         emp = audio_matcher.calculer_empreinte_fichier(chemin_temp)
         if emp["duree_sec"] < 15.0:
             raise ValueError("La piste doit durer au moins 15 secondes.")
-    except Exception as err:
+    except ValueError as err:
         if os.path.exists(chemin_temp):
             os.remove(chemin_temp)
         raise HTTPException(status_code=400, detail=f"Fichier refusé : {err}")
+    except Exception:
+        if os.path.exists(chemin_temp):
+            os.remove(chemin_temp)
+        raise HTTPException(status_code=400, detail="Impossible d'analyser ce fichier audio.")
 
     fichier_audio, _ = enregistrer_dans_coffre_fort_sha256(
         db=db,
@@ -693,10 +749,10 @@ def proposer_piste_recherche_sans_tiktok(
 def ecouter_extrait_proposition_recherche(
     prop_id: int,
     request: Request,
-    token: Optional[str] = None,
+    mt: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
-    appelant = obtenir_utilisateur_optionnel(request, db, token)
+    appelant = core.verifier_appelant_media(request, db, "proposition", str(prop_id), mt)
     if not appelant or appelant.en_quarantaine:
         raise HTTPException(status_code=401, detail="Authentification invalide ou compte suspendu.")
 
@@ -719,14 +775,24 @@ def accepter_proposition_manuelle(
     utilisateur_actuel: models.Utilisateur = Depends(get_premium_actuel),
     db: Session = Depends(get_db)
 ):
-    prop = db.query(models.PropositionQuete).filter(
-        models.PropositionQuete.id == prop_id,
-        models.PropositionQuete.statut == "en_attente_createur"
-    ).first()
+    prop = (
+        db.query(models.PropositionQuete)
+        .filter(
+            models.PropositionQuete.id == prop_id,
+            models.PropositionQuete.statut == "en_attente_createur",
+        )
+        .with_for_update()
+        .first()
+    )
     if not prop:
         raise HTTPException(status_code=404, detail="Proposition introuvable ou déjà traitée.")
 
-    annonce = db.query(models.Quete).filter(models.Quete.id == prop.quete_id, models.Quete.statut == "active").first()
+    annonce = (
+        db.query(models.Quete)
+        .filter(models.Quete.id == prop.quete_id, models.Quete.statut == "active")
+        .with_for_update()
+        .first()
+    )
     if not annonce or annonce.createur_id != utilisateur_actuel.id:
         raise HTTPException(status_code=403, detail="Non autorisé.")
 

@@ -76,8 +76,14 @@ def creer_transfert(
     if donnees.max_telechargements is not None and donnees.max_telechargements > 0:
         max_dl = donnees.max_telechargements
 
-    lettres_chiffres = string.ascii_uppercase + string.digits
-    code_unique = ''.join(random.choice(lettres_chiffres) for _ in range(8))
+    code_unique = ""
+    for _ in range(15):
+        cand = core.generer_code_securise(10)
+        if not db.query(models.Transfert).filter(models.Transfert.code == cand).first():
+            code_unique = cand
+            break
+    if not code_unique:
+        code_unique = uuid.uuid4().hex[:10].upper()
 
     nouveau_transfert = models.Transfert(
         code=code_unique,
@@ -142,9 +148,16 @@ def supprimer_mon_transfert(transfert_id: int, utilisateur_actuel: models.Utilis
 
 
 @router.get("/api/transferts/{code}")
-def obtenir_transfert(code: str, db: Session = Depends(get_db)):
+def obtenir_transfert(code: str, request: Request, db: Session = Depends(get_db)):
+    ip_client = core.extraire_ip_client(request)
     transfert = db.query(models.Transfert).filter(models.Transfert.code == code).first()
     if not transfert:
+        core.verifier_limite_requetes(
+            f"transfert_404:{ip_client}",
+            max_essais=20,
+            fenetre_secondes=300,
+            message_erreur="Trop de codes de transfert invalides testés. Patientez quelques minutes.",
+        )
         raise HTTPException(status_code=404, detail="Ce transfert n'existe pas ou a été supprimé.")
 
     motif_exp = verifier_expiration_transfert(transfert)
@@ -196,11 +209,17 @@ def ecouter_transfert(code: str, db: Session = Depends(get_db)):
 def telecharger_transfert(
     code: str,
     request: Request,
-    token: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
+    ip_client = core.extraire_ip_client(request)
     transfert = db.query(models.Transfert).filter(models.Transfert.code == code).first()
     if not transfert:
+        core.verifier_limite_requetes(
+            f"transfert_404:{ip_client}",
+            max_essais=20,
+            fenetre_secondes=300,
+            message_erreur="Trop de codes de transfert invalides testés. Patientez quelques minutes.",
+        )
         raise HTTPException(status_code=404, detail="Transfert introuvable.")
 
     motif_exp = verifier_expiration_transfert(transfert)
@@ -212,10 +231,22 @@ def telecharger_transfert(
         raise HTTPException(status_code=404, detail="Fichier introuvable.")
 
     # Règle d'or — Invisibilité Fantôme Admin : aucun incrément ni destruction de lien à usage unique
-    visiteur = obtenir_utilisateur_optionnel(request, db, token)
-    if not (visiteur and visiteur.est_admin):
-        transfert.telechargements += 1
+    visiteur = obtenir_utilisateur_optionnel(request, db)
+    if not (visiteur and visiteur.est_admin and not visiteur.en_quarantaine):
+        # Incrément atomique anti-Race Condition sur les liens à téléchargements limités / usage unique
+        q = db.query(models.Transfert).filter(models.Transfert.id == transfert.id)
+        if transfert.max_telechargements is not None:
+            q = q.filter(models.Transfert.telechargements < models.Transfert.max_telechargements)
+        nb_maj = q.update(
+            {models.Transfert.telechargements: models.Transfert.telechargements + 1},
+            synchronize_session=False,
+        )
         db.commit()
+        if nb_maj == 0:
+            raise HTTPException(
+                status_code=410,
+                detail="Ce lien de transfert a atteint sa limite maximale de téléchargements.",
+            )
 
     return FileResponse(path=fich.chemin_disque, filename=fich.nom_original, media_type="application/octet-stream")
 

@@ -380,15 +380,15 @@ def telecharger_piste_admin(fichier_id: int, admin: models.Utilisateur = Depends
 def ecouter_piste_complete_admin_invisible(
     fichier_id: int,
     request: Request,
-    token: Optional[str] = None,
+    mt: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
     """
     Écoute intégrale (du début à la fin, sans découpe 20s) réservée à l'Admin en mode 100 % fantôme :
-    permet de détecter immédiatement un fichier coupé/silencieux après 0:50 sans toucher à aucune statistique.
+    authentifiée via en-tête Bearer ou jeton média éphémère `?mt=` scopé à ce fichier uniquement.
     """
-    appelant = obtenir_utilisateur_optionnel(request, db, token)
-    if not appelant or not appelant.est_admin:
+    appelant = core.verifier_appelant_media(request, db, "admin_piste", str(fichier_id), mt)
+    if not appelant or appelant.en_quarantaine or appelant.est_invite or not appelant.est_admin:
         raise HTTPException(status_code=403, detail="Accès réservé aux administrateurs.")
 
     fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == fichier_id).first()
@@ -1015,10 +1015,10 @@ def lancer_analyse_youtube_admin(
         return bilan
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
-    except Exception as err:
+    except Exception:
         raise HTTPException(
             status_code=500,
-            detail=f"Erreur lors de l'analyse YouTube : {str(err)[:200]}",
+            detail="Erreur interne lors de l'analyse YouTube. Consultez les journaux du serveur.",
         )
 
 

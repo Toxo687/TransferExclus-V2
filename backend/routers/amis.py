@@ -1,10 +1,10 @@
-import random
 import re
-import string
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
 
 from fastapi import APIRouter, Body, Depends, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 import core
@@ -142,12 +142,12 @@ def extraire_carte_et_verifier_liens(
                 carte_code = tr.code
                 texte = texte_sans_url_interne
 
-    # 2. Si pas d'URL `/e/` ou `/t/`, vérifier les jetons alphanumériques de 6 ou 8 caractères dans le texte
+    # 2. Si pas d'URL `/e/` ou `/t/`, vérifier les jetons alphanumériques de 6 à 10 caractères dans le texte
     if not carte_type and texte:
-        jetons = re.findall(r"\b[A-Za-z0-9]{6,8}\b", texte)
+        jetons = re.findall(r"\b[A-Za-z0-9]{6,10}\b", texte)
         for jeton in jetons:
             candidat = jeton.upper()
-            if len(candidat) == 8:
+            if len(candidat) in (8, 10):
                 tr = (
                     db.query(models.Transfert)
                     .filter(models.Transfert.code == candidat)
@@ -156,11 +156,10 @@ def extraire_carte_et_verifier_liens(
                 if tr:
                     carte_type = "transfert"
                     carte_code = tr.code
-                    # Si le message ne contenait que le code brut, on laisse la carte parler d'elle-même
                     if texte.strip().upper() == candidat:
                         texte = ""
                     break
-            elif len(candidat) == 6:
+            if len(candidat) in (6, 8):
                 ech = (
                     db.query(models.Echange)
                     .filter(models.Echange.code == candidat)
@@ -305,9 +304,11 @@ def rechercher_membres_pour_ajout(
     db: Session = Depends(get_db),
 ):
     verifier_non_invite(utilisateur_actuel)
-    terme = (q or "").strip()
+    terme = (q or "").strip()[:50]
     if len(terme) < 2:
         return []
+    # Échappe les wildcards SQL LIKE (`%`, `_`, `\`)
+    terme_like = terme.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
     candidats = (
         db.query(models.Utilisateur)
@@ -315,7 +316,7 @@ def rechercher_membres_pour_ajout(
             models.Utilisateur.est_invite == False,
             models.Utilisateur.en_quarantaine == False,
             models.Utilisateur.id != utilisateur_actuel.id,
-            models.Utilisateur.pseudo.ilike(f"%{terme}%"),
+            models.Utilisateur.pseudo.ilike(f"%{terme_like}%", escape="\\"),
         )
         .order_by(models.Utilisateur.est_artiste.desc(), models.Utilisateur.pseudo.asc())
         .limit(15)
@@ -508,6 +509,12 @@ def envoyer_demande_ami(
     Si la personne en face nous avait déjà envoyé une demande, l'accepte automatiquement !
     """
     verifier_non_invite(utilisateur_actuel)
+    core.verifier_limite_requetes(
+        f"ami_demande:{utilisateur_actuel.id}",
+        max_essais=20,
+        fenetre_secondes=900,
+        message_erreur="Trop de demandes d'ami envoyées récemment. Patientez quelques minutes.",
+    )
 
     cible = None
     if donnees.cible_utilisateur_id:
@@ -527,7 +534,7 @@ def envoyer_demande_ami(
         pseudo_p = donnees.cible_pseudo.strip()
         cible = (
             db.query(models.Utilisateur)
-            .filter(models.Utilisateur.pseudo.ilike(pseudo_p))
+            .filter(func.lower(models.Utilisateur.pseudo) == pseudo_p.lower())
             .first()
         )
 
@@ -884,6 +891,12 @@ def envoyer_message_ami(
     db: Session = Depends(get_db),
 ):
     verifier_non_invite(utilisateur_actuel)
+    core.verifier_limite_requetes(
+        f"ami_msg:{utilisateur_actuel.id}",
+        max_essais=60,
+        fenetre_secondes=60,
+        message_erreur="Vous envoyez des messages trop rapidement. Patientez quelques secondes.",
+    )
     amitie = (
         db.query(models.Amitie)
         .filter(
@@ -996,8 +1009,14 @@ def creer_et_envoyer_salle_dans_tchat(
         else f"Échange {utilisateur_actuel.pseudo} & {autre.pseudo if autre else 'Ami'}"
     )
 
-    lettres_chiffres = string.ascii_uppercase + string.digits
-    code_unique = "".join(random.choice(lettres_chiffres) for _ in range(6))
+    code_unique = ""
+    for _ in range(15):
+        cand = core.generer_code_securise(8)
+        if not db.query(models.Echange).filter(models.Echange.code == cand).first():
+            code_unique = cand
+            break
+    if not code_unique:
+        code_unique = uuid.uuid4().hex[:8].upper()
 
     nouvel_echange = models.Echange(
         code=code_unique,
@@ -1081,8 +1100,14 @@ def creer_et_envoyer_transfert_dans_tchat(
     if donnees.texte and donnees.texte.strip():
         texte_optionnel, _, _ = extraire_carte_et_verifier_liens(db, donnees.texte)
 
-    lettres_chiffres = string.ascii_uppercase + string.digits
-    code_unique = "".join(random.choice(lettres_chiffres) for _ in range(8))
+    code_unique = ""
+    for _ in range(15):
+        cand = core.generer_code_securise(10)
+        if not db.query(models.Transfert).filter(models.Transfert.code == cand).first():
+            code_unique = cand
+            break
+    if not code_unique:
+        code_unique = uuid.uuid4().hex[:10].upper()
     date_exp = datetime.now(timezone.utc) + timedelta(hours=168)
     max_dl = 1 if donnees.usage_unique else None
 

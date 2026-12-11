@@ -1,7 +1,7 @@
 <script setup>
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
-import { ensureAuthOrGuestToken, isRealAccountLoggedIn } from '../utils/auth'
+import { ensureAuthOrGuestToken, isRealAccountLoggedIn, obtenirJetonMedia } from '../utils/auth'
 import { uploadAudioWithProgress } from '../utils/upload'
 import { usePlayerStore } from '../stores/player'
 import { sanitiserUrlExterne } from '../utils/safeUrl'
@@ -10,6 +10,7 @@ import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 import PremiumGateCard from '../components/PremiumGateCard.vue'
 import SearchableTrackPicker from '../components/SearchableTrackPicker.vue'
+import QrCodeBox from '../components/QrCodeBox.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -156,7 +157,7 @@ const initAudioItem = (event, itemId) => {
     }
 }
 
-const togglePlayItem = (itemId) => {
+const togglePlayItem = async (itemId, fichierId = null) => {
     const audio = audioRefs[itemId]
     if (!audio) return
 
@@ -176,6 +177,18 @@ const togglePlayItem = (itemId) => {
                 if (playerState[numId]) playerState[numId].playing = false
             }
         })
+
+        // Charge un jeton média éphémère scopé à cette piste (jamais le JWT de session dans l'URL)
+        const mt = await obtenirJetonMedia('echange', `${codeEchange}:${itemId}`, tokenStr.value)
+        if (!mt) {
+            showToast("Impossible d'authentifier l'extrait audio.", 'error')
+            return
+        }
+        const nextSrc = `/api/echanges/${codeEchange}/ecouter-piste/${itemId}?mt=${encodeURIComponent(mt)}${fichierId ? `&v=${fichierId}` : ''}`
+        if (!audio.getAttribute('src') || !audio.getAttribute('src').includes(`mt=${encodeURIComponent(mt)}`)) {
+            audio.setAttribute('src', nextSrc)
+            audio.volume = 0.25
+        }
 
         const limite = playerState[itemId].duration || 20
         if (audio.currentTime >= limite) {
@@ -680,7 +693,7 @@ onUnmounted(() => {
                 </p>
 
                 <div style="background: #FFFFFF; border: 1px solid var(--border-subtle); padding: 16px; border-radius: 16px; display: inline-block; margin-bottom: 24px;">
-                    <img :src="`https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(roomUrl)}`" alt="QR Code" style="width: 220px; height: 220px; display: block;">
+                    <QrCodeBox :value="roomUrl" :size="220" />
                 </div>
 
                 <button @click="showQrModal = false" class="btn btn-yellow" style="width: 100%;">
@@ -978,7 +991,7 @@ onUnmounted(() => {
                                         </span>
                                     </div>
                                     <div class="studio-player-controls">
-                                        <button type="button" @click="togglePlayItem(item.item_id)" class="play-circle-btn play-gold" :aria-label="getPlayerInfo(item.item_id).playing ? 'Pause' : 'Lecture'">
+                                        <button type="button" @click="togglePlayItem(item.item_id, item.fichier_id)" class="play-circle-btn play-gold" :aria-label="getPlayerInfo(item.item_id).playing ? 'Pause' : 'Lecture'">
                                             <UiIcon :name="getPlayerInfo(item.item_id).playing ? 'pause' : 'play'" :size="15" />
                                         </button>
                                         <input
@@ -993,8 +1006,7 @@ onUnmounted(() => {
                                     </div>
                                     <audio
                                         :ref="(el) => setAudioRef(item.item_id, el)"
-                                        :src="`/api/echanges/${codeEchange}/ecouter-piste/${item.item_id}?token=${tokenStr}&v=${item.fichier_id}`"
-                                        preload="metadata"
+                                        preload="none"
                                         controlslist="nodownload"
                                         @loadedmetadata="(e) => initAudioItem(e, item.item_id)"
                                         @timeupdate="(e) => verifierTempsItem(e, item.item_id)"
@@ -1154,7 +1166,7 @@ onUnmounted(() => {
                                         </span>
                                     </div>
                                     <div class="studio-player-controls">
-                                        <button type="button" @click="togglePlayItem(item.item_id)" class="play-circle-btn play-green" :aria-label="getPlayerInfo(item.item_id).playing ? 'Pause' : 'Lecture'">
+                                        <button type="button" @click="togglePlayItem(item.item_id, item.fichier_id)" class="play-circle-btn play-green" :aria-label="getPlayerInfo(item.item_id).playing ? 'Pause' : 'Lecture'">
                                             <UiIcon :name="getPlayerInfo(item.item_id).playing ? 'pause' : 'play'" :size="15" />
                                         </button>
                                         <input
@@ -1169,8 +1181,7 @@ onUnmounted(() => {
                                     </div>
                                     <audio
                                         :ref="(el) => setAudioRef(item.item_id, el)"
-                                        :src="`/api/echanges/${codeEchange}/ecouter-piste/${item.item_id}?token=${tokenStr}&v=${item.fichier_id}`"
-                                        preload="metadata"
+                                        preload="none"
                                         controlslist="nodownload"
                                         @loadedmetadata="(e) => initAudioItem(e, item.item_id)"
                                         @timeupdate="(e) => verifierTempsItem(e, item.item_id)"

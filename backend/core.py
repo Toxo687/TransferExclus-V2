@@ -7,6 +7,7 @@ import smtplib
 import socket
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -28,7 +29,19 @@ from database import get_db
 # Charge automatiquement backend/.env (pour GOOGLE_CLIENT_ID, JWT_SECRET_KEY, SMTP, etc.)
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
+ENVIRONMENT = (os.getenv("ENVIRONMENT") or "development").strip().lower()
+IS_PRODUCTION = ENVIRONMENT == "production"
 GOOGLE_CLIENT_ID = (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
+
+# Proxies de confiance autorisés à fournir CF-Connecting-IP / X-Forwarded-For
+TRUSTED_PROXIES = {
+    p.strip()
+    for p in (os.getenv("TRUSTED_PROXIES") or "127.0.0.1,::1").split(",")
+    if p.strip()
+}
+
+# Limite le nombre de processus FFmpeg concurrents pour éviter tout épuisement CPU
+FFMPEG_SEMAPHORE = threading.BoundedSemaphore(value=3)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -99,7 +112,7 @@ REGEX_LIENS_INTERDITS = re.compile(
 
 # Reconnaît une URL interne collée depuis le bouton « Copier le lien » de TransferExclus (/e/CODE ou /t/CODE)
 REGEX_URL_INTERNE_TE = re.compile(
-    r"(?:https?://[^\s/]+)?/(e|t)/([A-Za-z0-9]{6,10})\b"
+    r"(?:https?://[^\s/]+)?/(e|t)/([A-Za-z0-9]{6,12})\b"
 )
 
 
@@ -113,20 +126,62 @@ def contient_lien_ou_contact_externe(texte: str) -> bool:
 
 _RATE_LIMIT_LOCK = threading.Lock()
 _RATE_LIMIT_BUCKETS = defaultdict(deque)
+_MAX_RATE_LIMIT_KEYS = 20000
+_LAST_RATE_CLEANUP = 0.0
 
 REGEX_EMAIL_VALIDE = re.compile(r"^[a-zA-Z0-9._%+\-]{1,64}@[a-zA-Z0-9.\-]{1,190}\.[a-zA-Z]{2,24}$")
 REGEX_PSEUDO_INTERDIT = re.compile(r'[<>"\'\\/\x00-\x1f\x7f]')
+ALPHABET_CODES_SECURISES = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def generer_code_securise(longueur: int = 8) -> str:
+    """Génère un code aléatoire cryptographiquement sûr (secrets.choice, sans caractères ambigus)."""
+    return "".join(secrets.choice(ALPHABET_CODES_SECURISES) for _ in range(longueur))
+
+
+def valider_mot_de_passe_nouveau(mot_de_passe: Optional[str]) -> str:
+    """
+    Valide un nouveau mot de passe :
+    - Minimum 8 caractères (robustesse).
+    - Maximum 72 octets UTF-8 (limite stricte de bcrypt, évite toute troncature silencieuse).
+    """
+    mdp = str(mot_de_passe or "")
+    if len(mdp) < 8:
+        raise HTTPException(
+            status_code=400,
+            detail="Le mot de passe doit contenir au moins 8 caractères.",
+        )
+    if len(mdp.encode("utf-8")) > 72:
+        raise HTTPException(
+            status_code=400,
+            detail="Le mot de passe ne doit pas dépasser 72 caractères.",
+        )
+    return mdp
 
 
 def extraire_ip_client(request: Optional[Request]) -> str:
     if not request:
         return "local"
-    fwd = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for")
-    if fwd:
-        return fwd.split(",")[0].strip()[:64]
-    if request.client and request.client.host:
-        return str(request.client.host)[:64]
-    return "local"
+    peer_ip = str(request.client.host)[:64] if (request.client and request.client.host) else "local"
+    # N'accepte les en-têtes proxy QUE si la connexion TCP provient d'un proxy de confiance
+    if peer_ip in TRUSTED_PROXIES:
+        cf_ip = request.headers.get("cf-connecting-ip")
+        if cf_ip:
+            cand = cf_ip.strip()[:64]
+            try:
+                ipaddress.ip_address(cand)
+                return cand
+            except ValueError:
+                pass
+        xff = request.headers.get("x-forwarded-for")
+        if xff:
+            cand = xff.split(",")[0].strip()[:64]
+            try:
+                ipaddress.ip_address(cand)
+                return cand
+            except ValueError:
+                pass
+    return peer_ip
 
 
 def verifier_limite_requetes(
@@ -135,9 +190,24 @@ def verifier_limite_requetes(
     fenetre_secondes: int,
     message_erreur: str = "Trop de tentatives. Veuillez patienter quelques minutes avant de réessayer.",
 ):
+    global _LAST_RATE_CLEANUP
     maintenant = time.monotonic()
     seuil = maintenant - fenetre_secondes
     with _RATE_LIMIT_LOCK:
+        # Purge périodique anti-épuisement RAM
+        if len(_RATE_LIMIT_BUCKETS) > _MAX_RATE_LIMIT_KEYS or (maintenant - _LAST_RATE_CLEANUP) > 300:
+            _LAST_RATE_CLEANUP = maintenant
+            cles_vides = [
+                k for k, dq in _RATE_LIMIT_BUCKETS.items()
+                if not dq or dq[-1] < (maintenant - 3600)
+            ]
+            for k in cles_vides:
+                _RATE_LIMIT_BUCKETS.pop(k, None)
+            if len(_RATE_LIMIT_BUCKETS) > _MAX_RATE_LIMIT_KEYS:
+                # Éviction des plus anciennes clés si saturation anormale
+                for k in list(_RATE_LIMIT_BUCKETS.keys())[: len(_RATE_LIMIT_BUCKETS) - _MAX_RATE_LIMIT_KEYS]:
+                    _RATE_LIMIT_BUCKETS.pop(k, None)
+
         bucket = _RATE_LIMIT_BUCKETS[cle]
         while bucket and bucket[0] < seuil:
             bucket.popleft()
@@ -207,9 +277,21 @@ def est_hote_public_sur(hostname: str) -> bool:
             ):
                 return False
     except Exception:
-        # Si la résolution DNS échoue hors-ligne, on accepte le domaine public syntactiquement valide
-        return "." in h
+        # Fail-closed anti-SSRF : si la résolution DNS échoue, on refuse l'hôte
+        return False
     return True
+
+
+class NoPrivateRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Handler HTTP anti-SSRF : vérifie le protocole et l'IP publique à CHAQUE redirection."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parsed = urllib.parse.urlparse(newurl)
+        if parsed.scheme not in ("http", "https"):
+            raise urllib.error.URLError("Protocole de redirection non autorisé.")
+        if not est_hote_public_sur(parsed.hostname or ""):
+            raise urllib.error.URLError("Redirection vers un hôte privé ou local bloquée.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def valider_url_externe_sure(
@@ -365,13 +447,14 @@ def envoyer_email_reset_si_configure(destinataire: str, pseudo: str, code: str) 
     smtp_password = os.getenv("SMTP_PASSWORD")
     smtp_from = os.getenv("SMTP_FROM", smtp_user or "noreply@transferexclus.local")
 
-    print("\n" + "=" * 60)
-    print("[TransferExclus - RÉINITIALISATION MOT DE PASSE]")
-    print(f"Compte : {pseudo} ({destinataire})")
-    print(f"Code à 6 chiffres (valable 15 min) : {code}")
-    print("=" * 60 + "\n")
-
     if not smtp_host or not smtp_user or not smtp_password:
+        # N'affiche le code en console locale qu'en mode développement (jamais en production)
+        if not IS_PRODUCTION:
+            print("\n" + "=" * 60)
+            print("[TransferExclus DEV - RÉINITIALISATION MOT DE PASSE]")
+            print(f"Compte : {pseudo} ({destinataire})")
+            print(f"Code à 6 chiffres (valable 15 min) : {code}")
+            print("=" * 60 + "\n")
         return False
 
     try:
@@ -593,8 +676,115 @@ def verifier_et_recompenser_parrainage_utilisateur(
 
 
 # ==========================================
-# DÉPENDANCES D'AUTHENTIFICATION FASTAPI
+# DÉPENDANCES D'AUTHENTIFICATION & JETONS MÉDIA ÉPHÉMÈRES
 # ==========================================
+
+def creer_jeton_session(user: models.Utilisateur, duree_minutes: int = 1440) -> str:
+    expiration = datetime.now(timezone.utc) + timedelta(minutes=duree_minutes)
+    donnees_token = {
+        "sub": str(user.id),
+        "typ": "session",
+        "tv": int(getattr(user, "token_version", 1) or 1),
+        "pseudo": user.pseudo,
+        "est_admin": bool(user.est_admin),
+        "est_invite": bool(user.est_invite),
+        "est_premium": bool(user.est_premium),
+        "est_artiste": bool(user.est_artiste),
+        "exp": expiration,
+    }
+    return jwt.encode(donnees_token, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def creer_jeton_media(
+    user: models.Utilisateur,
+    scope: str,
+    resource_id: str,
+    ttl_seconds: int = 300,
+) -> str:
+    """
+    Émet un jeton éphémère (5 min max) strictement scopé à UNE ressource audio.
+    Inutilisable sur les routes d'API REST : évite d'exposer le JWT de session/Admin dans les URL.
+    """
+    expiration = datetime.now(timezone.utc) + timedelta(seconds=ttl_seconds)
+    payload = {
+        "sub": str(user.id),
+        "typ": "media",
+        "tv": int(getattr(user, "token_version", 1) or 1),
+        "scp": scope,
+        "rid": str(resource_id),
+        "exp": expiration,
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def _charger_utilisateur_depuis_payload_session(
+    payload: dict, db: Session
+) -> Optional[models.Utilisateur]:
+    if payload.get("typ") == "media":
+        return None
+    uid = payload.get("sub")
+    if not uid:
+        return None
+    user = (
+        db.query(models.Utilisateur)
+        .filter(models.Utilisateur.id == int(uid))
+        .first()
+    )
+    if not user or user.en_quarantaine:
+        return None
+    token_tv = int(payload.get("tv", 1) or 1)
+    user_tv = int(getattr(user, "token_version", 1) or 1)
+    if token_tv != user_tv:
+        return None
+    return user
+
+
+def verifier_appelant_media(
+    request: Request,
+    db: Session,
+    scope: str,
+    resource_id: str,
+    media_token: Optional[str] = None,
+) -> Optional[models.Utilisateur]:
+    """
+    Authentifie un flux audio (<audio src>) soit via l'en-tête `Authorization: Bearer <session_jwt>`,
+    soit via un jeton média éphémère `?mt=<media_token>` strictement scopé à `(scope, resource_id)`.
+    Refuse tout JWT de session complet passé en paramètre d'URL.
+    """
+    auth_header = request.headers.get("authorization") or request.headers.get("Authorization")
+    if auth_header and auth_header.lower().startswith("bearer "):
+        brut = auth_header.split(" ", 1)[1].strip()
+        try:
+            payload = jwt.decode(brut, SECRET_KEY, algorithms=[ALGORITHM])
+            return _charger_utilisateur_depuis_payload_session(payload, db)
+        except Exception:
+            return None
+
+    if media_token:
+        try:
+            payload = jwt.decode(media_token.strip(), SECRET_KEY, algorithms=[ALGORITHM])
+            if payload.get("typ") != "media":
+                return None
+            if payload.get("scp") != scope or str(payload.get("rid")) != str(resource_id):
+                return None
+            uid = payload.get("sub")
+            if not uid:
+                return None
+            user = (
+                db.query(models.Utilisateur)
+                .filter(models.Utilisateur.id == int(uid))
+                .first()
+            )
+            if not user or user.en_quarantaine:
+                return None
+            if int(payload.get("tv", 1) or 1) != int(getattr(user, "token_version", 1) or 1):
+                return None
+            return user
+        except Exception:
+            return None
+
+    return None
+
 
 def obtenir_utilisateur_optionnel(
     request: Request,
@@ -607,20 +797,11 @@ def obtenir_utilisateur_optionnel(
     )
     if auth_header and auth_header.lower().startswith("bearer "):
         brut = auth_header.split(" ", 1)[1].strip()
-    elif token_query:
-        brut = token_query.strip()
     if not brut:
         return None
     try:
         payload = jwt.decode(brut, SECRET_KEY, algorithms=[ALGORITHM])
-        uid = payload.get("sub")
-        if not uid:
-            return None
-        return (
-            db.query(models.Utilisateur)
-            .filter(models.Utilisateur.id == int(uid))
-            .first()
-        )
+        return _charger_utilisateur_depuis_payload_session(payload, db)
     except Exception:
         return None
 
@@ -630,6 +811,8 @@ def get_utilisateur_actuel(
 ):
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        if payload.get("typ") == "media":
+            raise HTTPException(status_code=401, detail="Jeton média non autorisé sur l'API.")
         user_id: str = payload.get("sub")
         if user_id is None:
             raise HTTPException(status_code=401, detail="Passeport invalide.")
@@ -643,6 +826,14 @@ def get_utilisateur_actuel(
     )
     if user is None:
         raise HTTPException(status_code=401, detail="Utilisateur introuvable.")
+
+    token_tv = int(payload.get("tv", 1) or 1)
+    user_tv = int(getattr(user, "token_version", 1) or 1)
+    if token_tv != user_tv:
+        raise HTTPException(
+            status_code=401,
+            detail="Votre session a été révoquée suite à une mise à jour de sécurité. Veuillez vous reconnecter.",
+        )
 
     if user.en_quarantaine:
         raise HTTPException(

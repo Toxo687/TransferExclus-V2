@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, askConfirm } from '../utils/toast'
 import { sanitiserUrlExterne } from '../utils/safeUrl'
+import { obtenirJetonMedia } from '../utils/auth'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 
@@ -256,6 +257,20 @@ const ouvrirDossierSignalement = async (sigId) => {
             return
         }
         const data = await res.json()
+        const [mtSuspect, mtVictime] = await Promise.all([
+            data.piste_suspecte_recue?.disponible
+                ? obtenirJetonMedia('admin_piste', data.piste_suspecte_recue.id, token)
+                : Promise.resolve(''),
+            data.piste_victime_obtenue?.disponible
+                ? obtenirJetonMedia('admin_piste', data.piste_victime_obtenue.id, token)
+                : Promise.resolve(''),
+        ])
+        if (data.piste_suspecte_recue) {
+            data.piste_suspecte_recue.media_token = mtSuspect
+        }
+        if (data.piste_victime_obtenue) {
+            data.piste_victime_obtenue.media_token = mtVictime
+        }
         dossierActif.value = data
         noteAdminDossier.value = data.note_admin || ''
     } catch (e) {
@@ -1544,9 +1559,10 @@ onMounted(() => {
                                         {{ dossierActif.piste_suspecte_recue.nom_fichier }} ({{ dossierActif.piste_suspecte_recue.taille_mo }} Mo)
                                     </div>
                                     <audio
+                                        v-if="dossierActif.piste_suspecte_recue.media_token"
                                         controls
                                         controlslist="nodownload"
-                                        :src="`/api/admin/pistes/${dossierActif.piste_suspecte_recue.id}/ecouter-complet?token=${token}`"
+                                        :src="`/api/admin/pistes/${dossierActif.piste_suspecte_recue.id}/ecouter-complet?mt=${encodeURIComponent(dossierActif.piste_suspecte_recue.media_token)}`"
                                         @loadedmetadata="reglerVolumeAdmin"
                                         style="width: 100%; height: 38px;"
                                     ></audio>
@@ -1569,9 +1585,10 @@ onMounted(() => {
                                         {{ dossierActif.piste_victime_obtenue.nom_fichier }} ({{ dossierActif.piste_victime_obtenue.taille_mo }} Mo)
                                     </div>
                                     <audio
+                                        v-if="dossierActif.piste_victime_obtenue.media_token"
                                         controls
                                         controlslist="nodownload"
-                                        :src="`/api/admin/pistes/${dossierActif.piste_victime_obtenue.id}/ecouter-complet?token=${token}`"
+                                        :src="`/api/admin/pistes/${dossierActif.piste_victime_obtenue.id}/ecouter-complet?mt=${encodeURIComponent(dossierActif.piste_victime_obtenue.media_token)}`"
                                         @loadedmetadata="reglerVolumeAdmin"
                                         style="width: 100%; height: 38px;"
                                     ></audio>

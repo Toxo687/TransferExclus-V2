@@ -43,7 +43,7 @@ from core import (
 )
 from database import get_db
 from migrations import purger_tchats_expires_sans_signalement
-from routers.amis import decrire_statut_relation
+from routers.amis import decrire_statut_relation, obtenir_blocage_entre
 from storage import (
     compter_references_et_purger_si_orphelin,
     enregistrer_dans_coffre_fort_sha256,
@@ -69,13 +69,26 @@ def ajouter_message_systeme_echange(db: Session, echange_id: int, contenu: str):
 
 @router.post("/api/echanges/creer", response_model=schemas.EchangeResponse)
 def creer_echange(
+    request: Request,
     donnees: Optional[schemas.EchangeCreate] = Body(default=None),
     utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
     db: Session = Depends(get_db)
 ):
-    lettres_chiffres = string.ascii_uppercase + string.digits
-    code_unique = ''.join(random.choice(lettres_chiffres) for _ in range(6))
-    nom_propre = donnees.nom.strip() if (donnees and donnees.nom and donnees.nom.strip()) else None
+    core.verifier_limite_requetes(
+        f"creer_salle:{utilisateur_actuel.id}",
+        max_essais=20,
+        fenetre_secondes=900,
+        message_erreur="Trop de salles ouvertes récemment. Patientez quelques minutes.",
+    )
+    code_unique = ""
+    for _ in range(15):
+        cand = core.generer_code_securise(8)
+        if not db.query(models.Echange).filter(models.Echange.code == cand).first():
+            code_unique = cand
+            break
+    if not code_unique:
+        code_unique = uuid.uuid4().hex[:8].upper()
+    nom_propre = donnees.nom.strip()[:120] if (donnees and donnees.nom and donnees.nom.strip()) else None
 
     nouvel_echange = models.Echange(
         code=code_unique,
@@ -235,15 +248,36 @@ def recuperer_historique(utilisateur_actuel: models.Utilisateur = Depends(get_ut
 
 
 @router.get("/api/echanges/{code}")
-def obtenir_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
-    echange = db.query(models.Echange).filter(models.Echange.code == code).first()
+def obtenir_echange(
+    code: str,
+    request: Request,
+    utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    ip_client = core.extraire_ip_client(request)
+    # Limite anti-énumération de codes (autorise le polling légitime de la salle active)
+    code_propre = (code or "").strip().upper()
+    echange = (
+        db.query(models.Echange)
+        .filter(models.Echange.code == code_propre)
+        .with_for_update()
+        .first()
+    )
     if not echange:
+        core.verifier_limite_requetes(
+            f"salle_404:{ip_client}",
+            max_essais=20,
+            fenetre_secondes=300,
+            message_erreur="Trop de codes de salle invalides testés. Patientez quelques minutes.",
+        )
         raise HTTPException(status_code=404, detail="Cette salle n'existe pas.")
 
     if echange.createur_id != utilisateur_actuel.id:
         if echange.invite_id is None:
             if echange.statut != "en_attente":
                 raise HTTPException(status_code=403, detail="Cette salle d'échange est fermée.")
+            if obtenir_blocage_entre(db, echange.createur_id, utilisateur_actuel.id):
+                raise HTTPException(status_code=403, detail="Vous ne pouvez pas rejoindre cette salle.")
             echange.invite_id = utilisateur_actuel.id
             ajouter_message_systeme_echange(db, echange.id, f"{utilisateur_actuel.pseudo} a rejoint la salle.")
             db.commit()
@@ -347,7 +381,7 @@ def ajouter_piste_echange(
     Ajoute un morceau au lot du participant (jusqu'à 5 par côté si au moins 1 DJ de la salle est Premium,
     sinon limité au 1 contre 1 gratuit). Toute modification réinitialise immédiatement les deux validations.
     """
-    echange = db.query(models.Echange).filter(models.Echange.code == code).first()
+    echange = db.query(models.Echange).filter(models.Echange.code == code).with_for_update().first()
     if not echange:
         raise HTTPException(status_code=404, detail="Salle introuvable.")
     if echange.statut != "en_attente":
@@ -427,7 +461,7 @@ def retirer_piste_echange(
     utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
     db: Session = Depends(get_db)
 ):
-    echange = db.query(models.Echange).filter(models.Echange.code == code).first()
+    echange = db.query(models.Echange).filter(models.Echange.code == code).with_for_update().first()
     if not echange:
         raise HTTPException(status_code=404, detail="Salle introuvable.")
     if echange.statut != "en_attente":
@@ -484,7 +518,7 @@ def choisir_piste_echange(
     db: Session = Depends(get_db)
 ):
     """Route rétrocompatible de remplacement direct (1 contre 1) ou premier dépôt."""
-    echange = db.query(models.Echange).filter(models.Echange.code == code).first()
+    echange = db.query(models.Echange).filter(models.Echange.code == code).with_for_update().first()
     if not echange:
         raise HTTPException(status_code=404, detail="Salle introuvable.")
 
@@ -552,7 +586,7 @@ def choisir_piste_echange(
 
 @router.put("/api/echanges/{code}/valider")
 def valider_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
-    echange = db.query(models.Echange).filter(models.Echange.code == code).first()
+    echange = db.query(models.Echange).filter(models.Echange.code == code).with_for_update().first()
     if not echange:
         raise HTTPException(status_code=404, detail="Salle introuvable.")
 
@@ -709,11 +743,11 @@ def ecouter_piste_multi_echange(
     code: str,
     item_id: int,
     request: Request,
-    token: Optional[str] = None,
+    mt: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     """Renvoie strictement l'extrait tronqué de 20 secondes côté serveur pour chaque piste déposée."""
-    appelant = obtenir_utilisateur_optionnel(request, db, token)
+    appelant = core.verifier_appelant_media(request, db, "echange", f"{code}:{item_id}", mt)
     if not appelant or appelant.en_quarantaine:
         raise HTTPException(status_code=401, detail="Authentification invalide ou compte suspendu.")
 
@@ -745,10 +779,10 @@ def ecouter_piste_echange(
     code: str,
     role: str,
     request: Request,
-    token: Optional[str] = None,
+    mt: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
-    appelant = obtenir_utilisateur_optionnel(request, db, token)
+    appelant = core.verifier_appelant_media(request, db, "echange", f"{code}:{role}", mt)
     if not appelant or appelant.en_quarantaine:
         raise HTTPException(status_code=401, detail="Authentification invalide ou compte suspendu.")
 

@@ -5,10 +5,10 @@ import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [
     vue(),
-    vueDevTools(),
+    ...(command === 'serve' ? [vueDevTools()] : []),
   ],
   resolve: {
     alias: {
@@ -18,7 +18,7 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5173,
-    allowedHosts: true,
+    allowedHosts: ['localhost', '127.0.0.1', '.trycloudflare.com'],
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8000',
@@ -26,4 +26,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

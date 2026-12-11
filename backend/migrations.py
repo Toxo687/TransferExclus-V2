@@ -45,6 +45,10 @@ def migrer_colonnes_et_deduplication_bdd():
         "ALTER TABLE fichiers_audio ADD COLUMN youtube_chaine_nom VARCHAR(150) NULL",
         "ALTER TABLE fichiers_audio ADD COLUMN youtube_date_detection DATETIME NULL",
         "ALTER TABLE utilisateurs ADD COLUMN google_sub VARCHAR(64) NULL",
+        "ALTER TABLE utilisateurs ADD COLUMN token_version INT DEFAULT 1",
+        "ALTER TABLE utilisateurs ADD COLUMN reset_tentatives_echouees INT DEFAULT 0",
+        "ALTER TABLE utilisateurs ADD COLUMN mot_de_passe_defini BOOLEAN DEFAULT TRUE",
+        "ALTER TABLE utilisateurs ADD COLUMN email_verifie BOOLEAN DEFAULT FALSE",
     ]
     premiere_bascule_offre_gratuite = False
     with database.engine.connect() as conn:
@@ -137,6 +141,31 @@ def migrer_colonnes_et_deduplication_bdd():
             conn.execute(
                 text(
                     "UPDATE fichiers_audio SET youtube_detecte = FALSE WHERE youtube_detecte IS NULL"
+                )
+            )
+            conn.execute(
+                text(
+                    "UPDATE utilisateurs SET token_version = 1 WHERE token_version IS NULL"
+                )
+            )
+            conn.execute(
+                text(
+                    "UPDATE utilisateurs SET reset_tentatives_echouees = 0 WHERE reset_tentatives_echouees IS NULL"
+                )
+            )
+            conn.execute(
+                text(
+                    "UPDATE utilisateurs SET mot_de_passe_defini = TRUE WHERE mot_de_passe_defini IS NULL"
+                )
+            )
+            conn.execute(
+                text(
+                    "UPDATE utilisateurs SET email_verifie = TRUE WHERE google_sub IS NOT NULL AND (email_verifie IS NULL OR email_verifie = FALSE)"
+                )
+            )
+            conn.execute(
+                text(
+                    "UPDATE utilisateurs SET email_verifie = FALSE WHERE email_verifie IS NULL"
                 )
             )
             conn.commit()
@@ -291,6 +320,78 @@ def purger_tchats_expires_sans_signalement(db: Session, delai_jours: int = 30) -
     return nb_supprimes
 
 
+def purger_invites_ephemeres_inactifs(db: Session, delai_heures: int = 24) -> int:
+    """
+    Nettoie les sessions Invité temporaires expirées (> 24h) qui n'ont aucun échange ni signalement
+    et purge leurs fichiers audio orphelins du disque (anti-saturation disque et pool Invité).
+    """
+    seuil = datetime.now(timezone.utc) - timedelta(hours=delai_heures)
+    invites = (
+        db.query(models.Utilisateur)
+        .filter(
+            models.Utilisateur.est_invite == True,
+            models.Utilisateur.est_admin == False,
+        )
+        .all()
+    )
+    nb_purges = 0
+    for inv in invites:
+        dt_crea = core.normaliser_utc(inv.date_creation)
+        if not dt_crea or dt_crea > seuil:
+            continue
+        if (inv.pseudo or "").startswith("CompteSupprimé_"):
+            continue
+        a_refs = (
+            db.query(models.Echange)
+            .filter(
+                (models.Echange.createur_id == inv.id)
+                | (models.Echange.invite_id == inv.id)
+            )
+            .count()
+            > 0
+            or db.query(models.Signalement)
+            .filter(
+                (models.Signalement.plaignant_id == inv.id)
+                | (models.Signalement.accuse_id == inv.id)
+            )
+            .count()
+            > 0
+        )
+        if a_refs:
+            continue
+
+        fids = set()
+        for ent in (
+            db.query(models.EntreeBibliotheque)
+            .filter(models.EntreeBibliotheque.utilisateur_id == inv.id)
+            .all()
+        ):
+            fids.add(ent.fichier_id)
+            db.delete(ent)
+        for tr in (
+            db.query(models.Transfert)
+            .filter(models.Transfert.createur_id == inv.id)
+            .all()
+        ):
+            fids.add(tr.piste_id)
+            db.delete(tr)
+        db.query(models.Notification).filter(
+            models.Notification.utilisateur_id == inv.id
+        ).delete()
+        db.query(models.FichierAudio).filter(
+            models.FichierAudio.premier_uploadeur_id == inv.id
+        ).update({"premier_uploadeur_id": None})
+        db.flush()
+        for fid in fids:
+            storage.compter_references_et_purger_si_orphelin(db, fid)
+        db.delete(inv)
+        nb_purges += 1
+
+    if nb_purges > 0:
+        db.commit()
+    return nb_purges
+
+
 def purger_messages_amis_lus_48h(db: Session, delai_heures: int = 48) -> int:
     """
     Messagerie éphémère intelligente (48h après lecture) :
@@ -313,3 +414,75 @@ def purger_messages_amis_lus_48h(db: Session, delai_heures: int = 48) -> int:
     if nb_supprimes > 0:
         db.commit()
     return nb_supprimes
+
+
+def purger_invites_ephemeres_inactifs(db: Session, delai_heures: int = 24) -> int:
+    """
+    Nettoie les sessions Invité temporaires expirées (> 24h) qui n'ont aucun échange ni signalement
+    et purge leurs fichiers audio orphelins du disque (anti-saturation disque et pool Invité).
+    """
+    seuil = datetime.now(timezone.utc) - timedelta(hours=delai_heures)
+    invites = (
+        db.query(models.Utilisateur)
+        .filter(
+            models.Utilisateur.est_invite == True,
+            models.Utilisateur.est_admin == False,
+        )
+        .all()
+    )
+    nb_purges = 0
+    for inv in invites:
+        dt_crea = core.normaliser_utc(inv.date_creation)
+        if not dt_crea or dt_crea > seuil:
+            continue
+        if (inv.pseudo or "").startswith("CompteSupprimé_"):
+            continue
+        a_refs = (
+            db.query(models.Echange)
+            .filter(
+                (models.Echange.createur_id == inv.id)
+                | (models.Echange.invite_id == inv.id)
+            )
+            .count()
+            > 0
+            or db.query(models.Signalement)
+            .filter(
+                (models.Signalement.plaignant_id == inv.id)
+                | (models.Signalement.accuse_id == inv.id)
+            )
+            .count()
+            > 0
+        )
+        if a_refs:
+            continue
+
+        fids = set()
+        for ent in (
+            db.query(models.EntreeBibliotheque)
+            .filter(models.EntreeBibliotheque.utilisateur_id == inv.id)
+            .all()
+        ):
+            fids.add(ent.fichier_id)
+            db.delete(ent)
+        for tr in (
+            db.query(models.Transfert)
+            .filter(models.Transfert.createur_id == inv.id)
+            .all()
+        ):
+            fids.add(tr.piste_id)
+            db.delete(tr)
+        db.query(models.Notification).filter(
+            models.Notification.utilisateur_id == inv.id
+        ).delete()
+        db.query(models.FichierAudio).filter(
+            models.FichierAudio.premier_uploadeur_id == inv.id
+        ).update({"premier_uploadeur_id": None})
+        db.flush()
+        for fid in fids:
+            storage.compter_references_et_purger_si_orphelin(db, fid)
+        db.delete(inv)
+        nb_purges += 1
+
+    if nb_purges > 0:
+        db.commit()
+    return nb_purges

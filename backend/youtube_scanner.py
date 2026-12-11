@@ -22,16 +22,32 @@ ETAT_SCANNER: Dict[str, Any] = {
 }
 
 
+REGEX_VIDEO_ID_YT_STRICT = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+
+def est_hote_youtube_valide(url_brute: str) -> bool:
+    try:
+        parsed = urllib.parse.urlparse((url_brute or "").strip())
+        if parsed.scheme not in ("http", "https"):
+            return False
+        host = (parsed.hostname or "").lower()
+        return host == "youtube.com" or host.endswith(".youtube.com") or host == "youtu.be"
+    except Exception:
+        return False
+
+
 def extraire_video_id_youtube(url_brute: str) -> Optional[str]:
     if not url_brute:
         return None
     texte = url_brute.strip()
+    if not est_hote_youtube_valide(texte):
+        return None
     patterns = [
         r"(?:v=|/v/|youtu\.be/|/shorts/|/embed/)([A-Za-z0-9_-]{11})",
     ]
     for pat in patterns:
         m = re.search(pat, texte)
-        if m:
+        if m and REGEX_VIDEO_ID_YT_STRICT.match(m.group(1)):
             return m.group(1)
     return None
 
@@ -220,6 +236,7 @@ def lister_dernieres_videos_chaine(url_chaine: str, limite: int = 5) -> List[Dic
         "no_warnings": True,
         "socket_timeout": 15,
         "ignoreerrors": True,
+        "allowed_extractors": ["Youtube", "YoutubeTab"],
     }
     videos: List[Dict[str, str]] = []
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -229,17 +246,16 @@ def lister_dernieres_videos_chaine(url_chaine: str, limite: int = 5) -> List[Dic
             if not ent:
                 continue
             vid_id = str(ent.get("id") or "").strip()
-            if not vid_id or len(vid_id) > 32:
+            if not REGEX_VIDEO_ID_YT_STRICT.match(vid_id):
                 continue
             titre = str(ent.get("title") or "Sortie YouTube").strip()
-            url_v = ent.get("url") or f"https://www.youtube.com/watch?v={vid_id}"
-            if not str(url_v).startswith("http"):
-                url_v = f"https://www.youtube.com/watch?v={vid_id}"
+            # Reconstruit toujours une URL YouTube canonique sûre (anti-SSRF)
+            url_v = f"https://www.youtube.com/watch?v={vid_id}"
             videos.append(
                 {
                     "video_id": vid_id,
                     "titre": titre[:300],
-                    "url": str(url_v)[:400],
+                    "url": url_v,
                 }
             )
     return videos
@@ -255,6 +271,11 @@ def telecharger_et_calculer_empreinte_youtube(
     """
     import yt_dlp
 
+    vid_verif = extraire_video_id_youtube(url_video)
+    if not vid_verif:
+        raise ValueError("Adresse vidéo YouTube invalide.")
+    url_canon_sure = f"https://www.youtube.com/watch?v={vid_verif}"
+
     with tempfile.TemporaryDirectory() as tmpdir:
         modele_sortie = os.path.join(tmpdir, "yt_scan.%(ext)s")
         ydl_opts = {
@@ -265,9 +286,10 @@ def telecharger_et_calculer_empreinte_youtube(
             "no_warnings": True,
             "socket_timeout": 20,
             "max_filesize": 40 * 1024 * 1024,
+            "allowed_extractors": ["Youtube"],
         }
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url_video, download=True)
+            info = ydl.extract_info(url_canon_sure, download=True)
 
         fichiers = [os.path.join(tmpdir, f) for f in os.listdir(tmpdir)]
         if not fichiers:
@@ -322,7 +344,8 @@ def executer_scan_youtube(
                     "Lien vidéo YouTube invalide (attendu : youtube.com/watch?v=... ou youtu.be/...)."
                 )
 
-            sig_yt, vid_id, titre_yt, auteur_yt = telecharger_et_calculer_empreinte_youtube(url_propre)
+            url_canon_requete = f"https://www.youtube.com/watch?v={vid_id_extrait}"
+            sig_yt, vid_id, titre_yt, auteur_yt = telecharger_et_calculer_empreinte_youtube(url_canon_requete)
             videos_analysees += 1
             nom_source = (nom_chaine_test or "").strip() or auteur_yt or "YouTube"
             url_canon = f"https://www.youtube.com/watch?v={vid_id}"

@@ -177,7 +177,13 @@ class DecisionSignalementAdmin(BaseModel):
 
 
 class SuppressionCompteRequest(BaseModel):
-    mot_de_passe: str
+    mot_de_passe: Optional[str] = None
+    confirmation_texte: Optional[str] = None
+
+
+class MediaTokenRequest(BaseModel):
+    scope: str  # 'biblio' | 'echange' | 'proposition' | 'admin_piste'
+    resource_id: str
 
 
 class DemandeAmiRequest(BaseModel):

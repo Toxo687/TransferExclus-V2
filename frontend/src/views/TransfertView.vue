@@ -4,6 +4,7 @@ import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { showToast } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
+import QrCodeBox from '../components/QrCodeBox.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -199,7 +200,7 @@ onMounted(() => {
                 </p>
 
                 <div style="background: #FFFFFF; border: 1px solid var(--border-subtle); padding: 16px; border-radius: 16px; display: inline-block; margin-bottom: 24px;">
-                    <img :src="`https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(shareUrl)}`" alt="QR Code Grand Format" style="width: 220px; height: 220px; display: block;">
+                    <QrCodeBox :value="shareUrl" :size="220" />
                 </div>
 
                 <button @click="showQrModal = false" class="btn btn-green" style="width: 100%;">

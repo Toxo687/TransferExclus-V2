@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { uploadAudioCustomEndpoint, validerFichierAudio, MAX_UPLOAD_MB } from '../utils/upload'
 import { showToast, askConfirm } from '../utils/toast'
+import { obtenirJetonMedia } from '../utils/auth'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 import PremiumGateCard from '../components/PremiumGateCard.vue'
@@ -55,6 +56,21 @@ const isFinalizing = ref(false)
 const pisteGagnee = ref(null)
 
 const propEnEcouteId = ref(null)
+const propMediaTokens = ref({})
+
+const basculerEcouteProposition = async (propId) => {
+    if (propEnEcouteId.value === propId) {
+        propEnEcouteId.value = null
+        return
+    }
+    const mt = await obtenirJetonMedia('proposition', propId, token)
+    if (!mt) {
+        showToast("Impossible d'ouvrir l'aperçu audio.", 'error')
+        return
+    }
+    propMediaTokens.value = { ...propMediaTokens.value, [propId]: mt }
+    propEnEcouteId.value = propId
+}
 
 const recherchesFiltrees = computed(() => {
     let liste = recherchesList.value
@@ -497,7 +513,7 @@ onMounted(() => {
                             </div>
 
                             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                                <button type="button" @click="propEnEcouteId = propEnEcouteId === prop.id ? null : prop.id" class="btn btn-ghost" style="padding: 10px 14px !important; font-size: 0.85rem !important;">
+                                <button type="button" @click="basculerEcouteProposition(prop.id)" class="btn btn-ghost" style="padding: 10px 14px !important; font-size: 0.85rem !important;">
                                     <UiIcon :name="propEnEcouteId === prop.id ? 'x' : 'play'" :size="14" />
                                     <span>{{ propEnEcouteId === prop.id ? 'Fermer' : 'Aperçu 20s' }}</span>
                                 </button>
@@ -511,11 +527,11 @@ onMounted(() => {
                             </div>
                         </div>
 
-                        <div v-if="propEnEcouteId === prop.id" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-subtle);" @contextmenu.prevent>
+                        <div v-if="propEnEcouteId === prop.id && propMediaTokens[prop.id]" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-subtle);" @contextmenu.prevent>
                             <audio
                                 controls
                                 controlslist="nodownload"
-                                :src="`/api/quetes/propositions/${prop.id}/ecouter?token=${token}`"
+                                :src="`/api/quetes/propositions/${prop.id}/ecouter?mt=${encodeURIComponent(propMediaTokens[prop.id])}`"
                                 @loadedmetadata="reglerVolumeDoux"
                                 style="width: 100%; height: 38px;"
                             ></audio>
@@ -662,6 +678,8 @@ onMounted(() => {
                         <iframe
                             :src="`https://www.tiktok.com/embed/v2/${r.tiktok_video_id}`"
                             class="tiktok-iframe"
+                            sandbox="allow-scripts allow-same-origin allow-presentation"
+                            referrerpolicy="no-referrer"
                             allow="encrypted-media; fullscreen"
                             scrolling="no"
                             frameborder="0"

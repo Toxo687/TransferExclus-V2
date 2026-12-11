@@ -1,9 +1,11 @@
 import asyncio
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+import core
 import database
 import migrations
 import models
@@ -62,6 +64,7 @@ async def lifespan(app_instance: FastAPI):
     try:
         migrations.purger_tchats_expires_sans_signalement(db_init)
         migrations.purger_messages_amis_lus_48h(db_init)
+        migrations.purger_invites_ephemeres_inactifs(db_init)
     except Exception:
         pass
     finally:
@@ -80,18 +83,36 @@ async def lifespan(app_instance: FastAPI):
 
 app = FastAPI(
     title="TransferExclus API",
-    version="3.2",
+    version="3.3",
     description="API modulaire d'échanges audio sécurisés, de messagerie éphémère et de livraisons certifiées.",
     lifespan=lifespan,
+    docs_url=None if core.IS_PRODUCTION else "/docs",
+    redoc_url=None if core.IS_PRODUCTION else "/redoc",
+    openapi_url=None if core.IS_PRODUCTION else "/openapi.json",
+)
+
+_allowed_origins = [
+    o.strip()
+    for o in (
+        os.getenv("ALLOWED_ORIGINS")
+        or "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
+    if o.strip()
+]
+_enable_trycf_dev = (
+    not core.IS_PRODUCTION
+    and (os.getenv("ENABLE_TRYCLOUDFLARE_CORS") or "true").strip().lower() != "false"
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_origin_regex=r"https://.*\.trycloudflare\.com",
+    allow_origins=_allowed_origins,
+    allow_origin_regex=(
+        r"^https://[a-z0-9-]+\.trycloudflare\.com$" if _enable_trycf_dev else None
+    ),
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
 
@@ -101,7 +122,28 @@ async def ajouter_entetes_securite_http(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault(
+        "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+    )
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; "
+        "font-src 'self' https://fonts.gstatic.com data:; "
+        "img-src 'self' data: blob: https://*.googleusercontent.com; "
+        "media-src 'self' blob:; "
+        "frame-src 'self' https://accounts.google.com https://www.tiktok.com; "
+        "connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com; "
+        "frame-ancestors 'self'; "
+        "base-uri 'self'; "
+        "object-src 'none'",
+    )
+    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "").lower()
+    if proto == "https":
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
     return response
 
 

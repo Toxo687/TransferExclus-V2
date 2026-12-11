@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { showToast } from '../utils/toast'
+import { obtenirJetonMedia } from '../utils/auth'
 
 let singletonAudio = null
 let mediaSessionInitialized = false
@@ -268,7 +269,15 @@ export const usePlayerStore = defineStore('player', () => {
     duration.value = 0
     isLoading.value = true
 
-    el.src = `/api/bibliotheque/ecouter/${piste.id}?token=${encodeURIComponent(token)}`
+    const mediaToken = await obtenirJetonMedia('biblio', piste.id, token)
+    if (!mediaToken) {
+      isPlaying.value = false
+      isLoading.value = false
+      showToast("Session expirée ou accès refusé à la piste.", 'warning')
+      return
+    }
+
+    el.src = `/api/bibliotheque/ecouter/${piste.id}?mt=${encodeURIComponent(mediaToken)}`
     synchroniserMetadonneesMediaSession()
 
     try {

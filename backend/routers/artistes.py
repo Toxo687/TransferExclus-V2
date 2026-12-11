@@ -169,13 +169,14 @@ def _executer_livraison_studio_artiste(
 
     infos_lien = None
     if creer_lien_externe:
-        alphabet = string.ascii_uppercase + string.digits
         code_livraison = ""
-        for _ in range(10):
-            cand = ''.join(random.choice(alphabet) for _ in range(10))
+        for _ in range(15):
+            cand = core.generer_code_securise(10)
             if not db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.code == cand).first():
                 code_livraison = cand
                 break
+        if not code_livraison:
+            code_livraison = uuid.uuid4().hex[:10].upper()
 
         nom_dest_propre = (
             nom_destinataire_lien.strip()[:100]
@@ -544,9 +545,16 @@ def supprimer_lien_livraison_artiste(
 # Routes publiques & de réclamation pour `/livraison/:code` (client sans compte)
 
 @router.get("/api/livraisons/{code}")
-def consulter_lien_livraison_artiste(code: str, db: Session = Depends(get_db)):
+def consulter_lien_livraison_artiste(code: str, request: Request, db: Session = Depends(get_db)):
+    ip_client = core.extraire_ip_client(request)
     livraison = db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.code == code).first()
     if not livraison:
+        core.verifier_limite_requetes(
+            f"livraison_404:{ip_client}",
+            max_essais=20,
+            fenetre_secondes=300,
+            message_erreur="Trop de codes de livraison invalides testés. Patientez quelques minutes.",
+        )
         raise HTTPException(status_code=404, detail="Ce lien de livraison n'existe pas ou a été révoqué.")
 
     if livraison.est_consomme:
@@ -593,11 +601,17 @@ def ecouter_extrait_livraison_artiste(code: str, db: Session = Depends(get_db)):
 def telecharger_livraison_artiste(
     code: str,
     request: Request,
-    token: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
+    ip_client = core.extraire_ip_client(request)
     livraison = db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.code == code).first()
     if not livraison:
+        core.verifier_limite_requetes(
+            f"livraison_404:{ip_client}",
+            max_essais=20,
+            fenetre_secondes=300,
+            message_erreur="Trop de codes de livraison invalides testés. Patientez quelques minutes.",
+        )
         raise HTTPException(status_code=404, detail="Livraison introuvable.")
     if livraison.est_consomme:
         raise HTTPException(status_code=410, detail="Ce lien à usage unique a déjà été utilisé.")
@@ -607,12 +621,25 @@ def telecharger_livraison_artiste(
         raise HTTPException(status_code=404, detail="Fichier audio introuvable.")
 
     # Invisibilité Fantôme Admin : ne consomme jamais le lien et n'incrémente pas les stats
-    visiteur = obtenir_utilisateur_optionnel(request, db, token)
-    if not (visiteur and visiteur.est_admin):
-        livraison.telechargements += 1
+    visiteur = obtenir_utilisateur_optionnel(request, db)
+    if not (visiteur and visiteur.est_admin and not visiteur.en_quarantaine):
+        # Mise à jour atomique anti-Race Condition sur les livraisons à usage unique
+        maj_vals = {
+            models.LivraisonArtisteLien.telechargements: models.LivraisonArtisteLien.telechargements + 1
+        }
         if livraison.usage_unique:
-            livraison.est_consomme = True
+            maj_vals[models.LivraisonArtisteLien.est_consomme] = True
+        nb_maj = (
+            db.query(models.LivraisonArtisteLien)
+            .filter(
+                models.LivraisonArtisteLien.id == livraison.id,
+                models.LivraisonArtisteLien.est_consomme == False,
+            )
+            .update(maj_vals, synchronize_session=False)
+        )
         db.commit()
+        if nb_maj == 0:
+            raise HTTPException(status_code=410, detail="Ce lien à usage unique a déjà été utilisé.")
 
     return FileResponse(path=fich.chemin_disque, filename=fich.nom_original, media_type="application/octet-stream")
 
@@ -629,7 +656,12 @@ def reclamer_livraison_dans_bibliotheque(
             detail="Créez un compte gratuit ou connectez-vous pour ranger cette livraison dans votre bibliothèque privée."
         )
 
-    livraison = db.query(models.LivraisonArtisteLien).filter(models.LivraisonArtisteLien.code == code).first()
+    livraison = (
+        db.query(models.LivraisonArtisteLien)
+        .filter(models.LivraisonArtisteLien.code == code)
+        .with_for_update()
+        .first()
+    )
     if not livraison:
         raise HTTPException(status_code=404, detail="Ce lien de livraison n'existe pas.")
     if livraison.est_consomme:

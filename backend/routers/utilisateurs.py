@@ -41,11 +41,7 @@ def inscrire_utilisateur(
 
     pseudo_propre = core.valider_pseudo_securise(user.pseudo)
     email_propre = core.valider_email_securise(user.email)
-    if len(user.mot_de_passe or "") < 6 or len(user.mot_de_passe or "") > 128:
-        raise HTTPException(
-            status_code=400,
-            detail="Le mot de passe doit contenir entre 6 et 128 caractères.",
-        )
+    mdp_valide = core.valider_mot_de_passe_nouveau(user.mot_de_passe)
 
     utilisateur_existant = (
         db.query(models.Utilisateur)
@@ -60,7 +56,7 @@ def inscrire_utilisateur(
             status_code=400, detail="Ce pseudo ou cet email est déjà utilisé."
         )
 
-    mot_de_passe_crypte = core.pwd_context.hash(user.mot_de_passe)
+    mot_de_passe_crypte = core.pwd_context.hash(mdp_valide)
     # Sécurité anti-élévation de privilèges : le statut Admin initial n'est accordé
     # que s'il n'existe ENCORE AUCUN administrateur en base.
     nb_admins_existants = (
@@ -110,6 +106,9 @@ def inscrire_utilisateur(
         statut_demande_artiste="en_attente" if demande_art else "aucune",
         lien_reseau_artiste=lien_reseau_propre,
         dedicaces_ouvertes=False,
+        token_version=1,
+        mot_de_passe_defini=True,
+        email_verifie=False,
         date_acceptation_cgu=maintenant,
     )
     db.add(nouvel_utilisateur)
@@ -189,7 +188,7 @@ def connecter_utilisateur(
         .first()
     )
 
-    if not db_user or not core.pwd_context.verify(user.mot_de_passe, db_user.mot_de_passe):
+    if not db_user or not db_user.mot_de_passe_defini or not core.pwd_context.verify(user.mot_de_passe, db_user.mot_de_passe):
         raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect.")
 
     if db_user.en_quarantaine:
@@ -199,16 +198,7 @@ def connecter_utilisateur(
 
     core.synchroniser_statut_premium(db, db_user, commit=True)
 
-    expiration = datetime.now(timezone.utc) + timedelta(minutes=1440)
-    donnees_token = {
-        "sub": str(db_user.id),
-        "pseudo": db_user.pseudo,
-        "est_admin": bool(db_user.est_admin),
-        "est_premium": bool(db_user.est_premium),
-        "est_artiste": bool(db_user.est_artiste),
-        "exp": expiration,
-    }
-    token = jwt.encode(donnees_token, core.SECRET_KEY, algorithm=core.ALGORITHM)
+    token = core.creer_jeton_session(db_user, duree_minutes=1440)
     return {
         "access_token": token,
         "token_type": "bearer",
@@ -223,16 +213,7 @@ def connecter_utilisateur(
 
 def _construire_reponse_session_jwt(db: Session, db_user: models.Utilisateur, nouveau_compte: bool = False):
     core.synchroniser_statut_premium(db, db_user, commit=True)
-    expiration = datetime.now(timezone.utc) + timedelta(minutes=1440)
-    donnees_token = {
-        "sub": str(db_user.id),
-        "pseudo": db_user.pseudo,
-        "est_admin": bool(db_user.est_admin),
-        "est_premium": bool(db_user.est_premium),
-        "est_artiste": bool(db_user.est_artiste),
-        "exp": expiration,
-    }
-    token = jwt.encode(donnees_token, core.SECRET_KEY, algorithm=core.ALGORITHM)
+    token = core.creer_jeton_session(db_user, duree_minutes=1440)
     return {
         "besoin_finalisation": False,
         "nouveau_compte": nouveau_compte,
@@ -321,7 +302,15 @@ def authentifier_avec_google(
                 status_code=403, detail="Ce compte est actuellement en quarantaine."
             )
         if not db_user.google_sub:
+            # Protection anti Pre-Account Takeover : si un compte existait avec cet email
+            # sans vérification préalable, on invalide son mot de passe et ses sessions
+            # afin que seul le véritable propriétaire du compte Google vérifié garde l'accès.
+            if not db_user.email_verifie:
+                db_user.mot_de_passe = core.pwd_context.hash(secrets.token_urlsafe(32))
+                db_user.mot_de_passe_defini = False
+                db_user.token_version = int(db_user.token_version or 1) + 1
             db_user.google_sub = g_sub
+            db_user.email_verifie = True
             db.commit()
         return _construire_reponse_session_jwt(db, db_user, nouveau_compte=False)
 
@@ -391,6 +380,9 @@ def authentifier_avec_google(
         statut_demande_artiste="en_attente" if demande_art else "aucune",
         lien_reseau_artiste=lien_reseau_propre,
         dedicaces_ouvertes=False,
+        token_version=1,
+        mot_de_passe_defini=False,
+        email_verifie=True,
         date_acceptation_cgu=maintenant,
     )
     db.add(nouvel_utilisateur)
@@ -467,6 +459,8 @@ def obtenir_profil(
         "message_dedicaces": utilisateur_actuel.message_dedicaces or "",
         "bibliotheque_publique": bool(utilisateur_actuel.bibliotheque_publique),
         "a_cle_secours": bool(utilisateur_actuel.cle_secours_hash),
+        "compte_google": bool(utilisateur_actuel.google_sub),
+        "mot_de_passe_defini": bool(utilisateur_actuel.mot_de_passe_defini),
         "date_creation": str(utilisateur_actuel.date_creation).split()[0]
         if utilisateur_actuel.date_creation
         else "",
@@ -562,12 +556,19 @@ def obtenir_mon_espace_parrainage(
 
 @router.post("/api/utilisateurs/demander-statut-artiste")
 def demander_statut_artiste(
+    request: Request,
     donnees: schemas.DemandeStatutArtisteRequest,
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
     if utilisateur_actuel.est_invite:
         raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
+    core.verifier_limite_requetes(
+        f"demande_artiste:{utilisateur_actuel.id}",
+        max_essais=5,
+        fenetre_secondes=3600,
+        message_erreur="Trop de demandes envoyées récemment. Patientez avant de modifier votre demande.",
+    )
     if utilisateur_actuel.est_artiste:
         return {
             "statut": "succès",
@@ -606,6 +607,7 @@ def demander_statut_artiste(
 
 @router.post("/api/utilisateurs/supprimer-compte")
 def supprimer_mon_compte(
+    request: Request,
     donnees: schemas.SuppressionCompteRequest,
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
@@ -614,10 +616,30 @@ def supprimer_mon_compte(
         raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
     if utilisateur_actuel.est_admin:
         raise HTTPException(
-            status_code=400, detail="Un compte administrateur ne peut pas être supprimé ici."
+            status_code=400,
+            detail="Un compte administrateur est protégé contre la suppression directe depuis les paramètres.",
         )
-    if not core.pwd_context.verify(donnees.mot_de_passe, utilisateur_actuel.mot_de_passe):
-        raise HTTPException(status_code=401, detail="Mot de passe incorrect.")
+
+    ip_client = core.extraire_ip_client(request)
+    core.verifier_limite_requetes(
+        f"suppr_compte:{ip_client}:{utilisateur_actuel.id}",
+        max_essais=5,
+        fenetre_secondes=900,
+        message_erreur="Trop de tentatives de suppression. Patientez 15 minutes.",
+    )
+
+    if utilisateur_actuel.mot_de_passe_defini:
+        if not donnees.mot_de_passe or not core.pwd_context.verify(
+            donnees.mot_de_passe, utilisateur_actuel.mot_de_passe
+        ):
+            raise HTTPException(status_code=401, detail="Mot de passe incorrect.")
+    else:
+        # Compte connecté uniquement via Google (sans mot de passe local) : confirmation explicite
+        if (donnees.confirmation_texte or "").strip().upper() != "SUPPRIMER":
+            raise HTTPException(
+                status_code=400,
+                detail="Veuillez saisir exactement SUPPRIMER pour confirmer la suppression de votre compte Google.",
+            )
 
     signalement_en_cours = (
         db.query(models.Signalement)
@@ -771,6 +793,10 @@ def supprimer_mon_compte(
         utilisateur_actuel.message_dedicaces = None
         utilisateur_actuel.bibliotheque_publique = False
         utilisateur_actuel.en_quarantaine = True
+        utilisateur_actuel.google_sub = None
+        utilisateur_actuel.cle_secours_hash = None
+        utilisateur_actuel.code_reset_hash = None
+        utilisateur_actuel.token_version = int(utilisateur_actuel.token_version or 1) + 1
     else:
         db.query(models.MessageEchange).filter(
             models.MessageEchange.auteur_id == uid
@@ -786,26 +812,38 @@ def supprimer_mon_compte(
 
 @router.put("/api/utilisateurs/modifier-email")
 def modifier_email(
+    request: Request,
     donnees: schemas.ModifierEmailRequest,
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
     if utilisateur_actuel.est_invite:
         raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
+    if not utilisateur_actuel.mot_de_passe_defini:
+        raise HTTPException(
+            status_code=400,
+            detail="Ce compte utilise Google Sign-In sans mot de passe local. Définissez d'abord un mot de passe via « Mot de passe oublié » ou conservez votre email Google.",
+        )
+
+    ip_client = core.extraire_ip_client(request)
+    core.verifier_limite_requetes(
+        f"modif_email:{ip_client}:{utilisateur_actuel.id}",
+        max_essais=8,
+        fenetre_secondes=900,
+        message_erreur="Trop de tentatives de modification d'email. Patientez 15 minutes.",
+    )
 
     if not core.pwd_context.verify(
         donnees.mot_de_passe_actuel, utilisateur_actuel.mot_de_passe
     ):
         raise HTTPException(status_code=401, detail="Mot de passe actuel incorrect.")
 
-    nouvel_email = donnees.nouvel_email.strip().lower()
-    if not nouvel_email or "@" not in nouvel_email:
-        raise HTTPException(status_code=400, detail="Adresse email invalide.")
+    nouvel_email = core.valider_email_securise(donnees.nouvel_email)
 
     deja_pris = (
         db.query(models.Utilisateur)
         .filter(
-            models.Utilisateur.email == nouvel_email,
+            func.lower(models.Utilisateur.email) == nouvel_email,
             models.Utilisateur.id != utilisateur_actuel.id,
         )
         .first()
@@ -817,6 +855,7 @@ def modifier_email(
         )
 
     utilisateur_actuel.email = nouvel_email
+    utilisateur_actuel.email_verifie = False
     db.commit()
     return {
         "statut": "succès",
@@ -827,39 +866,62 @@ def modifier_email(
 
 @router.put("/api/utilisateurs/modifier-mot-de-passe")
 def modifier_mot_de_passe(
+    request: Request,
     donnees: schemas.ModifierMotDePasseRequest,
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
     if utilisateur_actuel.est_invite:
         raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
+    if not utilisateur_actuel.mot_de_passe_defini:
+        raise HTTPException(
+            status_code=400,
+            detail="Votre compte est géré via Google Sign-In sans mot de passe local.",
+        )
+
+    ip_client = core.extraire_ip_client(request)
+    core.verifier_limite_requetes(
+        f"modif_mdp:{ip_client}:{utilisateur_actuel.id}",
+        max_essais=8,
+        fenetre_secondes=900,
+        message_erreur="Trop de tentatives de changement de mot de passe. Patientez 15 minutes.",
+    )
 
     if not core.pwd_context.verify(
         donnees.mot_de_passe_actuel, utilisateur_actuel.mot_de_passe
     ):
         raise HTTPException(status_code=401, detail="Mot de passe actuel incorrect.")
 
-    if len(donnees.nouveau_mot_de_passe) < 6:
-        raise HTTPException(
-            status_code=400,
-            detail="Le nouveau mot de passe doit contenir au moins 6 caractères.",
-        )
+    nouveau_mdp_valide = core.valider_mot_de_passe_nouveau(donnees.nouveau_mot_de_passe)
 
-    utilisateur_actuel.mot_de_passe = core.pwd_context.hash(donnees.nouveau_mot_de_passe)
+    utilisateur_actuel.mot_de_passe = core.pwd_context.hash(nouveau_mdp_valide)
+    utilisateur_actuel.mot_de_passe_defini = True
+    # Révocation immédiate de tous les anciens JWT sur les autres appareils
+    utilisateur_actuel.token_version = int(utilisateur_actuel.token_version or 1) + 1
     db.commit()
+
+    nouveau_token = core.creer_jeton_session(utilisateur_actuel, duree_minutes=1440)
     return {
         "statut": "succès",
-        "message": "Votre mot de passe a été modifié avec succès.",
+        "access_token": nouveau_token,
+        "message": "Votre mot de passe a été modifié et les autres sessions ont été déconnectées.",
     }
 
 
 @router.post("/api/utilisateurs/cle-secours/generer")
 def generer_cle_secours(
+    request: Request,
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
     if utilisateur_actuel.est_invite:
         raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
+    core.verifier_limite_requetes(
+        f"cle_secours:{utilisateur_actuel.id}",
+        max_essais=5,
+        fenetre_secondes=900,
+        message_erreur="Trop de générations de clé récentes. Patientez quelques minutes.",
+    )
 
     alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     bloc1 = "".join(secrets.choice(alphabet) for _ in range(4))
@@ -895,24 +957,17 @@ def demander_reset_mot_de_passe(
         .first()
     )
 
-    if user and not user.est_invite:
+    if user and not user.est_invite and not user.en_quarantaine:
         code_6_chiffres = "".join(secrets.choice(string.digits) for _ in range(6))
         user.code_reset_hash = core.pwd_context.hash(code_6_chiffres)
         user.expiration_reset = datetime.now(timezone.utc) + timedelta(minutes=15)
+        user.reset_tentatives_echouees = 0
         db.commit()
-        envoye_smtp = core.envoyer_email_reset_si_configure(
+        core.envoyer_email_reset_si_configure(
             user.email, user.pseudo, code_6_chiffres
         )
-        return {
-            "statut": "succès",
-            "mode_envoi": "email" if envoye_smtp else "console_serveur",
-            "message": (
-                "Un code à 6 chiffres a été envoyé sur votre adresse email."
-                if envoye_smtp
-                else "Code de sécurité généré (valable 15 min). En mode local sans SMTP, consultez le terminal FastAPI."
-            ),
-        }
 
+    # Réponse strictement identique que le compte existe ou non (anti-énumération d'emails)
     return {
         "statut": "succès",
         "mode_envoi": "neutre",
@@ -934,11 +989,7 @@ def confirmer_reset_par_code(
         fenetre_secondes=900,
         message_erreur="Trop de tentatives sur ce code. Demandez un nouveau code dans 15 minutes.",
     )
-    if len(donnees.nouveau_mot_de_passe or "") < 6 or len(donnees.nouveau_mot_de_passe or "") > 128:
-        raise HTTPException(
-            status_code=400,
-            detail="Le nouveau mot de passe doit contenir entre 6 et 128 caractères.",
-        )
+    nouveau_mdp_valide = core.valider_mot_de_passe_nouveau(donnees.nouveau_mot_de_passe)
 
     user = (
         db.query(models.Utilisateur)
@@ -953,17 +1004,36 @@ def confirmer_reset_par_code(
 
     exp_utc = core.normaliser_utc(user.expiration_reset)
     if not exp_utc or datetime.now(timezone.utc) > exp_utc:
+        user.code_reset_hash = None
+        user.expiration_reset = None
+        user.reset_tentatives_echouees = 0
+        db.commit()
         raise HTTPException(
             status_code=400,
             detail="Ce code a expiré (validité 15 minutes). Demandez-en un nouveau.",
         )
 
     if not core.pwd_context.verify(donnees.code.strip(), user.code_reset_hash):
+        # Verrouillage par compte (indépendant de l'IP) : après 5 essais ratés, le code est détruit
+        user.reset_tentatives_echouees = int(user.reset_tentatives_echouees or 0) + 1
+        if user.reset_tentatives_echouees >= 5:
+            user.code_reset_hash = None
+            user.expiration_reset = None
+            user.reset_tentatives_echouees = 0
+            db.commit()
+            raise HTTPException(
+                status_code=400,
+                detail="Code invalidé après trop de tentatives erronées. Veuillez demander un nouveau code.",
+            )
+        db.commit()
         raise HTTPException(status_code=400, detail="Code à 6 chiffres incorrect.")
 
-    user.mot_de_passe = core.pwd_context.hash(donnees.nouveau_mot_de_passe)
+    user.mot_de_passe = core.pwd_context.hash(nouveau_mdp_valide)
+    user.mot_de_passe_defini = True
     user.code_reset_hash = None
     user.expiration_reset = None
+    user.reset_tentatives_echouees = 0
+    user.token_version = int(user.token_version or 1) + 1
     db.commit()
     return {"statut": "succès", "message": "Mot de passe réinitialisé avec succès."}
 
@@ -982,11 +1052,7 @@ def confirmer_reset_par_cle_secours(
         fenetre_secondes=900,
         message_erreur="Trop de tentatives sur la clé de secours. Patientez 15 minutes.",
     )
-    if len(donnees.nouveau_mot_de_passe or "") < 6 or len(donnees.nouveau_mot_de_passe or "") > 128:
-        raise HTTPException(
-            status_code=400,
-            detail="Le nouveau mot de passe doit contenir entre 6 et 128 caractères.",
-        )
+    nouveau_mdp_valide = core.valider_mot_de_passe_nouveau(donnees.nouveau_mot_de_passe)
 
     user = (
         db.query(models.Utilisateur)
@@ -1004,13 +1070,25 @@ def confirmer_reset_par_cle_secours(
             status_code=400, detail="Email ou Clé de Secours DJ invalide."
         )
 
-    user.mot_de_passe = core.pwd_context.hash(donnees.nouveau_mot_de_passe)
+    user.mot_de_passe = core.pwd_context.hash(nouveau_mdp_valide)
+    user.mot_de_passe_defini = True
     user.code_reset_hash = None
     user.expiration_reset = None
+    user.reset_tentatives_echouees = 0
+    # Usage unique : la clé de secours est révoquée après utilisation + toutes les sessions sont invalidées
+    user.cle_secours_hash = None
+    user.token_version = int(user.token_version or 1) + 1
+    core.creer_notification(
+        db=db,
+        utilisateur_id=user.id,
+        titre="Clé de Secours utilisée",
+        message="Votre mot de passe a été réinitialisé via votre Clé de Secours DJ. Par sécurité, cette clé a été désactivée : pensez à en générer une nouvelle dans vos paramètres.",
+        lien="/parametres",
+    )
     db.commit()
     return {
         "statut": "succès",
-        "message": "Mot de passe réinitialisé via votre Clé de Secours.",
+        "message": "Mot de passe réinitialisé via votre Clé de Secours (pensez à en régénérer une nouvelle dans vos paramètres).",
     }
 
 
@@ -1023,11 +1101,11 @@ def creer_session_invite(request: Request, db: Session = Depends(get_db)):
         fenetre_secondes=900,
         message_erreur="Trop de sessions invitées ouvertes récemment. Réessayez dans quelques minutes.",
     )
-    pseudo_invite = "Invité"
+    pseudo_invite = ""
     email_invite = ""
     for _ in range(10):
         suffixe = "".join(secrets.choice(string.digits) for _ in range(4))
-        sel = "".join(secrets.choice(string.ascii_lowercase) for _ in range(4))
+        sel = "".join(secrets.choice(string.ascii_lowercase) for _ in range(6))
         pseudo_candidat = f"Invité_{suffixe}"
         existe = (
             db.query(models.Utilisateur)
@@ -1039,7 +1117,12 @@ def creer_session_invite(request: Request, db: Session = Depends(get_db)):
             email_invite = f"invite_{suffixe}_{sel}@invite.local"
             break
 
-    mot_de_passe_crypte = core.pwd_context.hash(os.urandom(16).hex())
+    if not pseudo_invite:
+        aleat = uuid.uuid4().hex[:8]
+        pseudo_invite = f"Invité_{aleat}"
+        email_invite = f"invite_{aleat}@invite.local"
+
+    mot_de_passe_crypte = core.pwd_context.hash(secrets.token_urlsafe(24))
     invite_user = models.Utilisateur(
         pseudo=pseudo_invite,
         email=email_invite,
@@ -1048,21 +1131,15 @@ def creer_session_invite(request: Request, db: Session = Depends(get_db)):
         est_invite=True,
         est_premium=False,
         bibliotheque_publique=False,
+        token_version=1,
+        mot_de_passe_defini=False,
+        email_verifie=False,
     )
     db.add(invite_user)
     db.commit()
     db.refresh(invite_user)
 
-    expiration = datetime.now(timezone.utc) + timedelta(minutes=1440)
-    donnees_token = {
-        "sub": str(invite_user.id),
-        "pseudo": invite_user.pseudo,
-        "est_admin": False,
-        "est_invite": True,
-        "est_premium": False,
-        "exp": expiration,
-    }
-    token = jwt.encode(donnees_token, core.SECRET_KEY, algorithm=core.ALGORITHM)
+    token = core.creer_jeton_session(invite_user, duree_minutes=1440)
     return {
         "access_token": token,
         "token_type": "bearer",
@@ -1070,6 +1147,64 @@ def creer_session_invite(request: Request, db: Session = Depends(get_db)):
         "est_invite": True,
         "est_premium": False,
     }
+
+
+@router.post("/api/media/token")
+def generer_jeton_media_ephemere(
+    donnees: schemas.MediaTokenRequest,
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    """
+    Émet un jeton média éphémère (valable 5–15 min, strictement limité à une seule ressource audio)
+    pour alimenter `<audio src="...?mt=...">` sans jamais exposer le JWT de session/Admin dans l'URL.
+    """
+    scope = (donnees.scope or "").strip()
+    rid = (donnees.resource_id or "").strip()
+    if not rid or len(rid) > 64:
+        raise HTTPException(status_code=400, detail="Identifiant média invalide.")
+
+    if scope == "biblio":
+        try:
+            pid = int(rid)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Identifiant de piste invalide.")
+        if not storage.resoudre_possession_dj(db, utilisateur_actuel.id, pid):
+            raise HTTPException(status_code=403, detail="Accès refusé à cette piste.")
+        return {"media_token": core.creer_jeton_media(utilisateur_actuel, "biblio", str(pid), ttl_seconds=900)}
+
+    if scope == "echange":
+        if ":" not in rid:
+            raise HTTPException(status_code=400, detail="Identifiant d'échange invalide.")
+        code_ech, _ = rid.split(":", 1)
+        ech = db.query(models.Echange).filter(models.Echange.code == code_ech).first()
+        if not ech or utilisateur_actuel.id not in (ech.createur_id, ech.invite_id):
+            raise HTTPException(status_code=403, detail="Accès refusé à cette salle.")
+        return {"media_token": core.creer_jeton_media(utilisateur_actuel, "echange", rid, ttl_seconds=600)}
+
+    if scope == "proposition":
+        try:
+            prop_id = int(rid)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Identifiant de proposition invalide.")
+        prop = db.query(models.PropositionQuete).filter(models.PropositionQuete.id == prop_id).first()
+        if not prop:
+            raise HTTPException(status_code=404, detail="Proposition introuvable.")
+        annonce = db.query(models.Quete).filter(models.Quete.id == prop.quete_id).first()
+        if not annonce or annonce.createur_id != utilisateur_actuel.id:
+            raise HTTPException(status_code=403, detail="Accès refusé à cette proposition.")
+        return {"media_token": core.creer_jeton_media(utilisateur_actuel, "proposition", str(prop_id), ttl_seconds=600)}
+
+    if scope == "admin_piste":
+        if utilisateur_actuel.est_invite or not utilisateur_actuel.est_admin:
+            raise HTTPException(status_code=403, detail="Accès réservé aux administrateurs.")
+        try:
+            fid = int(rid)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Identifiant de fichier invalide.")
+        return {"media_token": core.creer_jeton_media(utilisateur_actuel, "admin_piste", str(fid), ttl_seconds=300)}
+
+    raise HTTPException(status_code=400, detail="Portée média non reconnue.")
 
 
 # ==========================================

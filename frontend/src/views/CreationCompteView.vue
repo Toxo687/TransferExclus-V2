@@ -50,8 +50,8 @@ const inscrireUtilisateur = async () => {
         return
     }
 
-    if (motDePasse.value.length < 6) {
-        errorMessage.value = "Le mot de passe doit contenir au moins 6 caractères."
+    if (motDePasse.value.length < 8) {
+        errorMessage.value = "Le mot de passe doit contenir au moins 8 caractères."
         showToast(errorMessage.value, 'warning')
         return
     }

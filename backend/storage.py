@@ -175,14 +175,21 @@ def calculer_sha256_disque(chemin_fichier: str) -> str:
 
 def obtenir_duree_audio_ffmpeg(chemin_fichier: str) -> float:
     try:
-        proc = subprocess.run(
-            ["ffmpeg", "-i", os.path.abspath(chemin_fichier)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="ignore",
-            timeout=15,
-        )
+        with core.FFMPEG_SEMAPHORE:
+            proc = subprocess.run(
+                [
+                    "ffmpeg",
+                    "-protocol_whitelist",
+                    "file,pipe",
+                    "-i",
+                    os.path.abspath(chemin_fichier),
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="ignore",
+                timeout=15,
+            )
         match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", proc.stderr or "")
         if match:
             heures = int(match.group(1))
@@ -206,27 +213,30 @@ def generer_extrait_20s_fichier(chemin_source: str, chemin_preview: str) -> str:
 
     def executer_decoupe(seconde_debut: int) -> bool:
         try:
-            subprocess.run(
-                [
-                    "ffmpeg",
-                    "-y",
-                    "-ss",
-                    str(seconde_debut),
-                    "-t",
-                    "20",
-                    "-i",
-                    os.path.abspath(chemin_source),
-                    "-vn",
-                    "-acodec",
-                    "libmp3lame",
-                    "-b:a",
-                    "128k",
-                    os.path.abspath(chemin_preview),
-                ],
-                capture_output=True,
-                timeout=60,
-                check=False,
-            )
+            with core.FFMPEG_SEMAPHORE:
+                subprocess.run(
+                    [
+                        "ffmpeg",
+                        "-y",
+                        "-protocol_whitelist",
+                        "file,pipe",
+                        "-ss",
+                        str(seconde_debut),
+                        "-t",
+                        "20",
+                        "-i",
+                        os.path.abspath(chemin_source),
+                        "-vn",
+                        "-acodec",
+                        "libmp3lame",
+                        "-b:a",
+                        "128k",
+                        os.path.abspath(chemin_preview),
+                    ],
+                    capture_output=True,
+                    timeout=60,
+                    check=False,
+                )
             return os.path.exists(chemin_preview) and os.path.getsize(chemin_preview) > 1024
         except FileNotFoundError:
             raise HTTPException(
@@ -386,7 +396,13 @@ def enregistrer_dans_coffre_fort_sha256(
                 os.remove(chemin_temp)
             except Exception:
                 pass
-        if id_certification and existant.artiste_certifie_id is None:
+        # Sécurité : un artiste ne s'approprie pas automatiquement la certification d'un fichier
+        # déjà uploadé auparavant par un autre DJ (uniquement s'il en est le premier uploadeur).
+        if (
+            id_certification
+            and existant.artiste_certifie_id is None
+            and existant.premier_uploadeur_id == uploadeur_id
+        ):
             existant.artiste_certifie_id = id_certification
             db.flush()
         obtenir_ou_creer_extrait_20s(existant)
@@ -450,6 +466,7 @@ def lier_fichier_a_bibliotheque_dj(
     utilisateur_id: int,
     fichier_audio: models.FichierAudio,
     visibilite: str = "publique_echangeable",
+    nom_personnalise: Optional[str] = None,
 ) -> Tuple[models.EntreeBibliotheque, bool]:
     deja = (
         db.query(models.EntreeBibliotheque)
@@ -472,7 +489,7 @@ def lier_fichier_a_bibliotheque_dj(
     nouvelle_entree = models.EntreeBibliotheque(
         utilisateur_id=utilisateur_id,
         fichier_id=fichier_audio.id,
-        nom_affiche=fichier_audio.nom_original,
+        nom_affiche=(nom_personnalise or fichier_audio.nom_original)[:255],
         est_public=est_pub,
         echange_autorise=ech_aut,
         visibilite=vis_propre,

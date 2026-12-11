@@ -12,7 +12,7 @@ const choisirTheme = (mode) => {
 }
 
 const router = useRouter()
-const token = localStorage.getItem('token')
+let token = localStorage.getItem('token')
 
 const isLoading = ref(true)
 const profil = ref({
@@ -23,7 +23,9 @@ const profil = ref({
     est_artiste: false,
     statut_demande_artiste: 'aucune',
     lien_reseau_artiste: '',
-    a_cle_secours: false
+    a_cle_secours: false,
+    compte_google: false,
+    mot_de_passe_defini: true
 })
 
 const nouvelEmail = ref('')
@@ -42,6 +44,7 @@ const lienReseauDemande = ref('')
 const isSendingDemandeArtiste = ref(false)
 
 const mdpSuppression = ref('')
+const confirmationSuppression = ref('')
 const isDeletingAccount = ref(false)
 
 const chargerProfil = async () => {
@@ -107,8 +110,8 @@ const enregistrerMotDePasse = async () => {
         showToast("Les nouveaux mots de passe ne correspondent pas.", 'warning')
         return
     }
-    if (nouveauMdp.value.length < 6) {
-        showToast("Le nouveau mot de passe doit contenir au moins 6 caractères.", 'warning')
+    if (nouveauMdp.value.length < 8) {
+        showToast("Le nouveau mot de passe doit contenir au moins 8 caractères.", 'warning')
         return
     }
 
@@ -129,10 +132,14 @@ const enregistrerMotDePasse = async () => {
         if (!res.ok) {
             showToast(data.detail || "Erreur lors du changement de mot de passe.", 'error')
         } else {
+            if (data.access_token) {
+                localStorage.setItem('token', data.access_token)
+                token = data.access_token
+            }
             mdpActuel.value = ''
             nouveauMdp.value = ''
             confirmMdp.value = ''
-            showToast("Mot de passe modifié avec succès.", 'success')
+            showToast(data.message || "Mot de passe modifié avec succès.", 'success')
         }
     } catch (e) {
         showToast("Impossible de joindre le serveur.", 'error')
@@ -198,10 +205,19 @@ const envoyerDemandeArtiste = async () => {
 }
 
 const supprimerMonCompte = async () => {
-    if (!mdpSuppression.value) return
+    if (profil.value.est_admin) return
+    if (profil.value.mot_de_passe_defini) {
+        if (!mdpSuppression.value) return
+    } else {
+        if (confirmationSuppression.value.trim().toUpperCase() !== 'SUPPRIMER') {
+            showToast("Tapez exactement SUPPRIMER pour confirmer la suppression.", 'warning')
+            return
+        }
+    }
+
     const ok = await askConfirm({
         title: 'Supprimer définitivement votre compte ?',
-        message: "Votre bibliothèque, vos liens actifs et vos données personnelles seront supprimés de façon irréversible.",
+        message: "Votre bibliothèque, vos dossiers, vos amis, vos liens actifs et vos données personnelles seront supprimés de façon irréversible.",
         confirmText: 'Supprimer mon compte',
         danger: true
     })
@@ -209,13 +225,17 @@ const supprimerMonCompte = async () => {
 
     isDeletingAccount.value = true
     try {
+        const payload = profil.value.mot_de_passe_defini
+            ? { mot_de_passe: mdpSuppression.value }
+            : { confirmation_texte: confirmationSuppression.value.trim() }
+
         const res = await fetch('/api/utilisateurs/supprimer-compte', {
             method: 'POST',
             headers: {
                 'Authorization': `Bearer ${token}`,
                 'Content-Type': 'application/json'
             },
-            body: JSON.stringify({ mot_de_passe: mdpSuppression.value })
+            body: JSON.stringify(payload)
         })
         const data = await res.json().catch(() => ({}))
         if (!res.ok) {
@@ -224,6 +244,8 @@ const supprimerMonCompte = async () => {
         }
         localStorage.removeItem('token')
         localStorage.removeItem('pseudo')
+        sessionStorage.removeItem('guest_token')
+        sessionStorage.removeItem('guest_pseudo')
         showToast(data.message || "Votre compte a été supprimé.", 'info', 4500)
         router.push('/')
     } catch (e) {
@@ -358,19 +380,24 @@ onMounted(() => {
                         </div>
                         <h2>Mot de passe</h2>
                     </div>
-                    <p style="margin-bottom: 22px;">
-                        Choisissez un mot de passe robuste d'au moins 6 caractères.
-                    </p>
+                    <template v-if="profil.mot_de_passe_defini">
+                        <p style="margin-bottom: 22px;">
+                            Choisissez un mot de passe robuste d'au moins 8 caractères (déconnecte automatiquement les autres sessions).
+                        </p>
 
-                    <form @submit.prevent="enregistrerMotDePasse" style="display: flex; flex-direction: column; gap: 14px;">
-                        <input v-model="mdpActuel" type="password" placeholder="Mot de passe actuel" class="input-field green-focus" required>
-                        <input v-model="nouveauMdp" type="password" placeholder="Nouveau mot de passe" class="input-field green-focus" required>
-                        <input v-model="confirmMdp" type="password" placeholder="Confirmez le nouveau mot de passe" class="input-field green-focus" required>
-                        <button type="submit" class="btn btn-green" :disabled="isSavingMdp">
-                            <UiIcon name="check" :size="16" />
-                            <span>{{ isSavingMdp ? 'Enregistrement...' : 'Changer mon mot de passe' }}</span>
-                        </button>
-                    </form>
+                        <form @submit.prevent="enregistrerMotDePasse" style="display: flex; flex-direction: column; gap: 14px;">
+                            <input v-model="mdpActuel" type="password" placeholder="Mot de passe actuel" class="input-field green-focus" required>
+                            <input v-model="nouveauMdp" type="password" placeholder="Nouveau mot de passe (8 caractères min.)" class="input-field green-focus" required>
+                            <input v-model="confirmMdp" type="password" placeholder="Confirmez le nouveau mot de passe" class="input-field green-focus" required>
+                            <button type="submit" class="btn btn-green" :disabled="isSavingMdp">
+                                <UiIcon name="check" :size="16" />
+                                <span>{{ isSavingMdp ? 'Enregistrement...' : 'Changer mon mot de passe' }}</span>
+                            </button>
+                        </form>
+                    </template>
+                    <p v-else style="margin-bottom: 0; color: var(--text-secondary); font-size: 0.9rem; line-height: 1.55;">
+                        Votre connexion est gérée directement par <strong>Google Sign-In</strong> (aucun mot de passe local stocké sur TransferExclus).
+                    </p>
                 </div>
             </main>
 
@@ -488,7 +515,7 @@ onMounted(() => {
             </section>
 
             <!-- SUPPRESSION DU COMPTE & DES DONNÉES (RGPD) -->
-            <section v-if="!profil.est_admin" class="card" style="max-width: 1060px; width: 100%; margin: 28px auto 0 auto; border-color: var(--accent-danger-border);">
+            <section class="card" style="max-width: 1060px; width: 100%; margin: 28px auto 0 auto; border-color: var(--accent-danger-border);">
                 <div class="card-title">
                     <div class="icon icon-danger">
                         <UiIcon name="trash" :size="19" />
@@ -496,9 +523,15 @@ onMounted(() => {
                     <h2>Supprimer mon compte et mes données</h2>
                 </div>
                 <p style="margin-bottom: 18px;">
-                    Conformément à notre Politique de confidentialité, vous pouvez effacer votre compte, votre bibliothèque et vos liens actifs à tout moment. Les fichiers audio dont vous étiez l'unique détenteur seront également supprimés du disque serveur.
+                    Conformément à notre Politique de confidentialité, vous pouvez effacer votre compte, votre bibliothèque, vos dossiers et vos liens actifs à tout moment. Les fichiers audio dont vous étiez l'unique détenteur seront également supprimés du disque serveur.
                 </p>
-                <form @submit.prevent="supprimerMonCompte" style="display: flex; gap: 12px; flex-wrap: wrap;">
+
+                <div v-if="profil.est_admin" style="padding: 13px 15px; border-radius: 12px; background: var(--accent-mango-soft); border: 1px solid var(--accent-mango-border); color: var(--accent-mango-ink); font-size: 0.86rem; font-weight: 600; display: flex; align-items: center; gap: 9px;">
+                    <UiIcon name="shield" :size="16" />
+                    <span>Protection administrateur active : un compte administrateur ne peut pas être supprimé depuis les paramètres afin d'éviter la perte d'accès à l'administration.</span>
+                </div>
+
+                <form v-else-if="profil.mot_de_passe_defini" @submit.prevent="supprimerMonCompte" style="display: flex; gap: 12px; flex-wrap: wrap;">
                     <input
                         v-model="mdpSuppression"
                         type="password"
@@ -511,6 +544,30 @@ onMounted(() => {
                         <UiIcon name="trash" :size="15" />
                         <span>{{ isDeletingAccount ? 'Suppression...' : 'Supprimer définitivement mon compte' }}</span>
                     </button>
+                </form>
+
+                <form v-else @submit.prevent="supprimerMonCompte" style="display: flex; flex-direction: column; gap: 12px;">
+                    <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary);">
+                        Votre compte est connecté via Google (sans mot de passe local). Tapez <strong class="mono" style="color: var(--accent-danger-ink);">SUPPRIMER</strong> ci-dessous pour confirmer l'effacement définitif.
+                    </p>
+                    <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                        <input
+                            v-model="confirmationSuppression"
+                            type="text"
+                            placeholder="Tapez SUPPRIMER pour confirmer"
+                            class="input-field"
+                            style="flex: 1; min-width: 240px;"
+                            required
+                        >
+                        <button
+                            type="submit"
+                            class="btn btn-danger-soft"
+                            :disabled="isDeletingAccount || confirmationSuppression.trim().toUpperCase() !== 'SUPPRIMER'"
+                        >
+                            <UiIcon name="trash" :size="15" />
+                            <span>{{ isDeletingAccount ? 'Suppression...' : 'Supprimer définitivement mon compte' }}</span>
+                        </button>
+                    </div>
                 </form>
             </section>
         </template>

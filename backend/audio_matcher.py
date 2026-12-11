@@ -60,11 +60,13 @@ def resoudre_url_et_id_tiktok(url_brute: str) -> Tuple[str, Optional[str]]:
         return url, vid_id
 
     # Résolution sécurisée anti-SSRF des liens courts (vm.tiktok.com / vt.tiktok.com)
+    # Vérifie l'IP publique sur l'hôte initial ET à chaque redirection HTTP.
     try:
         import core as _core_sec
         hote_cible = (urllib.parse.urlparse(url).hostname or "").lower()
         if not _core_sec.est_hote_public_sur(hote_cible):
             raise ValueError("Hôte non autorisé.")
+        opener = urllib.request.build_opener(_core_sec.NoPrivateRedirectHandler())
         req = urllib.request.Request(
             url,
             headers={
@@ -74,7 +76,7 @@ def resoudre_url_et_id_tiktok(url_brute: str) -> Tuple[str, Optional[str]]:
                 )
             }
         )
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with opener.open(req, timeout=10) as resp:
             url_finale = resp.geturl()
             if est_url_tiktok_valide(url_finale):
                 vid_id = extraire_id_depuis_texte_url(url_finale)
@@ -92,9 +94,11 @@ def resoudre_url_et_id_tiktok(url_brute: str) -> Tuple[str, Optional[str]]:
 
 def decoder_audio_pcm_mono(chemin_audio: str, max_secondes: int = 420) -> np.ndarray:
     """Décode n'importe quel fichier audio en PCM mono float32 à 11025 Hz via FFmpeg."""
+    import core as _core_sec
     cmd = [
         "ffmpeg",
         "-v", "error",
+        "-protocol_whitelist", "file,pipe",
         "-t", str(max_secondes),
         "-i", os.path.abspath(chemin_audio),
         "-vn",
@@ -103,7 +107,8 @@ def decoder_audio_pcm_mono(chemin_audio: str, max_secondes: int = 420) -> np.nda
         "-f", "s16le",
         "-"
     ]
-    proc = subprocess.run(cmd, capture_output=True, timeout=60, check=False)
+    with _core_sec.FFMPEG_SEMAPHORE:
+        proc = subprocess.run(cmd, capture_output=True, timeout=60, check=False)
     if proc.returncode != 0 or len(proc.stdout) < SAMPLE_RATE * 2:
         raise ValueError("Fichier audio illisible, vide ou trop court.")
 
@@ -256,6 +261,7 @@ def extraire_et_sauvegarder_signature_tiktok(
             "no_warnings": True,
             "socket_timeout": 15,
             "max_filesize": 30 * 1024 * 1024,
+            "allowed_extractors": ["TikTok", "TikTokUser", "TikTokSound", "TikTokEffect", "TikTokVM"],
         }
 
         try:
