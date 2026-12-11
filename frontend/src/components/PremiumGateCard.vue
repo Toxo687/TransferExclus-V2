@@ -8,7 +8,7 @@ import UiIcon from './UiIcon.vue'
 const props = defineProps({
     title: {
         type: String,
-        default: 'Fonctionnalité TransferExclus Premium'
+        default: 'Fonctionnalité TrackDeck Premium'
     },
     description: {
         type: String,
@@ -75,8 +75,8 @@ const partagerMonLien = async () => {
     }
     try {
         await navigator.share({
-            title: 'TransferExclus — Échange sécurisé de dubplates & exclus',
-            text: "Rejoins-moi sur TransferExclus pour échanger nos sons en toute sécurité (extrait 20s avant validation) :",
+            title: 'TrackDeck — Échange sécurisé de dubplates & exclus',
+            text: "Rejoins-moi sur TrackDeck pour échanger nos sons en toute sécurité (extrait 20s avant validation) :",
             url: lienParrainage.value
         })
     } catch (e) {

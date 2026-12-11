@@ -188,7 +188,7 @@ onMounted(() => {
         <div class="top-nav-row" style="max-width: 680px;">
             <RouterLink to="/" class="back-link">
                 <UiIcon name="arrow-left" :size="16" />
-                <span>Accueil TransferExclus</span>
+                <span>Accueil TrackDeck</span>
             </RouterLink>
         </div>
 
@@ -309,7 +309,18 @@ onMounted(() => {
 
                     <!-- BOUTONS DE RÉCUPÉRATION -->
                     <div style="display: flex; flex-direction: column; gap: 12px; max-width: 420px; margin: 0 auto;">
+                        <div
+                            v-if="livraison.verrouille_par_artiste"
+                            style="background: var(--accent-mango-soft); border: 1px solid var(--accent-mango-border); color: var(--accent-mango-ink); border-radius: 13px; padding: 13px 15px; font-size: 0.84rem; line-height: 1.45; text-align: left; display: flex; align-items: flex-start; gap: 9px;"
+                        >
+                            <UiIcon name="lock" :size="16" style="flex-shrink: 0; margin-top: 2px;" />
+                            <span>
+                                <strong>Mode Écoute seule activé par l'artiste :</strong> ajoutez ce titre à votre bibliothèque pour l'écouter intégralement dans le lecteur. Le téléchargement et les échanges seront disponibles dès que l'artiste le déverrouillera.
+                            </span>
+                        </div>
+
                         <button
+                            v-else
                             type="button"
                             @click="telechargerMaster"
                             class="btn btn-green"
@@ -328,13 +339,19 @@ onMounted(() => {
                             style="width: 100%; padding: 13px 22px !important;"
                             :disabled="isClaiming"
                         >
-                            <UiIcon name="lock" :size="16" />
-                            <span>{{ isClaiming ? 'Sauvegarde...' : 'Ranger en privé dans ma bibliothèque' }}</span>
+                            <UiIcon :name="livraison.verrouille_par_artiste ? 'headphones' : 'lock'" :size="16" />
+                            <span>
+                                {{
+                                    isClaiming
+                                        ? 'Ajout en cours...'
+                                        : (livraison.verrouille_par_artiste ? 'Ajouter et écouter dans ma bibliothèque' : 'Ajouter à ma bibliothèque')
+                                }}
+                            </span>
                         </button>
 
                         <div v-else style="margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--border-subtle);">
                             <p style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 12px;">
-                                Vous préférez conserver ce morceau en mode <strong>Privé</strong> dans votre coffre TransferExclus avec son tampon officiel ?
+                                Vous préférez conserver ce morceau en mode <strong>Privé</strong> dans votre bibliothèque TrackDeck avec son tampon officiel ?
                             </p>
                             <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
                                 <RouterLink :to="`/creation-compte?livraison=${encodeURIComponent(codeLivraison)}`" class="btn btn-yellow" style="padding: 10px 16px !important; font-size: 0.84rem !important;">

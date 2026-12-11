@@ -59,6 +59,7 @@ router = APIRouter()
 
 @router.post("/api/transferts/creer", response_model=schemas.TransfertResponse)
 def creer_transfert(
+    request: Request,
     donnees: schemas.TransfertCreate,
     utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
     db: Session = Depends(get_db)
@@ -67,6 +68,12 @@ def creer_transfert(
     if not resolu:
         raise HTTPException(status_code=404, detail="Piste introuvable dans votre bibliothèque.")
     _, fichier_audio = resolu
+
+    if core.est_verrouille_pour_utilisateur(fichier_audio, utilisateur_actuel):
+        raise HTTPException(
+            status_code=403,
+            detail="Ce morceau est verrouillé en mode Écoute seule par l'artiste : impossible de créer un lien de transfert.",
+        )
 
     date_exp = None
     if donnees.duree_heures is not None and donnees.duree_heures > 0:
@@ -100,6 +107,17 @@ def creer_transfert(
         if fichier_audio.artiste_certifie_id == utilisateur_actuel.id:
             fichier_audio.nb_livraisons_initiales = (fichier_audio.nb_livraisons_initiales or 0) + 1
 
+    core.enregistrer_log(
+        db=db,
+        categorie="transfert",
+        action="transfert_cree",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        ressource_type="transfert",
+        ressource_id=code_unique,
+        contenu=fichier_audio.nom_original,
+        metadonnees={"max_telechargements": max_dl, "duree_heures": donnees.duree_heures},
+    )
     db.commit()
     db.refresh(nouveau_transfert)
     return nouveau_transfert
@@ -178,11 +196,98 @@ def obtenir_transfert(code: str, request: Request, db: Session = Depends(get_db)
         "createur_dedicaces_ouvertes": bool(createur and createur.dedicaces_ouvertes),
         "createur_message_dedicaces": (createur.message_dedicaces or "") if createur else "",
         "nom_fichier": fich.nom_original,
+        "taille_mo": round((fich.taille_octets or 0) / (1024 * 1024), 2),
         "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, fich),
+        "verrouille_par_artiste": bool(fich.verrouille_par_artiste),
         "telechargements": transfert.telechargements,
         "max_telechargements": transfert.max_telechargements,
         "date_expiration": formater_date_expiration(transfert.date_expiration),
         "date_creation": str(transfert.date_creation).split()[0] if transfert.date_creation else "Récente"
+    }
+
+
+@router.post("/api/transferts/{code}/reclamer")
+def reclamer_transfert_dans_bibliotheque(
+    code: str,
+    request: Request,
+    utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    if utilisateur_actuel.est_invite:
+        raise HTTPException(
+            status_code=403,
+            detail="Créez un compte gratuit ou connectez-vous pour enregistrer ce morceau dans votre bibliothèque.",
+        )
+
+    transfert = (
+        db.query(models.Transfert)
+        .filter(models.Transfert.code == code)
+        .with_for_update()
+        .first()
+    )
+    if not transfert:
+        raise HTTPException(status_code=404, detail="Ce transfert n'existe pas ou a été supprimé.")
+
+    motif_exp = verifier_expiration_transfert(transfert)
+    if motif_exp:
+        raise HTTPException(status_code=410, detail=motif_exp)
+
+    fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == transfert.piste_id).first()
+    if not fich or not os.path.exists(fich.chemin_disque):
+        raise HTTPException(status_code=404, detail="Le fichier audio n'est plus disponible sur le serveur.")
+
+    deja_possede = (
+        db.query(models.EntreeBibliotheque)
+        .filter(
+            models.EntreeBibliotheque.utilisateur_id == utilisateur_actuel.id,
+            models.EntreeBibliotheque.fichier_id == fich.id,
+        )
+        .first()
+        is not None
+    )
+
+    entree, _ = lier_fichier_a_bibliotheque_dj(
+        db=db,
+        utilisateur_id=utilisateur_actuel.id,
+        fichier_audio=fich,
+        visibilite="cachee",
+    )
+
+    if (
+        not deja_possede
+        and transfert.createur_id != utilisateur_actuel.id
+        and not (utilisateur_actuel.est_admin and not utilisateur_actuel.en_quarantaine)
+    ):
+        if transfert.max_telechargements is not None and transfert.telechargements >= transfert.max_telechargements:
+            raise HTTPException(
+                status_code=410,
+                detail="Ce lien de transfert a atteint sa limite maximale de récupérations.",
+            )
+        transfert.telechargements = (transfert.telechargements or 0) + 1
+
+    core.enregistrer_log(
+        db=db,
+        categorie="transfert",
+        action="transfert_ajoute_bibliotheque",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        ressource_type="transfert",
+        ressource_id=transfert.code,
+        contenu=fich.nom_original,
+    )
+    db.commit()
+
+    return {
+        "statut": "succès",
+        "id_piste": entree.id,
+        "nom_fichier": fich.nom_original,
+        "deja_possede": deja_possede,
+        "visibilite": entree.visibilite,
+        "message": (
+            f"« {fich.nom_original} » est déjà dans votre bibliothèque."
+            if deja_possede
+            else f"« {fich.nom_original} » a été ajouté à votre bibliothèque."
+        ),
     }
 
 
@@ -232,6 +337,11 @@ def telecharger_transfert(
 
     # Règle d'or — Invisibilité Fantôme Admin : aucun incrément ni destruction de lien à usage unique
     visiteur = obtenir_utilisateur_optionnel(request, db)
+    if core.est_verrouille_pour_utilisateur(fich, visiteur):
+        raise HTTPException(
+            status_code=403,
+            detail="Ce morceau a été verrouillé en mode Écoute seule par l'artiste : le téléchargement est suspendu.",
+        )
     if not (visiteur and visiteur.est_admin and not visiteur.en_quarantaine):
         # Incrément atomique anti-Race Condition sur les liens à téléchargements limités / usage unique
         q = db.query(models.Transfert).filter(models.Transfert.id == transfert.id)
@@ -240,6 +350,16 @@ def telecharger_transfert(
         nb_maj = q.update(
             {models.Transfert.telechargements: models.Transfert.telechargements + 1},
             synchronize_session=False,
+        )
+        core.enregistrer_log(
+            db=db,
+            categorie="transfert",
+            action="transfert_telecharge",
+            request=request,
+            utilisateur=visiteur,
+            ressource_type="transfert",
+            ressource_id=transfert.code,
+            contenu=fich.nom_original,
         )
         db.commit()
         if nb_maj == 0:

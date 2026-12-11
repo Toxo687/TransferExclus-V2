@@ -56,6 +56,11 @@ class LivrerDepuisCoffreArtisteRequest(BaseModel):
     creer_lien_externe: bool = False
     nom_destinataire_lien: Optional[str] = None
     lien_usage_unique: bool = True
+    verrouiller_ecoute_seule: bool = False
+
+
+class VerrouillageArtisteRequest(BaseModel):
+    verrouille: bool
 
 
 class ModifierEmailRequest(BaseModel):
@@ -101,6 +106,8 @@ class PisteResponse(BaseModel):
     est_public: bool = True
     echange_autorise: bool = True
     artiste_certifie_pseudo: Optional[str] = None
+    verrouille_par_artiste: bool = False
+    est_proprietaire_artiste: bool = False
     dossiers_ids: List[int] = []
     youtube_detecte: bool = False
     youtube_url: Optional[str] = None
@@ -232,4 +239,5 @@ class ChaineYoutubeToggleRequest(BaseModel):
 class LancerScanYoutubeRequest(BaseModel):
     url_video_test: Optional[str] = None
     nom_chaine_test: Optional[str] = None
-    limite_par_chaine: int = 5
+    limite_par_chaine: int = 25
+    forcer_comparaison_cache: bool = True

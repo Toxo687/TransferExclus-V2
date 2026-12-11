@@ -7,7 +7,7 @@ const route = useRoute()
 const router = useRouter()
 
 // Constantes facilement personnalisables lors de la mise en ligne
-const EMAIL_CONTACT = 'contact@transferexclus.fr'
+const EMAIL_CONTACT = 'contact@trackdeck.fr'
 const HEBERGEUR_NOM = 'OVH SAS (OVHcloud)'
 const HEBERGEUR_ADRESSE = '2 rue Kellermann — 59100 Roubaix, France'
 const HEBERGEUR_SITE = 'https://www.ovhcloud.com'
@@ -72,7 +72,7 @@ const allerVers = (chemin) => {
                 <section class="legal-block">
                     <h3>1. Éditeur du site (Statut particulier non professionnel)</h3>
                     <p>
-                        Le site <strong>TransferExclus</strong> est un projet personnel et gratuit édité par une personne physique agissant à titre strictement non professionnel et sans activité commerciale.
+                        Le site <strong>TrackDeck</strong> est un projet personnel et gratuit édité par une personne physique agissant à titre strictement non professionnel et sans activité commerciale.
                     </p>
                     <p>
                         Conformément aux dispositions de l'article 6, III, 2° de la loi n° 2004-575 du 21 juin 2004 pour la confiance dans l'économie numérique (LCEN), l'éditeur a choisi de conserver l'anonymat sur le site public : ses éléments d'identification personnelle complets ont été préalablement transmis en toute conformité à l'hébergeur du site, tenu au secret professionnel.
@@ -113,7 +113,7 @@ const allerVers = (chemin) => {
                 <section class="legal-block">
                     <h3>1. Rôle de simple intermédiaire technique</h3>
                     <p>
-                        TransferExclus met gratuitement à la disposition des DJs, producteurs et artistes un outil technique permettant l'échange sécurisé par double validation, le partage direct et la livraison privée de fichiers audio. L'éditeur agit exclusivement en qualité d'intermédiaire et d'hébergeur technique au sens de la LCEN et n'exerce aucun contrôle a priori sur les fichiers importés par les utilisateurs.
+                        TrackDeck met gratuitement à la disposition des DJs, producteurs et artistes un outil technique permettant l'échange sécurisé par double validation, le partage direct et la livraison privée de fichiers audio. L'éditeur agit exclusivement en qualité d'intermédiaire et d'hébergeur technique au sens de la LCEN et n'exerce aucun contrôle a priori sur les fichiers importés par les utilisateurs.
                     </p>
                 </section>
 
@@ -132,7 +132,7 @@ const allerVers = (chemin) => {
                 <section class="legal-block">
                     <h3>3. Absence de paiement sur le site & Accords externes</h3>
                     <p>
-                        TransferExclus ne propose ni boutique, ni système d'encaissement. Toute transaction financière conclue en dehors du site (notamment la commande d'une dédicace ou d'une production auprès d'un artiste) relève exclusivement des personnes concernées. L'éditeur de TransferExclus ne perçoit aucune commission et décline toute responsabilité en cas de litige commercial ou financier survenu hors plateforme.
+                        TrackDeck ne propose ni boutique, ni système d'encaissement. Toute transaction financière conclue en dehors du site (notamment la commande d'une dédicace ou d'une production auprès d'un artiste) relève exclusivement des personnes concernées. L'éditeur de TrackDeck ne perçoit aucune commission et décline toute responsabilité en cas de litige commercial ou financier survenu hors plateforme.
                     </p>
                 </section>
 
@@ -163,7 +163,7 @@ const allerVers = (chemin) => {
                 <section class="legal-block">
                     <h3>1. Données enregistrées</h3>
                     <p>
-                        TransferExclus collecte uniquement les informations techniques strictement nécessaires au fonctionnement de votre espace : votre pseudo, votre adresse email, votre mot de passe chiffré de manière irréversible (hachage <code>bcrypt</code>), la liste des pistes liées à votre bibliothèque personnelle et l'historique de vos échanges.
+                        TrackDeck collecte uniquement les informations strictement nécessaires au fonctionnement de votre espace : votre pseudo, votre adresse email, votre mot de passe chiffré de manière irréversible, la liste des pistes liées à votre bibliothèque personnelle et l'historique de vos échanges.
                     </p>
                 </section>
 

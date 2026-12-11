@@ -9,8 +9,8 @@ const route = useRoute()
 const router = useRouter()
 
 const estVisible = computed(() => {
-  if (!player.hasActiveTrack) return false
-  const routesMasquees = ['/lecteur', '/connexion', '/creation-compte', '/mot-de-passe-oublie']
+  if (!player.hasActiveTrack || player.drawerOpen) return false
+  const routesMasquees = ['/connexion', '/creation-compte', '/mot-de-passe-oublie']
   return !routesMasquees.includes(route.path)
 })
 
@@ -31,7 +31,7 @@ onUnmounted(() => {
 })
 
 const allerAuLecteur = () => {
-  router.push('/lecteur')
+  player.openDrawer()
 }
 
 const cliquerBarreProgression = (event) => {
@@ -44,7 +44,12 @@ const cliquerBarreProgression = (event) => {
 </script>
 
 <template>
-  <aside v-if="estVisible" class="mini-player-bar" aria-label="Lecteur audio en cours">
+  <aside
+    v-if="estVisible"
+    class="mini-player-bar"
+    :class="{ 'hide-desktop-biblio': route.path === '/bibliotheque' }"
+    aria-label="Lecteur audio en cours"
+  >
     <!-- Fine barre de progression interactive en haut -->
     <div
       class="mini-progress-hit"
@@ -289,6 +294,12 @@ const cliquerBarreProgression = (event) => {
 
 .mini-play-btn:active {
   transform: scale(0.94);
+}
+
+@media (min-width: 1040px) {
+  .mini-player-bar.hide-desktop-biblio {
+    display: none;
+  }
 }
 
 @media (max-width: 820px) {

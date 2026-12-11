@@ -18,7 +18,7 @@ defineProps({
         v-if="artiste"
         class="certified-stamp"
         :class="{ 'is-compact': compact }"
-        :title="`Master original certifié par ${artiste} (empreinte SHA-256 vérifiée)`"
+        :title="`Master original certifié par ${artiste}`"
     >
         <span class="certified-seal-icon">
             <UiIcon name="badge-check" :size="compact ? 11 : 12" :stroke-width="2.2" />

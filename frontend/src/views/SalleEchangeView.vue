@@ -444,7 +444,7 @@ const uploaderFichiersDirectSalle = async (event, modeRemplacement = false) => {
                 ({ percent, loadedMB, totalMB, processing }) => {
                     uploadPercent.value = percent
                     uploadDetail.value = processing
-                        ? `${prefixe}Empreinte SHA-256 et aperçu 20s...`
+                        ? `${prefixe}Finalisation et aperçu 20s...`
                         : `${prefixe}${percent}% (${loadedMB} / ${totalMB} Mo)`
                 },
                 { autoriser_reutilisation: true }
@@ -801,7 +801,12 @@ onUnmounted(() => {
                         </template>
                     </p>
                     <p style="color: var(--text-secondary); font-size: 0.81rem; margin-bottom: 20px;">
-                        La discussion temporaire de la salle a été automatiquement fermée et effacée.
+                        <template v-if="aUnCompte">
+                            Les morceaux reçus ont été ajoutés automatiquement dans votre bibliothèque. La discussion temporaire de la salle a été fermée et effacée.
+                        </template>
+                        <template v-else>
+                            La discussion temporaire de la salle a été automatiquement fermée et effacée.
+                        </template>
                     </p>
 
                     <div class="unlocked-tracks-list">
@@ -1268,11 +1273,11 @@ onUnmounted(() => {
                 </div>
                 </template>
 
-                <!-- ALERTE ANTI-DOUBLON SHA-256 EN SALLE -->
+                <!-- ALERTE ANTI-DOUBLON EN SALLE -->
                 <div v-if="echange?.nb_doublons_adverses > 0 && tchatActif" style="margin-top: 22px; background: var(--accent-mango-soft); border: 1px solid var(--accent-mango-border); color: var(--accent-mango-ink); padding: 13px 16px; border-radius: 13px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 0.85rem; font-weight: 600;">
                     <UiIcon name="alert" :size="18" />
                     <span>
-                        Attention : {{ echange.nb_doublons_adverses === 1 ? 'une piste déposée en face est' : `${echange.nb_doublons_adverses} pistes déposées en face sont` }} déjà présente{{ echange.nb_doublons_adverses > 1 ? 's' : '' }} dans votre bibliothèque (même empreinte SHA-256).
+                        Attention : {{ echange.nb_doublons_adverses === 1 ? 'une piste déposée en face est' : `${echange.nb_doublons_adverses} pistes déposées en face sont` }} déjà présente{{ echange.nb_doublons_adverses > 1 ? 's' : '' }} dans votre bibliothèque.
                     </span>
                 </div>
 

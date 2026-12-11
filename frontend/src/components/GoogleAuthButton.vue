@@ -14,6 +14,10 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  codeTransfert: {
+    type: String,
+    default: '',
+  },
   codeParrainage: {
     type: String,
     default: '',
@@ -91,11 +95,35 @@ async function finaliserSessionConnectee(data) {
     return
   }
 
+  if (props.codeTransfert) {
+    try {
+      const resClaim = await fetch(`/api/transferts/${encodeURIComponent(props.codeTransfert)}/reclamer`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${data.access_token}` },
+      })
+      const claimData = await resClaim.json().catch(() => ({}))
+      if (resClaim.ok) {
+        showToast(
+          claimData.message || 'Morceau ajouté en mode Privé dans votre bibliothèque.',
+          'success',
+          5000
+        )
+      } else if (claimData.detail) {
+        showToast(claimData.detail, 'warning')
+      }
+    } catch (e) {
+      // Redirection vers bibliothèque
+    }
+    localStorage.removeItem('parrain_code')
+    router.push('/bibliotheque')
+    return
+  }
+
   const codeAmiEnAttente = props.codeParrainage || localStorage.getItem('parrain_code') || ''
   localStorage.removeItem('parrain_code')
 
   if (data.nouveau_compte) {
-    showToast(`Bienvenue sur TransferExclus, ${data.pseudo} !`, 'success', 4000)
+    showToast(`Bienvenue sur TrackDeck, ${data.pseudo} !`, 'success', 4000)
     router.push('/bibliotheque')
     return
   }
@@ -334,8 +362,7 @@ onMounted(async () => {
         </button>
 
         <div v-if="configNoteVisible" class="google-setup-hint">
-          Pour activer la connexion Google, créez un <strong>ID client OAuth Web</strong> sur Google Cloud Console et ajoutez
-          <code class="mono">GOOGLE_CLIENT_ID=...</code> dans <code class="mono">backend/.env</code> puis redémarrez le serveur.
+          La connexion avec Google est temporairement indisponible. Utilisez votre adresse email ci-dessous.
         </div>
       </div>
 

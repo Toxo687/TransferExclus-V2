@@ -41,7 +41,7 @@ const recherches = ref([])
 const signalements = ref([])
 
 // Bot Scanner YouTube
-const etatScannerYoutube = ref({ en_cours: false, intervalle_minutes: 4, dernier_scan: null, dernier_bilan: null })
+const etatScannerYoutube = ref({ en_cours: false, intervalle_minutes: 15, dernier_scan: null, dernier_bilan: null })
 const chainesYoutube = ref([])
 const exclusYoutubeDetectees = ref([])
 const nomNouvelleChaine = ref('')
@@ -234,7 +234,7 @@ const chargerScannerYoutube = async () => {
         })
         if (res.ok) {
             const d = await res.json()
-            etatScannerYoutube.value = d.etat_scanner || { en_cours: false, intervalle_minutes: 4 }
+            etatScannerYoutube.value = d.etat_scanner || { en_cours: false, intervalle_minutes: 15 }
             chainesYoutube.value = d.chaines || []
             exclusYoutubeDetectees.value = d.exclus_detectees || []
         }
@@ -619,8 +619,8 @@ const lancerScanYoutubeMaintenant = async (testerUrlUnique = false) => {
     isScanningYoutube.value = true
     try {
         const payload = testerUrlUnique
-            ? { url_video_test: urlVideoTest.value.trim(), limite_par_chaine: 5 }
-            : { limite_par_chaine: 5 }
+            ? { url_video_test: urlVideoTest.value.trim(), limite_par_chaine: 25, forcer_comparaison_cache: true }
+            : { limite_par_chaine: 25, forcer_comparaison_cache: true }
 
         const res = await fetch('/api/admin/youtube-scanner/lancer', {
             method: 'POST',
@@ -687,7 +687,7 @@ onMounted(() => {
             <div>
                 <div class="eyebrow-tag">
                     <UiIcon name="shield" :size="14" />
-                    <span>Centre de pilotage TransferExclus</span>
+                    <span>Centre de pilotage TrackDeck</span>
                 </div>
                 <h1>Administration</h1>
                 <p>Membres inscrits, modération, coffre-fort audio, veille YouTube et activité en direct.</p>
@@ -1097,8 +1097,8 @@ onMounted(() => {
                 <div v-if="sousOngletCatalogue === 'pistes'" class="admin-section-card card card-green">
                     <div class="section-head-row">
                         <div>
-                            <h2>Coffre-fort audio dédupliqué ({{ pistesAdminFiltrees.length }})</h2>
-                            <p>Chaque fichier physique unique est stocké une seule fois sur le serveur.</p>
+                            <h2>Coffre-fort audio ({{ pistesAdminFiltrees.length }})</h2>
+                            <p>Chaque morceau unique est stocké une seule fois sur le serveur.</p>
                         </div>
                         <div class="search-field-box" style="max-width: 320px;">
                             <UiIcon name="search" :size="15" class="search-field-icon" />
@@ -1133,7 +1133,7 @@ onMounted(() => {
                                             </span>
                                         </div>
                                         <div class="mono" style="color: var(--text-muted); font-size: 0.72rem; margin-top: 3px;">
-                                            SHA-256: {{ p.hash_court }}... · {{ p.taille_mo }} Mo
+                                            ID {{ p.hash_court }}... · {{ p.taille_mo }} Mo
                                         </div>
                                     </td>
                                     <td data-label="1er Uploadeur" style="color: var(--accent-lagoon); font-weight: 600;">{{ p.proprietaire }}</td>
@@ -1183,14 +1183,14 @@ onMounted(() => {
                                     <h2 style="margin: 0;">Bot Scanner YouTube</h2>
                                     <span class="status-pill pill-green">
                                         <UiIcon name="clock" :size="11" />
-                                        <span>Veille auto toutes les {{ etatScannerYoutube.intervalle_minutes || 4 }} min</span>
+                                        <span>Veille auto toutes les {{ etatScannerYoutube.intervalle_minutes || 15 }} min</span>
                                     </span>
                                     <span v-if="etatScannerYoutube.dernier_scan" class="mono" style="font-size: 0.74rem; color: var(--text-muted);">
                                         Dernière vérif : {{ etatScannerYoutube.dernier_scan }}
                                     </span>
                                 </div>
                                 <p>
-                                    Vérifie automatiquement toutes les {{ etatScannerYoutube.intervalle_minutes || 4 }} minutes les nouvelles sorties sur vos chaînes relais et compare leur empreinte sonore au coffre-fort (exclusif Premium).
+                                    Indexe les <strong>25 dernières vidéos</strong> de chaque chaîne surveillée pour détecter aussi les musiques ajoutées après coup, et vérifie les nouvelles sorties toutes les {{ etatScannerYoutube.intervalle_minutes || 15 }} minutes (exclusif Premium).
                                 </p>
                             </div>
                             <button
@@ -1200,7 +1200,7 @@ onMounted(() => {
                                 @click="lancerScanYoutubeMaintenant(false)"
                             >
                                 <UiIcon name="refresh" :size="14" />
-                                <span>{{ isScanningYoutube ? 'Analyse en cours...' : 'Scanner maintenant' }}</span>
+                                <span>{{ isScanningYoutube ? 'Analyse en cours...' : 'Scanner (25 vidéos + cache)' }}</span>
                             </button>
                         </div>
 
@@ -1308,7 +1308,7 @@ onMounted(() => {
                             <table class="admin-table">
                                 <thead>
                                     <tr>
-                                        <th>Morceau sur TransferExclus</th>
+                                        <th>Morceau sur TrackDeck</th>
                                         <th>Sortie YouTube correspondante</th>
                                         <th class="col-right">Action</th>
                                     </tr>

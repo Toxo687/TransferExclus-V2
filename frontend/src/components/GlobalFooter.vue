@@ -5,7 +5,7 @@ import { RouterLink } from 'vue-router'
 <template>
     <footer class="global-legal-footer">
         <div class="global-legal-inner">
-            <span class="footer-copy">TransferExclus</span>
+            <span class="footer-copy">TrackDeck</span>
             <nav class="footer-legal-links" aria-label="Informations légales">
                 <RouterLink to="/premium">Gratuit & Premium</RouterLink>
                 <RouterLink to="/mentions-legales">Mentions légales</RouterLink>

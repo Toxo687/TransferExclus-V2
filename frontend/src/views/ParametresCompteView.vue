@@ -396,7 +396,7 @@ onMounted(() => {
                         </form>
                     </template>
                     <p v-else style="margin-bottom: 0; color: var(--text-secondary); font-size: 0.9rem; line-height: 1.55;">
-                        Votre connexion est gérée directement par <strong>Google Sign-In</strong> (aucun mot de passe local stocké sur TransferExclus).
+                        Votre connexion est gérée directement par <strong>Google</strong> (aucun mot de passe local stocké sur TrackDeck).
                     </p>
                 </div>
             </main>
@@ -453,7 +453,7 @@ onMounted(() => {
 
                 <template v-else>
                     <p style="margin-bottom: 18px;">
-                        Vous produisez vos propres morceaux ou dédicaces ? Demandez la certification Artiste Vérifié pour débloquer l'Espace Artiste, le tampon d'authenticité SHA-256, les livraisons privées en 1 clic et vos statistiques de propagation.
+                        Vous produisez vos propres morceaux ou dédicaces ? Demandez la certification Artiste Vérifié pour débloquer l'Espace Artiste, le tampon d'authenticité officiel, les livraisons privées en 1 clic et vos statistiques de propagation.
                     </p>
                     <div v-if="profil.statut_demande_artiste === 'refuse'" style="margin-bottom: 14px;">
                         <span class="status-pill pill-danger">Demande précédente non retenue — précisez votre profil officiel ci-dessous</span>

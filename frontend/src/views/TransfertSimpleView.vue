@@ -128,7 +128,7 @@ const uploaderEtCreerLien = async () => {
             ({ percent, loadedMB, totalMB, processing }) => {
                 uploadPercent.value = percent
                 uploadDetail.value = processing
-                    ? "Vérification SHA-256 et aperçu 20s..."
+                    ? "Finalisation et préparation de l'aperçu..."
                     : `${percent}% (${loadedMB} / ${totalMB} Mo)`
             },
             { autoriser_reutilisation: true }

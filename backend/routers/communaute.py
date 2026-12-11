@@ -400,7 +400,7 @@ def obtenir_recompenses_recherche(
     recompenses = []
     for ent in entrees:
         fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == ent.fichier_id).first()
-        if not fich:
+        if not fich or core.est_verrouille_pour_utilisateur(fich, createur):
             continue
         recompenses.append({
             "id": fich.id,  # fichier_id unique dans le coffre-fort
@@ -630,7 +630,12 @@ def finaliser_echange_recherche_automatique(
     ).first()
     fichier_recompense = db.query(models.FichierAudio).filter(models.FichierAudio.id == donnees.piste_recompense_id).first()
 
-    if not entree_recompense_createur or not fichier_recompense or not os.path.exists(fichier_recompense.chemin_disque):
+    if (
+        not entree_recompense_createur
+        or not fichier_recompense
+        or core.est_verrouille_pour_utilisateur(fichier_recompense, demandeur)
+        or not os.path.exists(fichier_recompense.chemin_disque)
+    ):
         raise HTTPException(status_code=404, detail="Le titre choisi en échange n'est plus disponible.")
 
     entree_gagnee = executer_echange_sans_copie_disque(
@@ -689,6 +694,9 @@ def proposer_piste_recherche_sans_tiktok(
     ).first()
     if not entree_recompense:
         raise HTTPException(status_code=404, detail="Titre demandé en échange invalide ou non échangeable.")
+    fich_rec_check = db.query(models.FichierAudio).filter(models.FichierAudio.id == piste_recompense_id).first()
+    if not fich_rec_check or core.est_verrouille_pour_utilisateur(fich_rec_check, demandeur):
+        raise HTTPException(status_code=403, detail="Ce morceau est verrouillé en mode Écoute seule par son artiste.")
 
     nom_premier_upload, chemin_temp, sha256_hex, taille_octets = recevoir_fichier_temporaire_et_hasher(
         request, fichier

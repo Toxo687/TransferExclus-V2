@@ -14,6 +14,7 @@ const errorMessage = ref('')
 const isSubmitting = ref(false)
 
 const codeLivraison = computed(() => (route.query.livraison ? String(route.query.livraison) : ''))
+const codeTransfert = computed(() => (route.query.transfert ? String(route.query.transfert) : ''))
 
 const seConnecter = async () => {
     errorMessage.value = ''
@@ -59,6 +60,25 @@ const seConnecter = async () => {
                 return
             }
 
+            if (codeTransfert.value) {
+                try {
+                    const resClaim = await fetch(`/api/transferts/${encodeURIComponent(codeTransfert.value)}/reclamer`, {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${data.access_token}` }
+                    })
+                    const claimData = await resClaim.json().catch(() => ({}))
+                    if (resClaim.ok) {
+                        showToast(claimData.message || "Morceau ajouté à votre bibliothèque.", 'success', 5000)
+                    } else if (claimData.detail) {
+                        showToast(claimData.detail, 'warning')
+                    }
+                } catch (e) {
+                    // Redirection vers bibliothèque
+                }
+                router.push('/bibliotheque')
+                return
+            }
+
             const codeAmiEnAttente = localStorage.getItem('parrain_code')
             if (codeAmiEnAttente) {
                 localStorage.removeItem('parrain_code')
@@ -86,7 +106,7 @@ const seConnecter = async () => {
                 <span style="width: 32px; height: 32px; border-radius: 10px; background: var(--accent-coral); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;">
                     <UiIcon name="logo" :size="16" />
                 </span>
-                <span style="color: var(--text-primary); font-weight: 800; font-size: 1.04rem; font-family: 'Bricolage Grotesque', sans-serif;">TransferExclus</span>
+                <span style="color: var(--text-primary); font-weight: 800; font-size: 1.04rem; font-family: 'Bricolage Grotesque', sans-serif;">TrackDeck</span>
             </RouterLink>
 
             <div class="card">
@@ -94,17 +114,17 @@ const seConnecter = async () => {
                 <p style="margin-bottom: 20px; font-size: 0.88rem;">Accédez à votre bibliothèque et vos recherches.</p>
 
             <div
-                v-if="codeLivraison"
+                v-if="codeLivraison || codeTransfert"
                 style="background: var(--accent-lagoon-soft); border: 1px solid var(--accent-lagoon-border); color: var(--accent-lagoon-ink); border-radius: 12px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.85rem; line-height: 1.5;"
             >
-                Connectez-vous pour ranger automatiquement cette livraison certifiée en mode <strong>Privé</strong> dans votre bibliothèque.
+                Connectez-vous pour ajouter automatiquement ce morceau en mode <strong>Privé</strong> dans votre bibliothèque.
             </div>
 
             <div v-if="errorMessage" style="color: var(--accent-danger-ink); background: var(--accent-danger-soft); padding: 12px 14px; border: 1px solid var(--accent-danger-border); border-radius: 12px; margin-bottom: 20px; text-align: center; font-weight: 600; font-size: 0.88rem;">
                 {{ errorMessage }}
             </div>
 
-            <GoogleAuthButton mode="connexion" :code-livraison="codeLivraison" />
+            <GoogleAuthButton mode="connexion" :code-livraison="codeLivraison" :code-transfert="codeTransfert" />
 
             <form @submit.prevent="seConnecter" style="display: flex; flex-direction: column; gap: 15px;">
                 <input v-model="email" type="email" placeholder="Adresse email" class="input-field green-focus" required>
@@ -123,7 +143,7 @@ const seConnecter = async () => {
             </form>
 
                 <div style="text-align: center; margin-top: 22px;">
-                    <RouterLink :to="codeLivraison ? `/creation-compte?livraison=${encodeURIComponent(codeLivraison)}` : '/creation-compte'" style="color: var(--text-secondary); text-decoration: none; font-size: 0.86rem;">
+                    <RouterLink :to="codeLivraison ? `/creation-compte?livraison=${encodeURIComponent(codeLivraison)}` : (codeTransfert ? `/creation-compte?transfert=${encodeURIComponent(codeTransfert)}` : '/creation-compte')" style="color: var(--text-secondary); text-decoration: none; font-size: 0.86rem;">
                         Pas encore de compte ? <span style="color: var(--text-primary); font-weight: 600;">S'inscrire</span>
                     </RouterLink>
                 </div>

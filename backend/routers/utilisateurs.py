@@ -143,7 +143,7 @@ def inscrire_utilisateur(
             db,
             parrain.id,
             "Nouvel ami inscrit via votre lien",
-            f"{pseudo_propre} a rejoint TransferExclus grâce à votre lien ! Vous êtes désormais amis et son premier échange comptera pour vos 7 jours de Premium offerts.",
+            f"{pseudo_propre} a rejoint TrackDeck grâce à votre lien ! Vous êtes désormais amis et son premier échange comptera pour vos 7 jours de Premium offerts.",
             "/amis",
         )
 
@@ -163,6 +163,14 @@ def inscrire_utilisateur(
                     "/admin",
                 )
 
+    core.enregistrer_log(
+        db=db,
+        categorie="auth",
+        action="inscription",
+        request=request,
+        utilisateur=nouvel_utilisateur,
+        metadonnees={"demande_artiste": demande_art, "parrain_id": parrain.id if parrain else None},
+    )
     db.commit()
     db.refresh(nouvel_utilisateur)
     return nouvel_utilisateur
@@ -189,6 +197,15 @@ def connecter_utilisateur(
     )
 
     if not db_user or not db_user.mot_de_passe_defini or not core.pwd_context.verify(user.mot_de_passe, db_user.mot_de_passe):
+        core.enregistrer_log(
+            db=db,
+            categorie="auth",
+            action="connexion_echouee",
+            request=request,
+            utilisateur=db_user,
+            contenu=email_propre,
+            commit=True,
+        )
         raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect.")
 
     if db_user.en_quarantaine:
@@ -196,7 +213,15 @@ def connecter_utilisateur(
             status_code=403, detail="Ce compte est actuellement en quarantaine."
         )
 
-    core.synchroniser_statut_premium(db, db_user, commit=True)
+    core.synchroniser_statut_premium(db, db_user, commit=False)
+    core.enregistrer_log(
+        db=db,
+        categorie="auth",
+        action="connexion_reussie",
+        request=request,
+        utilisateur=db_user,
+        commit=True,
+    )
 
     token = core.creer_jeton_session(db_user, duree_minutes=1440)
     return {
@@ -311,7 +336,14 @@ def authentifier_avec_google(
                 db_user.token_version = int(db_user.token_version or 1) + 1
             db_user.google_sub = g_sub
             db_user.email_verifie = True
-            db.commit()
+        core.enregistrer_log(
+            db=db,
+            categorie="auth",
+            action="google_connexion",
+            request=request,
+            utilisateur=db_user,
+        )
+        db.commit()
         return _construire_reponse_session_jwt(db, db_user, nouveau_compte=False)
 
     # 2. Nouveau membre : vérifier que le pseudo DJ est choisi et les CGU acceptées
@@ -401,7 +433,7 @@ def authentifier_avec_google(
             db,
             parrain.id,
             "Nouvel ami inscrit via votre lien",
-            f"{pseudo_propre} a rejoint TransferExclus grâce à votre lien ! Vous êtes désormais amis et son premier échange comptera pour vos 7 jours de Premium offerts.",
+            f"{pseudo_propre} a rejoint TrackDeck grâce à votre lien ! Vous êtes désormais amis et son premier échange comptera pour vos 7 jours de Premium offerts.",
             "/amis",
         )
 
@@ -421,6 +453,14 @@ def authentifier_avec_google(
                     "/admin",
                 )
 
+    core.enregistrer_log(
+        db=db,
+        categorie="auth",
+        action="google_inscription",
+        request=request,
+        utilisateur=nouvel_utilisateur,
+        metadonnees={"demande_artiste": demande_art},
+    )
     db.commit()
     db.refresh(nouvel_utilisateur)
     return _construire_reponse_session_jwt(db, nouvel_utilisateur, nouveau_compte=True)
@@ -803,6 +843,15 @@ def supprimer_mon_compte(
         ).update({"auteur_id": None})
         db.delete(utilisateur_actuel)
 
+    core.enregistrer_log(
+        db=db,
+        categorie="auth",
+        action="compte_supprime",
+        request=request,
+        utilisateur_id=uid,
+        utilisateur_pseudo=utilisateur_actuel.pseudo,
+        metadonnees={"anonymise_avec_historique": a_historique},
+    )
     db.commit()
     return {
         "statut": "succès",
@@ -898,6 +947,13 @@ def modifier_mot_de_passe(
     utilisateur_actuel.mot_de_passe_defini = True
     # Révocation immédiate de tous les anciens JWT sur les autres appareils
     utilisateur_actuel.token_version = int(utilisateur_actuel.token_version or 1) + 1
+    core.enregistrer_log(
+        db=db,
+        categorie="securite",
+        action="mot_de_passe_modifie",
+        request=request,
+        utilisateur=utilisateur_actuel,
+    )
     db.commit()
 
     nouveau_token = core.creer_jeton_session(utilisateur_actuel, duree_minutes=1440)

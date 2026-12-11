@@ -1,14 +1,15 @@
+import csv
+import io
 import os
 import re
-import random
-import string
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
 
 import jwt
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 import audio_matcher
@@ -60,6 +61,7 @@ router = APIRouter()
 
 @router.post("/api/signalements/creer")
 def creer_signalement_echange(
+    request: Request,
     donnees: schemas.SignalementCreate,
     utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
     db: Session = Depends(get_db)
@@ -178,6 +180,18 @@ def creer_signalement_echange(
                 "/admin"
             )
 
+    core.enregistrer_log(
+        db=db,
+        categorie="moderation",
+        action="signalement_cree",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        cible=accuse,
+        ressource_type="signalement",
+        ressource_id=str(nouveau_sig.id),
+        contenu=details_propres or libelle_motif,
+        metadonnees={"motif": donnees.motif, "type_source": donnees.type_source},
+    )
     db.commit()
     return {
         "statut": "succès",
@@ -511,6 +525,7 @@ def consulter_dossier_signalement_admin(
 @router.post("/api/admin/signalements/{sig_id}/sanctionner")
 def sanctionner_arnaqueur_en_un_clic(
     sig_id: int,
+    request: Request,
     donnees: Optional[schemas.DecisionSignalementAdmin] = Body(default=None),
     admin: models.Utilisateur = Depends(get_admin_actuel),
     db: Session = Depends(get_db)
@@ -611,6 +626,17 @@ def sanctionner_arnaqueur_en_un_clic(
         "Après vérification par l'administration, la piste issue de l'échange a été retirée de la bibliothèque du compte mis en cause et ce dernier a été banni.",
         "/mes-echanges"
     )
+    core.enregistrer_log(
+        db=db,
+        categorie="admin",
+        action="signalement_sanctionne",
+        request=request,
+        utilisateur=admin,
+        cible=accuse,
+        ressource_type="signalement",
+        ressource_id=str(sig.id),
+        contenu=sig.note_admin,
+    )
 
     db.commit()
     return {
@@ -641,13 +667,28 @@ def classer_signalement_sans_suite(
 
 
 @router.put("/api/admin/utilisateurs/{user_id}/quarantaine")
-def basculer_quarantaine(user_id: int, admin: models.Utilisateur = Depends(get_admin_actuel), db: Session = Depends(get_db)):
+def basculer_quarantaine(
+    user_id: int,
+    request: Request,
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db),
+):
     if user_id == admin.id:
         raise HTTPException(status_code=400, detail="Vous ne pouvez pas vous mettre vous-même en quarantaine.")
     user = db.query(models.Utilisateur).filter(models.Utilisateur.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
     user.en_quarantaine = not user.en_quarantaine
+    core.enregistrer_log(
+        db=db,
+        categorie="admin",
+        action="quarantaine_activee" if user.en_quarantaine else "quarantaine_levee",
+        request=request,
+        utilisateur=admin,
+        cible=user,
+        ressource_type="utilisateur",
+        ressource_id=str(user.id),
+    )
     db.commit()
     return {"statut": "succès", "en_quarantaine": user.en_quarantaine}
 
@@ -675,7 +716,7 @@ def basculer_premium_admin(user_id: int, admin: models.Utilisateur = Depends(get
             db,
             user.id,
             "Statut Premium activé",
-            "Votre compte bénéficie désormais des avantages TransferExclus Premium (multi-pistes jusqu'à 5 sons, Annuaire et Recherches).",
+            "Votre compte bénéficie désormais des avantages TrackDeck Premium (multi-pistes jusqu'à 5 sons, Annuaire et Recherches).",
             "/premium"
         )
 
@@ -1010,7 +1051,8 @@ def lancer_analyse_youtube_admin(
             db=db,
             url_video_test=(donnees.url_video_test if donnees else None),
             nom_chaine_test=(donnees.nom_chaine_test if donnees else None),
-            limite_par_chaine=(donnees.limite_par_chaine if donnees else 5),
+            limite_par_chaine=(donnees.limite_par_chaine if donnees else 25),
+            forcer_comparaison_cache=(donnees.forcer_comparaison_cache if donnees else True),
         )
         return bilan
     except ValueError as err:

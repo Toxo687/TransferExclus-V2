@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { uploadAudioWithProgress, validerFichierAudio, MAX_UPLOAD_MB } from '../utils/upload'
 import { usePlayerStore, nettoyerTitrePiste } from '../stores/player'
 import { sanitiserUrlExterne } from '../utils/safeUrl'
@@ -8,7 +8,9 @@ import { showToast, askConfirm } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 import PremiumGateCard from '../components/PremiumGateCard.vue'
+import PlayerPanel from '../components/PlayerPanel.vue'
 
+const route = useRoute()
 const router = useRouter()
 const player = usePlayerStore()
 const pseudo = ref(localStorage.getItem('pseudo') || 'Invité')
@@ -53,8 +55,33 @@ const libelleVisibiliteCourt = (vis) => {
     return 'Publique'
 }
 
-// Nettoyage global ex-exclus YouTube (Premium)
+// Nettoyage global ex-exclus YouTube (Premium) — bandeau fermable mémorisé dans localStorage
 const isCleaningYoutube = ref(false)
+const YT_BANNER_DISMISSED_KEY = 'td_yt_banner_dismissed_ids'
+const ytDismissedSignature = ref(localStorage.getItem(YT_BANNER_DISMISSED_KEY) || '')
+
+const ytSignatureCourante = computed(() => {
+    if (!estPremium.value) return ''
+    return pistes.value
+        .filter(p => p.youtubeDetecte)
+        .map(p => p.id)
+        .sort((a, b) => a - b)
+        .join(',')
+})
+
+const afficherBandeauYoutube = computed(() => {
+    if (!estPremium.value || nbExExclusYoutube.value === 0) return false
+    return ytDismissedSignature.value !== ytSignatureCourante.value
+})
+
+const fermerBandeauYoutube = () => {
+    ytDismissedSignature.value = ytSignatureCourante.value
+    try {
+        localStorage.setItem(YT_BANNER_DISMISSED_KEY, ytSignatureCourante.value)
+    } catch (e) {
+        // Ignoré si stockage indisponible
+    }
+}
 
 // Recherche instantanée, filtre de confidentialité et pagination fluide
 const rechercheBiblio = ref('')
@@ -216,6 +243,7 @@ const convertirVersObjetLecteur = (piste) => ({
     fichier_id: piste.fichierId,
     nom_fichier: piste.nom,
     artiste_certifie_pseudo: piste.artisteCertifie || null,
+    verrouille_par_artiste: !!piste.verrouilleParArtiste,
     youtube_detecte: !!piste.youtubeDetecte,
     youtube_url: piste.youtubeUrl || null,
     youtube_titre: piste.youtubeTitre || null,
@@ -261,6 +289,8 @@ const chargerDonnees = async () => {
                 tailleMo: p.taille_mo || 0,
                 visibilite: p.visibilite || 'publique_echangeable',
                 artisteCertifie: p.artiste_certifie_pseudo || '',
+                verrouilleParArtiste: !!p.verrouille_par_artiste,
+                estProprietaireArtiste: !!p.est_proprietaire_artiste,
                 dossiersIds: Array.isArray(p.dossiers_ids) ? p.dossiers_ids : [],
                 youtubeDetecte: !!(estPremium.value && p.youtube_detecte),
                 youtubeUrl: estPremium.value ? (p.youtube_url || '') : '',
@@ -277,8 +307,11 @@ const chargerDonnees = async () => {
     }
 }
 
-onMounted(() => {
-    chargerDonnees()
+onMounted(async () => {
+    await chargerDonnees()
+    if (route.query.lecteur === '1' && window.innerWidth < 1040 && player.hasActiveTrack) {
+        player.openDrawer()
+    }
 })
 
 // ==========================================
@@ -606,6 +639,9 @@ const changerVisibilitePiste = async (piste, nouvelleVisibilite) => {
                 cachee: "Privée (cachée)"
             }
             showToast(libelles[nouvelleVisibilite] || "Visibilité mise à jour.", 'info', 2200)
+        } else {
+            const err = await res.json().catch(() => ({}))
+            showToast(err.detail || "Action impossible sur cette piste.", 'warning', 4200)
         }
     } catch (e) {
         showToast("Erreur lors de la modification.", 'error')
@@ -717,7 +753,7 @@ const lancerImportEnLot = async () => {
                 ({ percent, loadedMB, totalMB, processing }) => {
                     currentFilePercent.value = percent
                     currentFileDetail.value = processing
-                        ? 'Empreinte SHA-256 & aperçu 20s...'
+                        ? 'Finalisation et préparation de l\'aperçu...'
                         : `${percent}% (${loadedMB} / ${totalMB} Mo)`
                 },
                 {
@@ -785,7 +821,8 @@ const telechargerFichier = async (piste) => {
             headers: { 'Authorization': `Bearer ${token}` }
         })
         if (!response.ok) {
-            showToast("Fichier introuvable.", 'error')
+            const err = await response.json().catch(() => ({}))
+            showToast(err.detail || "Fichier introuvable.", 'warning', 4200)
             return
         }
         const blob = await response.blob()
@@ -819,7 +856,8 @@ const creerLienTransfert = async (piste) => {
             showToast("Lien créé (valable 7 jours).", 'success')
             router.push(`/t/${data.code}`)
         } else {
-            showToast("Impossible de créer le lien.", 'error')
+            const err = await response.json().catch(() => ({}))
+            showToast(err.detail || "Impossible de créer le lien.", 'warning', 4200)
         }
     } catch (error) {
         showToast("Erreur réseau.", 'error')
@@ -862,7 +900,7 @@ const iconeVisibilite = (vis) => {
 </script>
 
 <template>
-    <div class="page-shell">
+    <div class="page-shell biblio-unified-shell">
         <!-- MODALE PRÉSENTATION PREMIUM POUR LE CATALOGUE PUBLIC -->
         <div v-if="showPremiumCatalogueModal" @click="showPremiumCatalogueModal = false" class="modal-overlay" style="display: flex;">
             <div @click.stop style="width: 100%; max-width: 560px;">
@@ -1006,6 +1044,14 @@ const iconeVisibilite = (vis) => {
                     </button>
                 </div>
 
+                <!-- Bandeau Écoute seule (verrouillé par l'artiste) -->
+                <div v-if="pisteMenuOuvert.verrouilleParArtiste" class="sheet-lock-banner">
+                    <UiIcon name="lock" :size="15" />
+                    <span>
+                        <strong>Mode Écoute seule actif</strong> · L'artiste a temporairement verrouillé les échanges et le téléchargement sur ce titre.
+                    </span>
+                </div>
+
                 <!-- Sélecteur tactile de visibilité -->
                 <div class="sheet-vis-block">
                     <span class="sheet-section-label">Visibilité dans votre catalogue</span>
@@ -1014,6 +1060,7 @@ const iconeVisibilite = (vis) => {
                             type="button"
                             class="sheet-vis-pill"
                             :class="{ 'is-active': pisteMenuOuvert.visibilite === 'publique_echangeable' }"
+                            :disabled="pisteMenuOuvert.verrouilleParArtiste"
                             @click="changerVisibilitePiste(pisteMenuOuvert, 'publique_echangeable')"
                         >
                             Publique
@@ -1073,19 +1120,27 @@ const iconeVisibilite = (vis) => {
                     <button
                         type="button"
                         class="sheet-action-btn"
+                        :class="{ 'is-locked': pisteMenuOuvert.verrouilleParArtiste }"
+                        :disabled="pisteMenuOuvert.verrouilleParArtiste"
                         @click="() => { const p = pisteMenuOuvert; fermerMenuPiste(); creerLienTransfert(p) }"
                     >
-                        <span class="sheet-action-icon"><UiIcon name="link" :size="17" /></span>
-                        <span class="sheet-action-label">Créer un lien direct (7 jours)</span>
+                        <span class="sheet-action-icon"><UiIcon :name="pisteMenuOuvert.verrouilleParArtiste ? 'lock' : 'link'" :size="17" /></span>
+                        <span class="sheet-action-label">
+                            {{ pisteMenuOuvert.verrouilleParArtiste ? 'Transfert verrouillé par l’artiste' : 'Créer un lien direct (7 jours)' }}
+                        </span>
                     </button>
 
                     <button
                         type="button"
                         class="sheet-action-btn"
+                        :class="{ 'is-locked': pisteMenuOuvert.verrouilleParArtiste }"
+                        :disabled="pisteMenuOuvert.verrouilleParArtiste"
                         @click="() => { const p = pisteMenuOuvert; fermerMenuPiste(); telechargerFichier(p) }"
                     >
-                        <span class="sheet-action-icon"><UiIcon name="download" :size="17" /></span>
-                        <span class="sheet-action-label">Télécharger le fichier</span>
+                        <span class="sheet-action-icon"><UiIcon :name="pisteMenuOuvert.verrouilleParArtiste ? 'lock' : 'download'" :size="17" /></span>
+                        <span class="sheet-action-label">
+                            {{ pisteMenuOuvert.verrouilleParArtiste ? 'Téléchargement verrouillé par l’artiste' : 'Télécharger le fichier' }}
+                        </span>
                     </button>
 
                     <button
@@ -1110,14 +1165,27 @@ const iconeVisibilite = (vis) => {
             </div>
         </div>
 
-        <!-- EN-TÊTE COMPACT -->
-        <header class="biblio-top-header">
-            <div>
-                <h1>Bibliothèque <span style="color: var(--text-muted); font-weight: 500;">({{ pistes.length }})</span></h1>
-                <p>Vos sons, vos dossiers et vos réglages en un geste.</p>
-            </div>
+        <!-- GRILLE UNIFIÉE BIBLIOTHÈQUE + LECTEUR FAÇON SPOTIFY -->
+        <div class="biblio-spotify-layout">
+            <div class="biblio-main-col">
+                <!-- EN-TÊTE COMPACT -->
+                <header class="biblio-top-header">
+                    <div>
+                        <h1>Bibliothèque & Lecteur <span style="color: var(--text-muted); font-weight: 500;">({{ pistes.length }})</span></h1>
+                        <p>Vos sons, vos dossiers et votre lecteur audio réunis au même endroit.</p>
+                    </div>
 
-            <div class="biblio-header-controls">
+                    <div class="biblio-header-controls">
+                        <button
+                            v-if="player.hasActiveTrack"
+                            type="button"
+                            @click="player.openDrawer()"
+                            class="btn btn-ghost mobile-open-player-btn"
+                            style="padding: 10px 14px !important; min-height: 42px;"
+                        >
+                            <UiIcon name="headphones" :size="15" />
+                            <span>Lecteur</span>
+                        </button>
                 <button
                     type="button"
                     @click="basculerStatutGlobal"
@@ -1143,18 +1211,18 @@ const iconeVisibilite = (vis) => {
             </div>
         </header>
 
-        <!-- BANDEAU ALERTE & NETTOYAGE GLOBAL YOUTUBE (100 % EXCLUSIF PREMIUM — INVISIBLE EN GRATUIT) -->
-        <section v-if="estPremium && nbExExclusYoutube > 0" class="yt-cleanup-banner">
+        <!-- BANDEAU ALERTE & NETTOYAGE GLOBAL YOUTUBE (100 % EXCLUSIF PREMIUM — FERMABLE) -->
+        <section v-if="afficherBandeauYoutube" class="yt-cleanup-banner">
             <div class="yt-cleanup-info">
                 <div class="icon icon-danger" style="width: 38px; height: 38px;">
                     <UiIcon name="youtube-play" :size="18" />
                 </div>
                 <div>
                     <strong style="color: var(--text-primary); font-size: 0.94rem; display: block;">
-                        {{ nbExExclusYoutube }} ex-exclu{{ nbExExclusYoutube > 1 ? 's' : '' }} détectée{{ nbExExclusYoutube > 1 ? 's' : '' }} sur YouTube
+                        {{ nbExExclusYoutube }} titre{{ nbExExclusYoutube > 1 ? 's' : '' }} détecté{{ nbExExclusYoutube > 1 ? 's' : '' }} sur YouTube
                     </strong>
                     <span style="font-size: 0.81rem; color: var(--text-secondary);">
-                        Le Bot Scanner YouTube a repéré {{ nbExExclusYoutube > 1 ? 'ces morceaux' : 'ce morceau' }} sur les chaînes surveillées. Nettoyez votre coffre et vos dossiers en un clic.
+                        {{ nbExExclusYoutube > 1 ? 'Ces morceaux sont disponibles' : 'Ce morceau est disponible' }} sur YouTube. Vous pouvez les nettoyer ou les conserver dans votre bibliothèque.
                     </span>
                 </div>
             </div>
@@ -1176,7 +1244,17 @@ const iconeVisibilite = (vis) => {
                     @click="nettoyerToutesMesExExclusYoutube"
                 >
                     <UiIcon name="trash" :size="14" />
-                    <span>{{ isCleaningYoutube ? 'Nettoyage...' : 'Nettoyer toutes mes ex-exclus' }}</span>
+                    <span>{{ isCleaningYoutube ? 'Nettoyage...' : 'Tout nettoyer' }}</span>
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-ghost"
+                    style="min-height: 38px; width: 38px; padding: 0 !important;"
+                    title="Fermer cette alerte et conserver mes morceaux"
+                    aria-label="Fermer l'alerte YouTube"
+                    @click="fermerBandeauYoutube"
+                >
+                    <UiIcon name="x" :size="16" />
                 </button>
             </div>
         </section>
@@ -1539,6 +1617,14 @@ const iconeVisibilite = (vis) => {
                             <div class="track-title-line">
                                 <span class="track-title-text">{{ nettoyerTitrePiste(piste.nom) }}</span>
                                 <CertifiedStamp :artiste="piste.artisteCertifie" compact />
+                                <span
+                                    v-if="piste.verrouilleParArtiste"
+                                    class="artist-lock-pill"
+                                    title="Mode Écoute seule activé par l'artiste : lecture autorisée, échanges et téléchargement bloqués"
+                                >
+                                    <UiIcon name="lock" :size="10" />
+                                    <span>Écoute seule</span>
+                                </span>
                                 <!-- Pastille Dispo sur YouTube strictement réservée aux membres Premium -->
                                 <a
                                     v-if="estPremium && piste.youtubeDetecte && sanitiserUrlExterne(piste.youtubeUrl)"
@@ -1641,10 +1727,93 @@ const iconeVisibilite = (vis) => {
                 </button>
             </nav>
         </main>
+            </div>
+
+            <!-- PANNEAU LECTEUR + FILE D'ATTENTE FIXÉ À DROITE SUR PC -->
+            <aside class="biblio-player-sidebar" aria-label="Lecteur audio intégré">
+                <PlayerPanel mode="panel" />
+            </aside>
+        </div>
     </div>
 </template>
 
 <style scoped>
+.biblio-unified-shell {
+    max-width: 1220px;
+}
+
+.biblio-spotify-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 22px;
+    align-items: start;
+}
+
+.biblio-main-col {
+    min-width: 0;
+}
+
+.biblio-player-sidebar {
+    position: sticky;
+    top: 82px;
+}
+
+.mobile-open-player-btn {
+    display: none;
+}
+
+.artist-lock-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-mango-soft);
+    border: 1px solid var(--accent-mango-border);
+    color: var(--accent-mango-ink);
+    font-size: 0.69rem;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.sheet-lock-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 11px 13px;
+    margin-bottom: 14px;
+    border-radius: 12px;
+    background: var(--accent-mango-soft);
+    border: 1px solid var(--accent-mango-border);
+    color: var(--accent-mango-ink);
+    font-size: 0.8rem;
+    line-height: 1.45;
+}
+
+.sheet-action-btn.is-locked,
+.sheet-vis-pill:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+}
+
+@media (max-width: 1039px) {
+    .biblio-unified-shell {
+        max-width: 980px;
+    }
+
+    .biblio-spotify-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .biblio-player-sidebar {
+        display: none;
+    }
+
+    .mobile-open-player-btn {
+        display: inline-flex;
+    }
+}
+
 .biblio-top-header {
     display: flex;
     align-items: flex-end;

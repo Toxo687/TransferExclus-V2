@@ -218,7 +218,7 @@ onUnmounted(() => {
                     <span class="brand-glyph">
                         <UiIcon name="logo" :size="16" />
                     </span>
-                    <span class="brand-wordmark">TransferExclus</span>
+                    <span class="brand-wordmark">TrackDeck</span>
                 </RouterLink>
 
                 <!-- LIENS CENTRAUX ÉPURÉS SUR ORDINATEUR -->
@@ -233,12 +233,9 @@ onUnmounted(() => {
                         <span>Amis</span>
                         <span v-if="amisNonLus > 0" class="nav-inline-pill">{{ amisNonLus > 9 ? '9+' : amisNonLus }}</span>
                     </RouterLink>
-                    <RouterLink to="/lecteur" class="desktop-nav-link" :class="{ 'is-active': route.path === '/lecteur' }">
+                    <RouterLink to="/bibliotheque" class="desktop-nav-link" :class="{ 'is-active': route.path === '/bibliotheque' || route.path === '/lecteur' }">
                         <UiIcon name="headphones" :size="14" />
-                        <span>Lecteur</span>
-                    </RouterLink>
-                    <RouterLink to="/bibliotheque" class="desktop-nav-link" :class="{ 'is-active': route.path === '/bibliotheque' }">
-                        Bibliothèque
+                        <span>Bibliothèque</span>
                     </RouterLink>
                     <RouterLink to="/mes-echanges" class="desktop-nav-link" :class="{ 'is-active': route.path === '/mes-echanges' }">
                         Activité
@@ -323,7 +320,7 @@ onUnmounted(() => {
                                     <div class="account-summary-role">
                                         <template v-if="isAdmin">Administrateur</template>
                                         <template v-else-if="isArtiste">Artiste Vérifié</template>
-                                        <template v-else>Membre TransferExclus</template>
+                                        <template v-else>Membre TrackDeck</template>
                                     </div>
                                 </div>
 
@@ -382,11 +379,6 @@ onUnmounted(() => {
                     <span>Explorer</span>
                 </RouterLink>
 
-                <RouterLink to="/lecteur" class="mobile-tab" :class="{ 'is-active': route.path === '/lecteur' }">
-                    <UiIcon name="headphones" :size="19" />
-                    <span>Lecteur</span>
-                </RouterLink>
-
                 <RouterLink to="/amis" class="mobile-tab" :class="{ 'is-active': estSurAmis }">
                     <span class="mobile-tab-icon-wrap">
                         <UiIcon name="message-square" :size="19" />
@@ -397,8 +389,8 @@ onUnmounted(() => {
                     <span>Amis</span>
                 </RouterLink>
 
-                <RouterLink to="/bibliotheque" class="mobile-tab" :class="{ 'is-active': route.path === '/bibliotheque' }">
-                    <UiIcon name="disc" :size="19" />
+                <RouterLink to="/bibliotheque" class="mobile-tab" :class="{ 'is-active': route.path === '/bibliotheque' || route.path === '/lecteur' }">
+                    <UiIcon name="headphones" :size="19" />
                     <span>Bibliothèque</span>
                 </RouterLink>
             </template>

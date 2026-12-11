@@ -469,7 +469,7 @@ onMounted(() => {
         <div v-if="accesRefusePremium" style="padding: 8px 0 24px 0;">
             <PremiumGateCard
                 title="Recherches musicales & Échanges automatiques 24h/24"
-                description="Vous cherchez un edit ou une dubplate entendue sur TikTok ou en soirée ? Publiez votre recherche avec son lien TikTok : notre vérification d'empreinte sonore contrôle le fichier proposé et conclut l'échange automatiquement, même pendant que vous dormez."
+                description="Vous cherchez un edit ou une dubplate entendue sur TikTok ou en soirée ? Publiez votre recherche avec son lien TikTok : la vérification sonore contrôle le fichier proposé et conclut l'échange automatiquement, même pendant que vous dormez."
                 :features="[
                     'Publication d’annonces de recherche et réponse aux recherches des autres DJs',
                     'Vérification acoustique automatique anti-arnaque sur extrait TikTok',
@@ -729,7 +729,7 @@ onMounted(() => {
                         <div class="hint-box" :class="nouveauLienTiktok ? 'hint-green' : 'hint-gold'">
                             <UiIcon :name="nouveauLienTiktok ? 'shield' : 'alert'" :size="16" style="margin-top: 2px;" />
                             <span v-if="nouveauLienTiktok">
-                                L'empreinte sonore de la vidéo sera mémorisée pour vérifier automatiquement les fichiers proposés pendant votre absence.
+                                L'extrait audio de la vidéo sera mémorisé pour vérifier automatiquement les fichiers proposés pendant votre absence.
                             </span>
                             <span v-else>
                                 Sans lien TikTok de référence, vous devrez écouter un extrait de 20 secondes avant de valider manuellement l'échange.
@@ -804,7 +804,7 @@ onMounted(() => {
                         </select>
                         <div v-if="recompenseSelectionneeDejaPossedee" class="hint-box hint-gold">
                             <UiIcon name="alert" :size="16" />
-                            <span>Vous possédez déjà ce fichier audio (même empreinte SHA-256) dans votre bibliothèque.</span>
+                            <span>Vous possédez déjà exactement ce morceau dans votre bibliothèque.</span>
                         </div>
                     </div>
 
@@ -882,7 +882,7 @@ onMounted(() => {
 
                     <div v-if="recompenseSelectionneeDejaPossedee" class="hint-box hint-gold" style="margin-bottom: 16px;">
                         <UiIcon name="alert" :size="16" />
-                        <span>Attention : vous possédez déjà exactement ce morceau dans votre bibliothèque (empreinte SHA-256 identique).</span>
+                        <span>Attention : vous possédez déjà exactement ce morceau dans votre bibliothèque.</span>
                     </div>
 
                     <button

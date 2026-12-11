@@ -49,7 +49,7 @@ def extraire_id_depuis_texte_url(url: str) -> Optional[str]:
 def resoudre_url_et_id_tiktok(url_brute: str) -> Tuple[str, Optional[str]]:
     """
     Normalise un lien TikTok (y compris liens courts vm.tiktok.com / vt.tiktok.com)
-    et extrait l'identifiant vidéo numérique pour le lecteur intégré TransferExclus.
+    et extrait l'identifiant vidéo numérique pour le lecteur intégré TrackDeck.
     """
     url = url_brute.strip()
     if not est_url_tiktok_valide(url):
@@ -261,7 +261,7 @@ def extraire_et_sauvegarder_signature_tiktok(
             "no_warnings": True,
             "socket_timeout": 15,
             "max_filesize": 30 * 1024 * 1024,
-            "allowed_extractors": ["TikTok", "TikTokUser", "TikTokSound", "TikTokEffect", "TikTokVM"],
+            "allowed_extractors": ["TikTok", "tiktok:user", "tiktok:sound", "tiktok:effect", "vm.tiktok"],
         }
 
         try:

@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Tuple
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -93,7 +93,7 @@ def extraire_carte_et_verifier_liens(
     db: Session, texte_brut: str
 ) -> Tuple[str, Optional[str], Optional[str]]:
     """
-    1. Détecte si l'utilisateur a collé un lien interne TransferExclus (`/e/CODE` ou `/t/CODE`)
+    1. Détecte si l'utilisateur a collé un lien interne TrackDeck (`/e/CODE` ou `/t/CODE`)
        et le retire de la vérification d'URL externes pour qu'il devienne une carte propre.
     2. Bloque strictement tout lien externe, email ou domaine tiers (même entre amis acceptés).
     3. Détecte également si l'utilisateur a simplement tapé/collé un code brut de Salle (6 car.)
@@ -108,14 +108,14 @@ def extraire_carte_et_verifier_liens(
     carte_type: Optional[str] = None
     carte_code: Optional[str] = None
 
-    # 1. Recherche d'une URL interne TransferExclus (/e/XXXXXX ou /t/XXXXXXXX)
+    # 1. Recherche d'une URL interne TrackDeck (/e/XXXXXX ou /t/XXXXXXXX)
     match_url = core.REGEX_URL_INTERNE_TE.search(texte)
     texte_sans_url_interne = core.REGEX_URL_INTERNE_TE.sub("", texte).strip()
 
     if core.contient_lien_ou_contact_externe(texte_sans_url_interne):
         raise HTTPException(
             status_code=400,
-            detail="Les liens externes et adresses email ne sont pas autorisés dans la messagerie. Utilisez le bouton + ou un code TransferExclus.",
+            detail="Les liens externes et adresses email ne sont pas autorisés dans la messagerie. Utilisez le bouton + ou un code TrackDeck.",
         )
 
     if match_url:
@@ -499,6 +499,7 @@ def lister_mes_amis_et_demandes(
 
 @router.post("/api/amis/demander")
 def envoyer_demande_ami(
+    request: Request,
     donnees: schemas.DemandeAmiRequest,
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
@@ -604,7 +605,7 @@ def envoyer_demande_ami(
 
     # Si le lien vient d'une invitation directe (`code_invitation` personnel partagé par la cible),
     # on crée la demande ou l'acceptation ? Le PDF dit :
-    # « Si son pote a déjà un compte TransferExclus, le lien ouvre directement le profil pour confirmer l'ajout en ami. »
+    # « Si son pote a déjà un compte TrackDeck, le lien ouvre directement le profil pour confirmer l'ajout en ami. »
     # On crée la demande proprement (avec message d'accroche éventuel) et notification cloche immédiate.
     nouvelle_amitie = models.Amitie(
         demandeur_id=utilisateur_actuel.id,
@@ -634,6 +635,18 @@ def envoyer_demande_ami(
         "Nouvelle demande d'ami",
         f"{utilisateur_actuel.pseudo} souhaite vous ajouter en ami{extrait_notif}",
         "/amis",
+    )
+    core.enregistrer_log(
+        db=db,
+        categorie="messagerie_amis",
+        action="demande_ami_envoyee",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        cible=cible,
+        ressource_type="amitie",
+        ressource_id=str(nouvelle_amitie.id),
+        contenu=texte_accroche or None,
+        metadonnees={"carte_type": carte_t, "carte_code": carte_c} if carte_t else None,
     )
 
     db.commit()
@@ -734,6 +747,7 @@ def retirer_ami(
 @router.post("/api/amis/bloquer/{cible_id}")
 def bloquer_utilisateur(
     cible_id: int,
+    request: Request,
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
@@ -764,6 +778,17 @@ def bloquer_utilisateur(
                 bloqueur_id=utilisateur_actuel.id, bloque_id=cible_id
             )
         )
+    cible_u = db.query(models.Utilisateur).filter(models.Utilisateur.id == cible_id).first()
+    core.enregistrer_log(
+        db=db,
+        categorie="moderation",
+        action="utilisateur_bloque",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        cible=cible_u,
+        ressource_type="utilisateur",
+        ressource_id=str(cible_id),
+    )
     db.commit()
     return {"statut": "bloque"}
 
@@ -886,6 +911,7 @@ def obtenir_conversation_ami(
 @router.post("/api/amis/{amitie_id}/messages")
 def envoyer_message_ami(
     amitie_id: int,
+    request: Request,
     donnees: schemas.MessageAmiCreate,
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
@@ -955,6 +981,23 @@ def envoyer_message_ami(
         carte_code=carte_c,
     )
     db.add(nouveau_msg)
+    autre_user = db.query(models.Utilisateur).filter(models.Utilisateur.id == autre_id).first()
+    core.enregistrer_log(
+        db=db,
+        categorie="messagerie_amis",
+        action="message_ami_envoye",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        cible=autre_user,
+        ressource_type="amitie",
+        ressource_id=str(amitie.id),
+        contenu=texte_propre or f"[Carte {carte_t}: {carte_c}]",
+        metadonnees={
+            "est_accroche": est_accroche,
+            "carte_type": carte_t,
+            "carte_code": carte_c,
+        },
+    )
     db.commit()
     db.refresh(nouveau_msg)
     return formater_message_ami(db, nouveau_msg, utilisateur_actuel.id)
@@ -963,6 +1006,7 @@ def envoyer_message_ami(
 @router.post("/api/amis/{amitie_id}/action-salle")
 def creer_et_envoyer_salle_dans_tchat(
     amitie_id: int,
+    request: Request,
     donnees: Optional[schemas.ActionSalleAmiRequest] = Body(default=None),
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
@@ -1046,6 +1090,17 @@ def creer_et_envoyer_salle_dans_tchat(
         carte_code=code_unique,
     )
     db.add(msg_carte)
+    core.enregistrer_log(
+        db=db,
+        categorie="messagerie_amis",
+        action="salle_partagee_dans_tchat",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        cible=autre,
+        ressource_type="echange",
+        ressource_id=code_unique,
+        contenu=texte_optionnel or nom_salle,
+    )
     db.commit()
     db.refresh(msg_carte)
 
@@ -1058,6 +1113,7 @@ def creer_et_envoyer_salle_dans_tchat(
 @router.post("/api/amis/{amitie_id}/action-transfert")
 def creer_et_envoyer_transfert_dans_tchat(
     amitie_id: int,
+    request: Request,
     donnees: schemas.ActionTransfertAmiRequest,
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
@@ -1095,6 +1151,12 @@ def creer_et_envoyer_transfert_dans_tchat(
             status_code=404, detail="Piste introuvable dans votre bibliothèque."
         )
     _, fichier_audio = resolu
+
+    if core.est_verrouille_pour_utilisateur(fichier_audio, utilisateur_actuel):
+        raise HTTPException(
+            status_code=403,
+            detail="Ce morceau est en mode Écoute seule (verrouillé par l'artiste) : vous ne pouvez pas l'envoyer par transfert.",
+        )
 
     texte_optionnel = ""
     if donnees.texte and donnees.texte.strip():
@@ -1138,6 +1200,19 @@ def creer_et_envoyer_transfert_dans_tchat(
         carte_code=code_unique,
     )
     db.add(msg_carte)
+    autre_user = db.query(models.Utilisateur).filter(models.Utilisateur.id == autre_id).first()
+    core.enregistrer_log(
+        db=db,
+        categorie="messagerie_amis",
+        action="transfert_partage_dans_tchat",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        cible=autre_user,
+        ressource_type="transfert",
+        ressource_id=code_unique,
+        contenu=texte_optionnel or fichier_audio.nom_original,
+        metadonnees={"usage_unique": bool(donnees.usage_unique)},
+    )
     db.commit()
     db.refresh(msg_carte)
 

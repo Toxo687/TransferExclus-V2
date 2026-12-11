@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
+import { isRealAccountLoggedIn } from '../utils/auth'
 import { showToast } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
@@ -16,6 +17,9 @@ const lienExpireOuUtilise = ref(false)
 const motifExpiration = ref('')
 const showQrModal = ref(false)
 const copySuccess = ref(false)
+const estConnecte = ref(isRealAccountLoggedIn())
+const isClaiming = ref(false)
+const ajouteBiblio = ref(false)
 
 const shareUrl = `${window.location.origin}/t/${codeTransfert}`
 
@@ -100,6 +104,16 @@ const chargerTransfert = async () => {
             motifExpiration.value = errData.detail || "Ce lien a déjà été utilisé ou a expiré."
             transfert.value = null
         } else {
+            // Si le code correspond en fait à une livraison / dédicace artiste, on redirige directement dessus
+            try {
+                const resLiv = await fetch(`/api/livraisons/${encodeURIComponent(codeTransfert)}`)
+                if (resLiv.ok || resLiv.status === 410) {
+                    router.replace(`/livraison/${encodeURIComponent(codeTransfert)}`)
+                    return
+                }
+            } catch (e) {
+                // Ignoré
+            }
             router.push({ path: '/', query: { erreur: 'transfert_invalide' } })
         }
     } catch (error) {
@@ -155,6 +169,39 @@ const copierLien = () => {
     copySuccess.value = true
     showToast("Lien copié dans le presse-papiers.", 'success', 2600)
     setTimeout(() => { copySuccess.value = false }, 3000)
+}
+
+const ajouterAMaBibliotheque = async () => {
+    const token = localStorage.getItem('token')
+    if (!token) return
+    if (limiteAtteinte.value) {
+        showToast("Ce lien a déjà atteint sa limite d'utilisations.", 'warning')
+        return
+    }
+    isClaiming.value = true
+    try {
+        const res = await fetch(`/api/transferts/${encodeURIComponent(codeTransfert)}/reclamer`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            if (res.status === 410) {
+                lienExpireOuUtilise.value = true
+                motifExpiration.value = data.detail || "Ce lien a déjà été utilisé."
+                transfert.value = null
+            }
+            showToast(data.detail || "Impossible d'ajouter cette piste à votre bibliothèque.", 'error')
+            return
+        }
+        ajouteBiblio.value = true
+        showToast(data.message || "Morceau ajouté à votre bibliothèque.", 'success', 4000)
+        await chargerTransfert()
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        isClaiming.value = false
+    }
 }
 
 onMounted(() => {
@@ -304,8 +351,39 @@ onMounted(() => {
                         ></audio>
                     </div>
 
+                    <div
+                        v-if="transfert.verrouille_par_artiste"
+                        style="max-width: 440px; margin: 0 auto 18px auto; background: var(--accent-mango-soft); border: 1px solid var(--accent-mango-border); color: var(--accent-mango-ink); border-radius: 13px; padding: 12px 14px; font-size: 0.83rem; line-height: 1.45; text-align: left; display: flex; align-items: flex-start; gap: 9px;"
+                    >
+                        <UiIcon name="lock" :size="15" style="flex-shrink: 0; margin-top: 2px;" />
+                        <span>
+                            <strong>Mode Écoute seule activé par l'artiste :</strong> ajoutez ce titre à votre bibliothèque pour l'écouter intégralement dans le lecteur.
+                        </span>
+                    </div>
+
                     <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
                         <button
+                            v-if="estConnecte && !ajouteBiblio"
+                            type="button"
+                            @click="ajouterAMaBibliotheque"
+                            class="btn btn-yellow"
+                            style="padding: 14px 24px !important;"
+                            :disabled="isClaiming || limiteAtteinte"
+                        >
+                            <UiIcon name="plus" :size="17" />
+                            <span>{{ isClaiming ? 'Ajout en cours...' : 'Ajouter à ma bibliothèque' }}</span>
+                        </button>
+                        <RouterLink
+                            v-else-if="estConnecte && ajouteBiblio"
+                            to="/bibliotheque"
+                            class="btn btn-yellow"
+                            style="padding: 14px 24px !important;"
+                        >
+                            <UiIcon name="disc" :size="17" />
+                            <span>Ouvrir dans ma bibliothèque</span>
+                        </RouterLink>
+                        <button
+                            v-if="!transfert.verrouille_par_artiste"
                             @click="telechargerPiste"
                             class="btn btn-green"
                             style="padding: 14px 26px !important;"
@@ -318,6 +396,20 @@ onMounted(() => {
                             <UiIcon :name="copySuccess ? 'check' : 'copy'" :size="16" />
                             <span>{{ copySuccess ? 'Lien copié' : 'Copier le lien' }}</span>
                         </button>
+                    </div>
+
+                    <div v-if="!estConnecte" style="margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border-subtle); max-width: 440px; margin-left: auto; margin-right: auto;">
+                        <p style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 11px;">
+                            Envie d'enregistrer ce morceau directement dans votre bibliothèque TrackDeck ?
+                        </p>
+                        <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+                            <RouterLink :to="`/connexion?transfert=${encodeURIComponent(codeTransfert)}`" class="btn btn-yellow" style="padding: 10px 16px !important; font-size: 0.84rem !important;">
+                                <span>Se connecter</span>
+                            </RouterLink>
+                            <RouterLink :to="`/creation-compte?transfert=${encodeURIComponent(codeTransfert)}`" class="btn btn-ghost" style="padding: 10px 16px !important; font-size: 0.84rem !important;">
+                                <span>Créer un compte</span>
+                            </RouterLink>
+                        </div>
                     </div>
                 </div>
             </div>

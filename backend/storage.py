@@ -240,8 +240,8 @@ def generer_extrait_20s_fichier(chemin_source: str, chemin_preview: str) -> str:
             return os.path.exists(chemin_preview) and os.path.getsize(chemin_preview) > 1024
         except FileNotFoundError:
             raise HTTPException(
-                status_code=500,
-                detail="FFmpeg n'est pas installé sur le serveur : impossible de générer l'extrait sécurisé.",
+                status_code=503,
+                detail="Le service de pré-écoute audio est temporairement indisponible sur le serveur.",
             )
         except Exception:
             return False

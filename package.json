@@ -1,8 +1,8 @@
 {
-  "name": "transferexclus-v2",
-  "version": "2.0.0",
+  "name": "trackdeck",
+  "version": "1.0.0",
   "private": true,
-  "description": "Lanceur unifié Backend FastAPI + Frontend Vue/Vite pour TransferExclus V2",
+  "description": "Lanceur unifié Backend + Frontend pour TrackDeck",
   "scripts": {
     "start": "node scripts/dev.mjs",
     "dev": "node scripts/dev.mjs",

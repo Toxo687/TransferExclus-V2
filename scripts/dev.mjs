@@ -43,7 +43,7 @@ const C_WEB = '\x1b[38;5;43m'  // Turquoise lagon
 const C_DIM = '\x1b[90m'
 
 console.log(`\n${C_API}============================================================${C_RESET}`)
-console.log(`  TransferExclus V2 — Démarrage unifié (Backend + Frontend)`)
+console.log(`  TrackDeck — Démarrage unifié (Backend + Frontend)`)
 console.log(`  API FastAPI : http://localhost:8000`)
 console.log(`  Site Web    : http://localhost:5173`)
 console.log(`  Appuyez sur Ctrl + C pour tout arrêter proprement.`)
@@ -100,7 +100,7 @@ pipeLines(webProc.stderr, 'FRONTEND', C_WEB)
 function stopAll(exitCode = 0) {
   if (shuttingDown) return
   shuttingDown = true
-  console.log(`\n${C_DIM}Arrêt de TransferExclus (Backend + Frontend)...${C_RESET}`)
+  console.log(`\n${C_DIM}Arrêt de TrackDeck (Backend + Frontend)...${C_RESET}`)
 
   for (const proc of children) {
     if (!proc || proc.killed || !proc.pid) continue

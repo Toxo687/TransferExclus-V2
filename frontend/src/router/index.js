@@ -93,8 +93,7 @@ const router = createRouter({
     },
     {
       path: '/lecteur',
-      name: 'lecteur',
-      component: LecteurView,
+      redirect: '/bibliotheque?lecteur=1',
     },
     {
       path: '/mes-echanges',

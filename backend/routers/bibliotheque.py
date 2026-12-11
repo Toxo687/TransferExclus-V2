@@ -1,7 +1,7 @@
 import os
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,7 @@ import core
 import models
 import schemas
 import storage
+import youtube_scanner
 from database import get_db
 from routers.dossiers import charger_map_dossiers_par_entree
 
@@ -104,6 +105,7 @@ def retirer_entree_bibliotheque_proprement(
 @router.post("/api/bibliotheque/upload")
 def uploader_piste(
     request: Request,
+    background_tasks: BackgroundTasks,
     fichier: UploadFile = File(...),
     est_publique: bool = Form(True),
     autoriser_reutilisation: bool = Form(False),
@@ -163,6 +165,8 @@ def uploader_piste(
     )
 
     visibilite_initiale = "publique_echangeable" if est_publique else "cachee"
+    if core.est_verrouille_pour_utilisateur(fichier_audio, utilisateur_actuel):
+        visibilite_initiale = "cachee"
     entree_biblio, deja_possede = storage.lier_fichier_a_bibliotheque_dj(
         db=db,
         utilisateur_id=utilisateur_actuel.id,
@@ -180,9 +184,31 @@ def uploader_piste(
             detail=f"Vous possédez déjà cette musique dans votre bibliothèque (« {nom_affiche_propre} »).",
         )
 
+    core.enregistrer_log(
+        db=db,
+        categorie="bibliotheque",
+        action="piste_uploadee",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        ressource_type="fichier",
+        ressource_id=str(fichier_audio.id),
+        contenu=nom_affiche_propre,
+        metadonnees={
+            "taille_octets": taille_octets,
+            "deduplique": deja_sur_serveur,
+            "visibilite": entree_biblio.visibilite,
+        },
+    )
     db.commit()
     db.refresh(entree_biblio)
     pseudo_certif = storage.obtenir_pseudo_artiste_certifie(db, fichier_audio)
+
+    # Vérification immédiate en tâche de fond contre les empreintes YouTube déjà indexées
+    if not fichier_audio.youtube_detecte:
+        background_tasks.add_task(
+            youtube_scanner.verifier_fichier_unique_contre_cache_youtube,
+            fichier_audio.id,
+        )
 
     return {
         "statut": "doublon" if (deja_possede and mode_lot) else "succès",
@@ -244,6 +270,10 @@ def recuperer_mes_pistes(
                 "artiste_certifie_pseudo": storage.obtenir_pseudo_artiste_certifie(
                     db, fich, cache_artistes
                 ),
+                "verrouille_par_artiste": core.est_verrouille_pour_utilisateur(fich, utilisateur_actuel),
+                "est_proprietaire_artiste": bool(
+                    fich.artiste_certifie_id and fich.artiste_certifie_id == utilisateur_actuel.id
+                ),
                 "dossiers_ids": map_dossiers.get(entree.id, []),
                 "youtube_detecte": yt_visible,
                 "youtube_url": fich.youtube_url if yt_visible else None,
@@ -292,6 +322,13 @@ def modifier_visibilite_piste(
             status_code=404, detail="Piste introuvable dans votre bibliothèque."
         )
 
+    fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == entree.fichier_id).first()
+    if core.est_verrouille_pour_utilisateur(fich, utilisateur_actuel) and donnees.visibilite == "publique_echangeable":
+        raise HTTPException(
+            status_code=403,
+            detail="Ce morceau est verrouillé en mode Écoute seule par l'artiste : les échanges sont bloqués jusqu'au déverrouillage.",
+        )
+
     est_pub, ech_aut = storage.flags_depuis_visibilite(donnees.visibilite)
     entree.visibilite = donnees.visibilite
     entree.est_public = est_pub
@@ -329,16 +366,33 @@ def ecouter_ma_piste_complete(
 @router.get("/api/bibliotheque/telecharger/{piste_id}")
 def telecharger_piste(
     piste_id: int,
+    request: Request,
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
     resolu = storage.resoudre_possession_dj(db, utilisateur_actuel.id, piste_id)
     if not resolu:
         raise HTTPException(status_code=404, detail="Piste introuvable.")
-    _, fichier_audio = resolu
+    entree, fichier_audio = resolu
+    if core.est_verrouille_pour_utilisateur(fichier_audio, utilisateur_actuel):
+        raise HTTPException(
+            status_code=403,
+            detail="Ce morceau est en mode Écoute seule (verrouillé par l'artiste). Vous pouvez l'écouter dans le lecteur mais le téléchargement est désactivé jusqu'au déverrouillage.",
+        )
+    core.enregistrer_log(
+        db=db,
+        categorie="bibliotheque",
+        action="piste_telechargee",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        ressource_type="fichier",
+        ressource_id=str(fichier_audio.id),
+        contenu=entree.nom_affiche or fichier_audio.nom_original,
+        commit=True,
+    )
     return FileResponse(
         path=fichier_audio.chemin_disque,
-        filename=fichier_audio.nom_original,
+        filename=entree.nom_affiche or fichier_audio.nom_original,
         media_type="application/octet-stream",
     )
 
@@ -396,6 +450,7 @@ def nettoyer_toutes_mes_ex_exclus_youtube(
 @router.delete("/api/bibliotheque/pistes/{piste_id}")
 def supprimer_ma_piste(
     piste_id: int,
+    request: Request,
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
@@ -412,8 +467,19 @@ def supprimer_ma_piste(
             status_code=404, detail="Piste introuvable dans votre bibliothèque."
         )
 
+    nom_suppr = entree.nom_affiche
     fichier_id = retirer_entree_bibliotheque_proprement(db, utilisateur_actuel.id, entree)
     disque_libere = storage.compter_references_et_purger_si_orphelin(db, fichier_id)
+    core.enregistrer_log(
+        db=db,
+        categorie="bibliotheque",
+        action="piste_supprimee",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        ressource_type="fichier",
+        ressource_id=str(fichier_id),
+        contenu=nom_suppr,
+    )
     db.commit()
 
     return {

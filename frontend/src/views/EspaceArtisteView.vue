@@ -34,6 +34,8 @@ const saisiePseudosClients = ref('')
 const creerLienExterne = ref(false)
 const nomDestinataireLien = ref('')
 const lienUsageUnique = ref(true)
+const verrouillerEcouteSeule = ref(false)
+const togglingLockId = ref(null)
 
 const isSendingLivraison = ref(false)
 const uploadPercent = ref(0)
@@ -268,12 +270,13 @@ const envoyerLivraisonStudio = async () => {
                     pseudos_destinataires: destinataires.join(','),
                     creer_lien_externe: creerLienExterne.value,
                     nom_destinataire_lien: nomDestinataireLien.value,
-                    lien_usage_unique: lienUsageUnique.value
+                    lien_usage_unique: lienUsageUnique.value,
+                    verrouiller_ecoute_seule: verrouillerEcouteSeule.value
                 },
                 onProgress: ({ percent, loadedMB, totalMB, processing }) => {
                     uploadPercent.value = percent
                     uploadDetail.value = processing
-                        ? 'Certification SHA-256 et aperçu sécurisé 20s...'
+                        ? 'Finalisation et préparation de l\'aperçu...'
                         : `${percent}% (${loadedMB} / ${totalMB} Mo)`
                 }
             })
@@ -289,7 +292,8 @@ const envoyerLivraisonStudio = async () => {
                     pseudos_destinataires: destinataires,
                     creer_lien_externe: creerLienExterne.value,
                     nom_destinataire_lien: nomDestinataireLien.value || null,
-                    lien_usage_unique: lienUsageUnique.value
+                    lien_usage_unique: lienUsageUnique.value,
+                    verrouiller_ecoute_seule: verrouillerEcouteSeule.value
                 })
             })
             const data = await res.json().catch(() => ({}))
@@ -304,6 +308,7 @@ const envoyerLivraisonStudio = async () => {
         saisiePseudosClients.value = ''
         pseudosCercleCoches.value = []
         nomDestinataireLien.value = ''
+        verrouillerEcouteSeule.value = false
 
         showToast("Livraison officielle effectuée avec succès.", 'success', 4500)
         await chargerEspaceArtiste()
@@ -313,6 +318,37 @@ const envoyerLivraisonStudio = async () => {
         isSendingLivraison.value = false
         uploadPercent.value = 0
         uploadDetail.value = ''
+    }
+}
+
+const basculerVerrouillagePiste = async (piste) => {
+    if (!piste || togglingLockId.value) return
+    const cibleVerrou = !piste.verrouille_par_artiste
+    togglingLockId.value = piste.fichier_id
+    try {
+        const res = await fetch(`/api/artiste/pistes/${piste.fichier_id}/verrouillage`, {
+            method: 'PUT',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ verrouille: cibleVerrou })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || "Impossible de modifier le verrouillage.", 'error')
+            return
+        }
+        piste.verrouille_par_artiste = !!data.verrouille_par_artiste
+        showToast(
+            data.message || (cibleVerrou ? "Mode Écoute seule activé." : "Morceau déverrouillé."),
+            cibleVerrou ? 'info' : 'success',
+            4000
+        )
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        togglingLockId.value = null
     }
 }
 
@@ -657,7 +693,7 @@ onMounted(() => {
 
                         <!-- DESTINATAIRE PONCTUEL @PSEUDO -->
                         <div style="margin-top: 16px;">
-                            <label class="field-label">Client ou DJ sur TransferExclus (@pseudo)</label>
+                            <label class="field-label">Client ou DJ sur TrackDeck (@pseudo)</label>
                             <input
                                 v-model="saisiePseudosClients"
                                 type="text"
@@ -667,6 +703,21 @@ onMounted(() => {
                             <span style="display: block; font-size: 0.77rem; color: var(--text-muted); margin-top: 5px;">
                                 Arrive directement en mode Privé dans sa bibliothèque avec notification instantanée.
                             </span>
+                        </div>
+
+                        <!-- VERROUILLAGE ÉCOUTE SEULE (BLOQUE ÉCHANGES & TÉLÉCHARGEMENT) -->
+                        <div class="external-link-toggle-box" :class="{ 'is-active': verrouillerEcouteSeule }" style="margin-top: 12px;">
+                            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; user-select: none;">
+                                <input v-model="verrouillerEcouteSeule" type="checkbox" style="width: 17px; height: 17px; margin-top: 2px; accent-color: var(--accent-coral); cursor: pointer;">
+                                <span>
+                                    <span style="display: block; font-weight: 700; color: var(--text-primary); font-size: 0.88rem;">
+                                        Verrouiller en mode Écoute seule
+                                    </span>
+                                    <span style="display: block; font-size: 0.78rem; color: var(--text-secondary); margin-top: 2px; line-height: 1.45;">
+                                        Le destinataire peut écouter le morceau dans le lecteur mais ne peut ni l'échanger ni le télécharger tant que vous ne l'aurez pas déverrouillé.
+                                    </span>
+                                </span>
+                            </label>
                         </div>
 
                         <!-- LIEN PROPRE CLIENT SANS COMPTE -->
@@ -749,21 +800,48 @@ onMounted(() => {
                                 <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px;">
                                     <h3 style="color: var(--text-primary); font-size: 1.1rem; margin: 0; word-break: break-word;">{{ p.nom_fichier }}</h3>
                                     <CertifiedStamp :artiste="artistePseudo" compact />
+                                    <span v-if="p.verrouille_par_artiste" class="status-pill pill-gold">
+                                        <UiIcon name="lock" :size="11" />
+                                        <span>Écoute seule</span>
+                                    </span>
+                                    <span v-else class="status-pill pill-green">
+                                        <span>Libre circulation</span>
+                                    </span>
                                 </div>
                                 <div class="propagation-summary-line">
                                     {{ p.phrase_propagation }}
                                 </div>
                             </div>
 
-                            <button
-                                type="button"
-                                @click="pisteStoryActive = p"
-                                class="btn btn-ghost"
-                                style="padding: 9px 14px !important; font-size: 0.82rem !important;"
-                            >
-                                <UiIcon name="smartphone" :size="15" />
-                                <span>Format Story</span>
-                            </button>
+                            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                <button
+                                    type="button"
+                                    @click="basculerVerrouillagePiste(p)"
+                                    class="btn"
+                                    :class="p.verrouille_par_artiste ? 'btn-green' : 'btn-ghost'"
+                                    style="padding: 9px 14px !important; font-size: 0.82rem !important;"
+                                    :disabled="togglingLockId === p.fichier_id"
+                                >
+                                    <UiIcon :name="p.verrouille_par_artiste ? 'check' : 'lock'" :size="14" />
+                                    <span>
+                                        {{
+                                            togglingLockId === p.fichier_id
+                                                ? 'Mise à jour...'
+                                                : (p.verrouille_par_artiste ? 'Déverrouiller (autoriser circulation)' : 'Verrouiller (Écoute seule)')
+                                        }}
+                                    </span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    @click="pisteStoryActive = p"
+                                    class="btn btn-ghost"
+                                    style="padding: 9px 14px !important; font-size: 0.82rem !important;"
+                                >
+                                    <UiIcon name="smartphone" :size="15" />
+                                    <span>Format Story</span>
+                                </button>
+                            </div>
                         </div>
 
                         <div class="metrics-four-grid">
@@ -834,7 +912,7 @@ onMounted(() => {
                             <span class="story-logo-dot">
                                 <UiIcon name="logo" :size="14" />
                             </span>
-                            <span>TransferExclus</span>
+                            <span>TrackDeck</span>
                         </div>
 
                         <div style="margin: 22px 0 14px 0;">
@@ -867,7 +945,7 @@ onMounted(() => {
                         </div>
 
                         <div class="story-footer-sig">
-                            Empreinte studio SHA-256 vérifiée
+                            Master studio officiel vérifié
                         </div>
                     </div>
 

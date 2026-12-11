@@ -62,6 +62,7 @@ class FichierAudio(Base):
 
     # Tampon « Original Certifié » (uniquement si déposé par le compte vérifié de l'artiste)
     artiste_certifie_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True, index=True)
+    verrouille_par_artiste = Column(Boolean, default=False, nullable=False)
     nb_echanges_generes = Column(Integer, default=0)
     nb_livraisons_initiales = Column(Integer, default=0)
 
@@ -376,4 +377,29 @@ class VideoYoutubeScannee(Base):
     url_youtube = Column(String(400), nullable=False)
     fichier_correspondant_id = Column(Integer, ForeignKey("fichiers_audio.id"), nullable=True, index=True)
     score_confiance = Column(Float, default=0.0)
+    chemin_empreinte = Column(String(500), nullable=True)
     date_scan = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class AuditLog(Base):
+    """
+    Journal d'audit et de traçabilité serveur (conservé 1 an pour la sécurité et la conformité légale).
+    Enregistre les connexions, actions critiques, échanges, transferts et contenus de messagerie
+    tout en conservant l'effacement visuel éphémère côté utilisateurs.
+    """
+    __tablename__ = "audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    date_creation = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+    categorie = Column(String(40), nullable=False, index=True)
+    action = Column(String(80), nullable=False, index=True)
+    utilisateur_id = Column(Integer, nullable=True, index=True)
+    utilisateur_pseudo = Column(String(60), nullable=True, index=True)
+    cible_utilisateur_id = Column(Integer, nullable=True, index=True)
+    cible_pseudo = Column(String(60), nullable=True)
+    ip_client = Column(String(64), nullable=True, index=True)
+    user_agent = Column(String(255), nullable=True)
+    ressource_type = Column(String(40), nullable=True)
+    ressource_id = Column(String(80), nullable=True)
+    contenu = Column(Text, nullable=True)
+    metadonnees = Column(Text, nullable=True)

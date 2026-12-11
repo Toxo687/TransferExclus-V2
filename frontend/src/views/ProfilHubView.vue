@@ -73,8 +73,8 @@ const partagerLienAmi = async () => {
     }
     try {
         await navigator.share({
-            title: 'Ajoute-moi sur TransferExclus',
-            text: `Ajoute-moi en ami sur TransferExclus pour s'envoyer nos sons et codes en un tap :`,
+            title: 'Ajoute-moi sur TrackDeck',
+            text: `Ajoute-moi en ami sur TrackDeck pour s'envoyer nos sons et codes en un tap :`,
             url: lienInvitationPerso.value
         })
     } catch (e) {

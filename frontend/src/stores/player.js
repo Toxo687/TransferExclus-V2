@@ -45,6 +45,20 @@ export const usePlayerStore = defineStore('player', () => {
   const shuffle = ref(false)
   // 'off' | 'all' | 'one'
   const repeatMode = ref('off')
+  // Tiroir Lecteur plein écran (style Spotify sur mobile)
+  const drawerOpen = ref(false)
+
+  function openDrawer() {
+    drawerOpen.value = true
+  }
+
+  function closeDrawer() {
+    drawerOpen.value = false
+  }
+
+  function toggleDrawer() {
+    drawerOpen.value = !drawerOpen.value
+  }
 
   const hasActiveTrack = computed(() => !!currentTrack.value)
   const progressPercent = computed(() => {
@@ -196,7 +210,7 @@ export const usePlayerStore = defineStore('player', () => {
       const piste = currentTrack.value
       const artiste = piste.artiste_certifie_pseudo
         ? `${piste.artiste_certifie_pseudo} (Original Certifié)`
-        : 'TransferExclus'
+        : 'TrackDeck'
       navigator.mediaSession.metadata = new MediaMetadata({
         title: nettoyerTitrePiste(piste.nom_fichier),
         artist: artiste,
@@ -568,6 +582,7 @@ export const usePlayerStore = defineStore('player', () => {
     isLoading.value = false
     currentTime.value = 0
     duration.value = 0
+    drawerOpen.value = false
   }
 
   return {
@@ -584,8 +599,12 @@ export const usePlayerStore = defineStore('player', () => {
     duration,
     shuffle,
     repeatMode,
+    drawerOpen,
     hasActiveTrack,
     progressPercent,
+    openDrawer,
+    closeDrawer,
+    toggleDrawer,
     playTrackFromContext,
     playEntireContext,
     addToUpNext,

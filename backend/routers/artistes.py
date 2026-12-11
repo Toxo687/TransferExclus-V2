@@ -104,11 +104,16 @@ def _executer_livraison_studio_artiste(
     creer_lien_externe: bool,
     nom_destinataire_lien: Optional[str],
     lien_usage_unique: bool,
-    autoriser_depot_seul: bool = False
+    autoriser_depot_seul: bool = False,
+    verrouiller_ecoute_seule: bool = False,
+    request: Optional[Request] = None,
 ) -> dict:
     # 1. Certification officielle sur l'empreinte SHA-256
     if fichier_audio.artiste_certifie_id is None:
         fichier_audio.artiste_certifie_id = artiste.id
+
+    if verrouiller_ecoute_seule and fichier_audio.artiste_certifie_id == artiste.id:
+        fichier_audio.verrouille_par_artiste = True
 
     # 2. Conservation dans le coffre de l'artiste en mode Privé (`cachee`) par défaut
     lier_fichier_a_bibliotheque_dj(db, artiste.id, fichier_audio, visibilite="cachee")
@@ -155,13 +160,18 @@ def _executer_livraison_studio_artiste(
         if not deja_possede and not dest.est_admin:
             fichier_audio.nb_livraisons_initiales = (fichier_audio.nb_livraisons_initiales or 0) + 1
 
+        suffixe_verrou = (
+            " Mode Écoute seule actif (lecture dans le lecteur uniquement, échanges et téléchargement verrouillés par l'artiste)."
+            if fichier_audio.verrouille_par_artiste
+            else " Le morceau est rangé en mode Privé dans votre bibliothèque."
+        )
         creer_notification(
             db=db,
             utilisateur_id=dest.id,
             titre=f"Livraison officielle de {artiste.pseudo}",
             message=(
-                f"{artiste.pseudo} vous a envoyé « {fichier_audio.nom_original} » (Original Certifié). "
-                f"Le morceau est rangé en mode Privé dans votre bibliothèque."
+                f"{artiste.pseudo} vous a envoyé « {fichier_audio.nom_original} » (Original Certifié)."
+                f"{suffixe_verrou}"
             ),
             lien="/bibliotheque"
         )
@@ -204,12 +214,28 @@ def _executer_livraison_studio_artiste(
             "usage_unique": bool(nouvelle_livraison.usage_unique)
         }
 
+    core.enregistrer_log(
+        db=db,
+        categorie="artiste",
+        action="livraison_studio",
+        request=request,
+        utilisateur=artiste,
+        ressource_type="fichier",
+        ressource_id=str(fichier_audio.id),
+        contenu=fichier_audio.nom_original,
+        metadonnees={
+            "destinataires": pseudos_livres,
+            "lien_externe": bool(infos_lien),
+            "verrouille_ecoute_seule": bool(fichier_audio.verrouille_par_artiste),
+        },
+    )
     db.commit()
     return {
         "statut": "succès",
         "fichier_id": fichier_audio.id,
         "nom_fichier": fichier_audio.nom_original,
         "artiste_certifie_pseudo": artiste.pseudo,
+        "verrouille_par_artiste": bool(fichier_audio.verrouille_par_artiste),
         "destinataires_livres": pseudos_livres,
         "lien_livraison": infos_lien
     }
@@ -323,6 +349,7 @@ def livrer_nouvelle_piste_artiste(
     nom_destinataire_lien: str = Form(""),
     lien_usage_unique: bool = Form(True),
     autoriser_depot_seul: bool = Form(False),
+    verrouiller_ecoute_seule: bool = Form(False),
     artiste: models.Utilisateur = Depends(get_artiste_actuel),
     db: Session = Depends(get_db)
 ):
@@ -352,12 +379,15 @@ def livrer_nouvelle_piste_artiste(
         creer_lien_externe=bool(creer_lien_externe),
         nom_destinataire_lien=nom_destinataire_lien,
         lien_usage_unique=bool(lien_usage_unique),
-        autoriser_depot_seul=bool(autoriser_depot_seul)
+        autoriser_depot_seul=bool(autoriser_depot_seul),
+        verrouiller_ecoute_seule=bool(verrouiller_ecoute_seule),
+        request=request,
     )
 
 
 @router.post("/api/artiste/livrer-existant")
 def livrer_piste_certifiee_existante(
+    request: Request,
     donnees: schemas.LivrerDepuisCoffreArtisteRequest,
     artiste: models.Utilisateur = Depends(get_artiste_actuel),
     db: Session = Depends(get_db)
@@ -386,8 +416,102 @@ def livrer_piste_certifiee_existante(
         creer_lien_externe=bool(donnees.creer_lien_externe),
         nom_destinataire_lien=donnees.nom_destinataire_lien,
         lien_usage_unique=bool(donnees.lien_usage_unique),
-        autoriser_depot_seul=False
+        autoriser_depot_seul=False,
+        verrouiller_ecoute_seule=bool(donnees.verrouiller_ecoute_seule),
+        request=request,
     )
+
+
+@router.put("/api/artiste/pistes/{fichier_id}/verrouillage")
+def basculer_verrouillage_piste_artiste(
+    fichier_id: int,
+    request: Request,
+    donnees: schemas.VerrouillageArtisteRequest,
+    artiste: models.Utilisateur = Depends(get_artiste_actuel),
+    db: Session = Depends(get_db),
+):
+    """
+    Permet à un Artiste Vérifié de verrouiller ou déverrouiller la circulation d'un de ses morceaux :
+    - Verrouillé (`verrouille: true`) : tous les destinataires peuvent l'écouter dans le lecteur
+      mais ne peuvent ni le télécharger, ni le transférer, ni l'échanger. Les liens de transfert
+      actifs ouverts par d'autres DJs sur ce titre sont immédiatement révoqués.
+    - Déverrouillé (`verrouille: false`) : le morceau peut de nouveau circuler et être téléchargé,
+      et les destinataires reçoivent une notification.
+    """
+    fich = (
+        db.query(models.FichierAudio)
+        .filter(
+            models.FichierAudio.id == fichier_id,
+            models.FichierAudio.artiste_certifie_id == artiste.id,
+        )
+        .first()
+    )
+    if not fich:
+        raise HTTPException(
+            status_code=404,
+            detail="Morceau introuvable parmi vos titres certifiés.",
+        )
+
+    nouveau_statut = bool(donnees.verrouille)
+    ancien_statut = bool(fich.verrouille_par_artiste)
+    fich.verrouille_par_artiste = nouveau_statut
+
+    if nouveau_statut:
+        # Passe toutes les copies des autres DJs en mode non-échangeable & révoque leurs liens directs
+        db.query(models.EntreeBibliotheque).filter(
+            models.EntreeBibliotheque.fichier_id == fich.id,
+            models.EntreeBibliotheque.utilisateur_id != artiste.id,
+        ).update(
+            {"echange_autorise": False, "visibilite": "cachee", "est_public": False},
+            synchronize_session=False,
+        )
+        db.query(models.Transfert).filter(
+            models.Transfert.piste_id == fich.id,
+            models.Transfert.createur_id != artiste.id,
+        ).delete(synchronize_session=False)
+    elif ancien_statut and not nouveau_statut:
+        # Notifie les destinataires que le morceau est désormais déverrouillé !
+        detenteurs = (
+            db.query(models.EntreeBibliotheque)
+            .filter(
+                models.EntreeBibliotheque.fichier_id == fich.id,
+                models.EntreeBibliotheque.utilisateur_id != artiste.id,
+            )
+            .all()
+        )
+        for ent in detenteurs:
+            creer_notification(
+                db=db,
+                utilisateur_id=ent.utilisateur_id,
+                titre="Morceau déverrouillé par l'artiste",
+                message=(
+                    f"{artiste.pseudo} a déverrouillé « {fich.nom_original} » : "
+                    f"vous pouvez désormais le télécharger ou l'échanger depuis votre bibliothèque."
+                ),
+                lien="/bibliotheque",
+            )
+
+    core.enregistrer_log(
+        db=db,
+        categorie="artiste",
+        action="verrouillage_ecoute_seule_active" if nouveau_statut else "verrouillage_ecoute_seule_leve",
+        request=request,
+        utilisateur=artiste,
+        ressource_type="fichier",
+        ressource_id=str(fich.id),
+        contenu=fich.nom_original,
+    )
+    db.commit()
+    return {
+        "statut": "succès",
+        "fichier_id": fich.id,
+        "verrouille_par_artiste": nouveau_statut,
+        "message": (
+            "Mode Écoute seule activé : échanges et téléchargements bloqués pour les destinataires."
+            if nouveau_statut
+            else "Morceau déverrouillé : les destinataires peuvent désormais le télécharger et l'échanger."
+        ),
+    }
 
 
 @router.get("/api/artiste/mes-statistiques")
@@ -479,6 +603,7 @@ def obtenir_statistiques_privees_artiste(
             "nom_fichier": fich.nom_original,
             "taille_mo": round((fich.taille_octets or 0) / (1024 * 1024), 2),
             "date": str(fich.date_creation).split()[0] if fich.date_creation else "Récente",
+            "verrouille_par_artiste": bool(fich.verrouille_par_artiste),
             "nb_telechargements_directs": nb_telechargements_directs,
             "nb_bibliotheques": nb_bibliotheques,
             "nb_echanges_generes": nb_echanges,
@@ -571,6 +696,7 @@ def consulter_lien_livraison_artiste(code: str, request: Request, db: Session = 
         "taille_mo": round((fich.taille_octets or 0) / (1024 * 1024), 2),
         "artiste_pseudo": artiste.pseudo if artiste else "Artiste",
         "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, fich) or (artiste.pseudo if artiste else None),
+        "verrouille_par_artiste": bool(fich.verrouille_par_artiste),
         "dedicaces_ouvertes": bool(artiste and artiste.dedicaces_ouvertes),
         "message_dedicaces": (artiste.message_dedicaces or "") if artiste else "",
         "nom_destinataire": livraison.nom_destinataire or "",
@@ -622,6 +748,11 @@ def telecharger_livraison_artiste(
 
     # Invisibilité Fantôme Admin : ne consomme jamais le lien et n'incrémente pas les stats
     visiteur = obtenir_utilisateur_optionnel(request, db)
+    if core.est_verrouille_pour_utilisateur(fich, visiteur):
+        raise HTTPException(
+            status_code=403,
+            detail="Ce morceau est en mode Écoute seule (verrouillé par l'artiste). Ajoutez-le à votre bibliothèque pour l'écouter dans le lecteur.",
+        )
     if not (visiteur and visiteur.est_admin and not visiteur.en_quarantaine):
         # Mise à jour atomique anti-Race Condition sur les livraisons à usage unique
         maj_vals = {

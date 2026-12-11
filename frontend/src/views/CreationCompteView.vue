@@ -22,6 +22,7 @@ const errorMessage = ref('')
 const isSubmitting = ref(false)
 
 const codeLivraison = computed(() => (route.query.livraison ? String(route.query.livraison) : ''))
+const codeTransfert = computed(() => (route.query.transfert ? String(route.query.transfert) : ''))
 
 onMounted(async () => {
     const brut = route.query.ref ? String(route.query.ref) : (localStorage.getItem('parrain_code') || '')
@@ -94,6 +95,8 @@ const inscrireUtilisateur = async () => {
 
             if (codeLivraison.value) {
                 router.push(`/connexion?livraison=${encodeURIComponent(codeLivraison.value)}`)
+            } else if (codeTransfert.value) {
+                router.push(`/connexion?transfert=${encodeURIComponent(codeTransfert.value)}`)
             } else {
                 router.push('/connexion')
             }
@@ -114,7 +117,7 @@ const inscrireUtilisateur = async () => {
                 <span style="width: 32px; height: 32px; border-radius: 10px; background: var(--accent-coral); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center;">
                     <UiIcon name="logo" :size="16" />
                 </span>
-                <span style="color: var(--text-primary); font-weight: 800; font-size: 1.04rem; font-family: 'Bricolage Grotesque', sans-serif;">TransferExclus</span>
+                <span style="color: var(--text-primary); font-weight: 800; font-size: 1.04rem; font-family: 'Bricolage Grotesque', sans-serif;">TrackDeck</span>
             </RouterLink>
 
             <div class="card">
@@ -131,10 +134,10 @@ const inscrireUtilisateur = async () => {
             </div>
 
             <div
-                v-if="codeLivraison"
+                v-if="codeLivraison || codeTransfert"
                 style="background: var(--accent-lagoon-soft); border: 1px solid var(--accent-lagoon-border); color: var(--accent-lagoon-ink); border-radius: 12px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.85rem; line-height: 1.5;"
             >
-                Après votre inscription et connexion, votre livraison certifiée sera automatiquement rangée en mode <strong>Privé</strong> dans votre bibliothèque.
+                Après votre inscription et connexion, ce morceau sera automatiquement ajouté en mode <strong>Privé</strong> dans votre bibliothèque.
             </div>
 
             <div v-if="errorMessage" style="color: var(--accent-danger-ink); background: var(--accent-danger-soft); padding: 12px 14px; border: 1px solid var(--accent-danger-border); border-radius: 12px; margin-bottom: 20px; text-align: center; font-weight: 600; font-size: 0.88rem;">
@@ -144,13 +147,14 @@ const inscrireUtilisateur = async () => {
             <GoogleAuthButton
                 mode="inscription"
                 :code-livraison="codeLivraison"
+                :code-transfert="codeTransfert"
                 :code-parrainage="codeParrainageActif"
             />
 
             <form @submit.prevent="inscrireUtilisateur" style="display: flex; flex-direction: column; gap: 15px;">
                 <input v-model="pseudo" type="text" placeholder="Pseudo DJ ou Nom d'artiste" class="input-field yellow-focus" required>
                 <input v-model="email" type="email" placeholder="Adresse email" class="input-field yellow-focus" required>
-                <input v-model="motDePasse" type="password" placeholder="Mot de passe (min. 6 caractères)" class="input-field yellow-focus" required>
+                <input v-model="motDePasse" type="password" placeholder="Mot de passe (min. 8 caractères)" class="input-field yellow-focus" required>
                 <input v-model="confirmation" type="password" placeholder="Confirmez le mot de passe" class="input-field yellow-focus" required>
 
                 <!-- CASE « JE SUIS ARTISTE » -->
@@ -197,13 +201,13 @@ const inscrireUtilisateur = async () => {
                 </label>
 
                 <button type="submit" class="btn btn-yellow" :disabled="isSubmitting || !accepteCgu">
-                    <span>{{ isSubmitting ? 'Création en cours...' : 'Rejoindre TransferExclus' }}</span>
+                    <span>{{ isSubmitting ? 'Création en cours...' : 'Rejoindre TrackDeck' }}</span>
                     <UiIcon name="arrow-right" :size="16" />
                 </button>
             </form>
 
                 <div style="text-align: center; margin-top: 22px;">
-                    <RouterLink :to="codeLivraison ? `/connexion?livraison=${encodeURIComponent(codeLivraison)}` : '/connexion'" style="color: var(--text-secondary); text-decoration: none; font-size: 0.86rem;">
+                    <RouterLink :to="codeLivraison ? `/connexion?livraison=${encodeURIComponent(codeLivraison)}` : (codeTransfert ? `/connexion?transfert=${encodeURIComponent(codeTransfert)}` : '/connexion')" style="color: var(--text-secondary); text-decoration: none; font-size: 0.86rem;">
                         Déjà inscrit ? <span style="color: var(--text-primary); font-weight: 600;">Se connecter</span>
                     </RouterLink>
                 </div>

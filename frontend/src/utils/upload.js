@@ -88,7 +88,7 @@ export function uploadAudioCustomEndpoint({
         }
 
         xhr.onerror = () => {
-            reject(new Error("Impossible de joindre le serveur FastAPI."))
+            reject(new Error("Impossible de joindre le serveur."))
         }
 
         xhr.send(formData)

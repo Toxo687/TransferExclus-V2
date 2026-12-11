@@ -452,6 +452,36 @@ const envoyerCarteMusiqueDansConv = async () => {
     }
 }
 
+const ajoutBiblioEnCours = ref({})
+const ajoutesBiblio = ref({})
+
+const ajouterTransfertChatBiblio = async (carte) => {
+    if (!carte || !carte.code) return
+    const code = carte.code
+    if (ajoutBiblioEnCours.value[code] || ajoutesBiblio.value[code]) return
+    const token = localStorage.getItem('token')
+    if (!token) return
+    ajoutBiblioEnCours.value = { ...ajoutBiblioEnCours.value, [code]: true }
+    try {
+        const res = await fetch(`/api/transferts/${encodeURIComponent(code)}/reclamer`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || "Impossible d'ajouter cette piste.", 'error')
+            return
+        }
+        ajoutesBiblio.value = { ...ajoutesBiblio.value, [code]: true }
+        showToast(data.message || "Morceau ajouté à votre bibliothèque.", 'success')
+        await ouvrirConversation(amitieActiveId.value, true)
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        ajoutBiblioEnCours.value = { ...ajoutBiblioEnCours.value, [code]: false }
+    }
+}
+
 const cliquerCarteInteractive = (carte) => {
     if (!carte || !carte.cliquable) return
     if (carte.type === 'echange') {
@@ -480,8 +510,8 @@ const partagerMonLienAmi = async () => {
     }
     try {
         await navigator.share({
-            title: 'Ajoute-moi sur TransferExclus',
-            text: "Rejoins-moi dans mes amis sur TransferExclus pour s'envoyer nos sons et codes en un tap :",
+            title: 'Ajoute-moi sur TrackDeck',
+            text: "Rejoins-moi dans mes amis sur TrackDeck pour s'envoyer nos sons et codes en un tap :",
             url: monLienInvitationAmi.value
         })
     } catch (e) {
@@ -580,7 +610,7 @@ onUnmounted(() => {
                         <span>Créer mon compte et l'ajouter en ami</span>
                     </RouterLink>
                     <RouterLink :to="`/connexion`" class="btn btn-ghost" style="width: 100%;">
-                        <span>J'ai déjà un compte TransferExclus</span>
+                        <span>J'ai déjà un compte TrackDeck</span>
                     </RouterLink>
                 </div>
             </template>
@@ -588,7 +618,7 @@ onUnmounted(() => {
             <template v-else>
                 <h1 style="font-size: 1.4rem; margin-bottom: 8px;">Amis & Messagerie rapide</h1>
                 <p style="margin-bottom: 22px;">
-                    Retrouvez vos contacts réguliers, envoyez des morceaux et ouvrez des salles d'échange en un tap sans quitter TransferExclus.
+                    Retrouvez vos contacts réguliers, envoyez des morceaux et ouvrez des salles d'échange en un tap sans quitter TrackDeck.
                 </p>
                 <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
                     <RouterLink to="/creation-compte" class="btn btn-primary">Créer un compte gratuit</RouterLink>
@@ -1000,11 +1030,30 @@ onUnmounted(() => {
                                             </span>
                                         </div>
 
-                                        <div class="icc-footer">
-                                            <span v-if="msg.carte.statut === 'actif'" class="icc-cta icc-cta-lagoon">
-                                                <span>Appuyer pour récupérer</span>
-                                                <UiIcon name="arrow-right" :size="14" />
-                                            </span>
+                                        <div class="icc-footer" style="gap: 8px; flex-wrap: wrap;">
+                                            <template v-if="msg.carte.statut === 'actif'">
+                                                <button
+                                                    v-if="!msg.est_moi"
+                                                    type="button"
+                                                    class="icc-biblio-btn"
+                                                    :class="{ 'is-saved': ajoutesBiblio[msg.carte.code] }"
+                                                    :disabled="ajoutBiblioEnCours[msg.carte.code] || ajoutesBiblio[msg.carte.code]"
+                                                    @click.stop="ajouterTransfertChatBiblio(msg.carte)"
+                                                >
+                                                    <UiIcon :name="ajoutesBiblio[msg.carte.code] ? 'check' : 'plus'" :size="13" />
+                                                    <span>
+                                                        {{
+                                                            ajoutesBiblio[msg.carte.code]
+                                                                ? 'Dans ma biblio'
+                                                                : (ajoutBiblioEnCours[msg.carte.code] ? 'Ajout...' : 'Ajouter à ma bibliothèque')
+                                                        }}
+                                                    </span>
+                                                </button>
+                                                <span class="icc-cta icc-cta-lagoon">
+                                                    <span>Ouvrir</span>
+                                                    <UiIcon name="arrow-right" :size="14" />
+                                                </span>
+                                            </template>
                                             <span v-else-if="msg.carte.statut === 'recupere'" class="icc-status-done">
                                                 <UiIcon name="check" :size="13" />
                                                 <span>Récupéré</span>
@@ -1129,7 +1178,7 @@ onUnmounted(() => {
                                         v-model="texteMessage"
                                         type="text"
                                         maxlength="450"
-                                        :placeholder="convData.raison_verrouillage === 'premier_message_unique' ? 'Votre unique message de présentation...' : 'Message ou coller un code TransferExclus...'"
+                                        :placeholder="convData.raison_verrouillage === 'premier_message_unique' ? 'Votre unique message de présentation...' : 'Message ou coller un code TrackDeck...'"
                                         class="composer-input"
                                         :disabled="isSendingMsg"
                                         @focus="showPlusMenu = false"
@@ -1761,6 +1810,35 @@ onUnmounted(() => {
 
 .icc-cta-lagoon {
     color: var(--accent-lagoon);
+}
+
+.icc-biblio-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-lagoon-border);
+    background: var(--accent-lagoon-soft);
+    color: var(--accent-lagoon-ink);
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.icc-biblio-btn:hover:not(:disabled) {
+    background: var(--accent-lagoon);
+    color: #FFFFFF;
+    border-color: var(--accent-lagoon);
+}
+
+.icc-biblio-btn.is-saved {
+    background: var(--bg-deep);
+    color: var(--text-secondary);
+    border-color: var(--border-subtle);
+    cursor: default;
 }
 
 .icc-cta-sunset {

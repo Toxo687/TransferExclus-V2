@@ -102,6 +102,16 @@ def creer_echange(
         nouvel_echange.id,
         f"Salle ouverte par {utilisateur_actuel.pseudo}. Le tchat disparaîtra automatiquement dès la fin de l'échange."
     )
+    core.enregistrer_log(
+        db=db,
+        categorie="echange",
+        action="salle_creee",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        ressource_type="echange",
+        ressource_id=code_unique,
+        contenu=nom_propre or "Salle sans titre",
+    )
     db.commit()
     db.refresh(nouvel_echange)
     return nouvel_echange
@@ -280,6 +290,16 @@ def obtenir_echange(
                 raise HTTPException(status_code=403, detail="Vous ne pouvez pas rejoindre cette salle.")
             echange.invite_id = utilisateur_actuel.id
             ajouter_message_systeme_echange(db, echange.id, f"{utilisateur_actuel.pseudo} a rejoint la salle.")
+            core.enregistrer_log(
+                db=db,
+                categorie="echange",
+                action="salle_rejointe",
+                request=request,
+                utilisateur=utilisateur_actuel,
+                cible_utilisateur_id=echange.createur_id,
+                ressource_type="echange",
+                ressource_id=echange.code,
+            )
             db.commit()
         elif echange.invite_id != utilisateur_actuel.id:
             raise HTTPException(status_code=403, detail="Cette salle est déjà pleine.")
@@ -399,6 +419,12 @@ def ajouter_piste_echange(
         raise HTTPException(status_code=404, detail="Piste introuvable dans votre bibliothèque.")
     _, fichier_audio = resolu
 
+    if core.est_verrouille_pour_utilisateur(fichier_audio, utilisateur_actuel):
+        raise HTTPException(
+            status_code=403,
+            detail="Ce morceau est en mode Écoute seule (verrouillé par l'artiste) : vous ne pouvez pas le déposer dans une salle d'échange.",
+        )
+
     createur = db.query(models.Utilisateur).filter(models.Utilisateur.id == echange.createur_id).first()
     invite = db.query(models.Utilisateur).filter(models.Utilisateur.id == echange.invite_id).first() if echange.invite_id else None
     multi_debloque = salle_autorise_multi_pistes(db, createur, invite)
@@ -418,7 +444,7 @@ def ajouter_piste_echange(
     if len(mes_items) >= 1 and not multi_debloque:
         raise HTTPException(
             status_code=403,
-            detail="MULTI_PISTES_PREMIUM_REQUIS: Les échanges multi-pistes (jusqu'à 5 morceaux par côté) font partie des avantages TransferExclus Premium."
+            detail="MULTI_PISTES_PREMIUM_REQUIS: Les échanges multi-pistes (jusqu'à 5 morceaux par côté) font partie des avantages TrackDeck Premium."
         )
 
     nouvel_ordre = (max((it.ordre for it in mes_items), default=0) + 1)
@@ -530,6 +556,12 @@ def choisir_piste_echange(
         raise HTTPException(status_code=404, detail="Piste introuvable dans votre bibliothèque.")
     _, fichier_audio = resolu
 
+    if core.est_verrouille_pour_utilisateur(fichier_audio, utilisateur_actuel):
+        raise HTTPException(
+            status_code=403,
+            detail="Ce morceau est en mode Écoute seule (verrouillé par l'artiste) : vous ne pouvez pas le déposer dans une salle d'échange.",
+        )
+
     if echange.createur_id == utilisateur_actuel.id:
         mon_role = "createur"
     elif echange.invite_id == utilisateur_actuel.id:
@@ -585,7 +617,12 @@ def choisir_piste_echange(
 
 
 @router.put("/api/echanges/{code}/valider")
-def valider_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel), db: Session = Depends(get_db)):
+def valider_echange(
+    code: str,
+    request: Request,
+    utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
     echange = db.query(models.Echange).filter(models.Echange.code == code).with_for_update().first()
     if not echange:
         raise HTTPException(status_code=404, detail="Salle introuvable.")
@@ -669,6 +706,21 @@ def valider_echange(code: str, utilisateur_actuel: models.Utilisateur = Depends(
         if not est_echange_fantome_admin:
             verifier_et_recompenser_parrainage_utilisateur(db, createur)
             verifier_et_recompenser_parrainage_utilisateur(db, invite)
+
+        core.enregistrer_log(
+            db=db,
+            categorie="echange",
+            action="echange_termine",
+            request=request,
+            utilisateur=utilisateur_actuel,
+            cible=(invite if utilisateur_actuel.id == echange.createur_id else createur),
+            ressource_type="echange",
+            ressource_id=echange.code,
+            metadonnees={
+                "pistes_createur": [f.nom_original for f in fichiers_c],
+                "pistes_invite": [f.nom_original for f in fichiers_i],
+            },
+        )
 
     db.commit()
     return {"statut": "succès"}
@@ -809,6 +861,7 @@ def ecouter_piste_echange(
 @router.put("/api/echanges/{code}/annuler")
 def annuler_echange(
     code: str,
+    request: Request,
     utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
     db: Session = Depends(get_db)
 ):
@@ -838,6 +891,15 @@ def annuler_echange(
     for fid in fids:
         compter_references_et_purger_si_orphelin(db, fid)
 
+    core.enregistrer_log(
+        db=db,
+        categorie="echange",
+        action="echange_annule",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        ressource_type="echange",
+        ressource_id=echange.code,
+    )
     db.commit()
     return {"statut": "annule", "message": "L'échange a été annulé et le tchat a été fermé."}
 
@@ -886,6 +948,7 @@ def lister_messages_echange_ephemere(
 @router.post("/api/echanges/{code}/messages")
 def envoyer_message_echange_ephemere(
     code: str,
+    request: Request,
     donnees: schemas.MessageEchangeCreate,
     utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
     db: Session = Depends(get_db)
@@ -918,6 +981,19 @@ def envoyer_message_echange_ephemere(
         contenu=texte
     )
     db.add(nouveau_msg)
+    autre_uid = echange.invite_id if utilisateur_actuel.id == echange.createur_id else echange.createur_id
+    autre_obj = db.query(models.Utilisateur).filter(models.Utilisateur.id == autre_uid).first() if autre_uid else None
+    core.enregistrer_log(
+        db=db,
+        categorie="messagerie_salle",
+        action="message_salle_envoye",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        cible=autre_obj,
+        ressource_type="echange",
+        ressource_id=echange.code,
+        contenu=texte,
+    )
     db.commit()
     db.refresh(nouveau_msg)
 

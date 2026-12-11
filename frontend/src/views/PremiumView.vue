@@ -93,8 +93,8 @@ const partagerLienMobile = async () => {
     }
     try {
         await navigator.share({
-            title: 'TransferExclus — Échange sécurisé de dubplates & exclus',
-            text: "Rejoins-moi sur TransferExclus pour échanger nos sons en toute sécurité (aperçu 20s avant validation) :",
+            title: 'TrackDeck — Échange sécurisé de dubplates & exclus',
+            text: "Rejoins-moi sur TrackDeck pour échanger nos sons en toute sécurité (aperçu 20s avant validation) :",
             url: lienPersonnel.value
         })
     } catch (e) {
@@ -187,7 +187,7 @@ onMounted(() => {
                         </span>
                         <span class="soon-tag">Abonnement payant bientôt disponible</span>
                     </div>
-                    <h2>TransferExclus Premium</h2>
+                    <h2>TrackDeck Premium</h2>
                     <p>Gros échanges groupés jusqu'à 5 sons, exploration des bacs publics et échanges automatiques 24h/24.</p>
                 </div>
 

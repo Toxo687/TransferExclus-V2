@@ -257,6 +257,10 @@ def lister_pistes_du_dossier(
                 "artiste_certifie_pseudo": storage.obtenir_pseudo_artiste_certifie(
                     db, fich, cache_artistes
                 ),
+                "verrouille_par_artiste": core.est_verrouille_pour_utilisateur(fich, utilisateur_actuel),
+                "est_proprietaire_artiste": bool(
+                    fich.artiste_certifie_id and fich.artiste_certifie_id == utilisateur_actuel.id
+                ),
                 "dossiers_ids": map_dossiers.get(entree.id, []),
                 "youtube_detecte": yt_visible,
                 "youtube_url": fich.youtube_url if yt_visible else None,

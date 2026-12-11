@@ -76,6 +76,8 @@ MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 Mo max par piste
 DOSSIER_UPLOADS = "uploads"
 DOSSIER_PREVIEWS = os.path.join("uploads", "previews")
 DOSSIER_FINGERPRINTS = os.path.join("uploads", "fingerprints")
+DOSSIER_LOGS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
+_LOG_FILE_LOCK = threading.Lock()
 
 VISIBILITES_AUTORISEES = {"publique_echangeable", "cachee", "visible_non_echangeable"}
 PALIER_AMIS_PARRAINAGE = 3
@@ -94,6 +96,7 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/utilisateurs/connexion")
 os.makedirs(DOSSIER_UPLOADS, exist_ok=True)
 os.makedirs(DOSSIER_PREVIEWS, exist_ok=True)
 os.makedirs(DOSSIER_FINGERPRINTS, exist_ok=True)
+os.makedirs(DOSSIER_LOGS, exist_ok=True)
 
 
 # ==========================================
@@ -110,7 +113,7 @@ REGEX_LIENS_INTERDITS = re.compile(
     re.IGNORECASE,
 )
 
-# Reconnaît une URL interne collée depuis le bouton « Copier le lien » de TransferExclus (/e/CODE ou /t/CODE)
+# Reconnaît une URL interne collée depuis le bouton « Copier le lien » de TrackDeck (/e/CODE ou /t/CODE)
 REGEX_URL_INTERNE_TE = re.compile(
     r"(?:https?://[^\s/]+)?/(e|t)/([A-Za-z0-9]{6,12})\b"
 )
@@ -344,7 +347,7 @@ def verifier_id_token_google(credential: str) -> Dict[str, str]:
     if not client_id:
         raise HTTPException(
             status_code=503,
-            detail="La connexion Google n'est pas encore configurée sur le serveur (GOOGLE_CLIENT_ID manquant dans backend/.env).",
+            detail="La connexion avec Google est temporairement indisponible.",
         )
 
     token_brut = (credential or "").strip()
@@ -371,7 +374,7 @@ def verifier_id_token_google(credential: str) -> Dict[str, str]:
     if iss not in ("https://accounts.google.com", "accounts.google.com"):
         raise HTTPException(status_code=401, detail="Émetteur de jeton Google non reconnu.")
     if aud != client_id:
-        raise HTTPException(status_code=401, detail="Ce jeton Google n'est pas destiné à TransferExclus.")
+        raise HTTPException(status_code=401, detail="Ce jeton Google n'est pas destiné à TrackDeck.")
     if not sub or not email or not email_verifie:
         raise HTTPException(
             status_code=401,
@@ -440,18 +443,126 @@ def creer_notification(
     )
 
 
+def est_verrouille_pour_utilisateur(
+    fichier_audio: Optional[models.FichierAudio],
+    utilisateur: Optional[models.Utilisateur],
+) -> bool:
+    """
+    Retourne True si le morceau est verrouillé en mode « Écoute seule » par son Artiste Vérifié
+    ET que l'utilisateur courant n'est ni cet artiste ni un administrateur.
+    """
+    if not fichier_audio or not getattr(fichier_audio, "verrouille_par_artiste", False):
+        return False
+    if utilisateur and utilisateur.est_admin:
+        return False
+    if (
+        utilisateur
+        and fichier_audio.artiste_certifie_id
+        and utilisateur.id == fichier_audio.artiste_certifie_id
+    ):
+        return False
+    return True
+
+
+def enregistrer_log(
+    db: Optional[Session],
+    categorie: str,
+    action: str,
+    request: Optional[Request] = None,
+    utilisateur: Optional[models.Utilisateur] = None,
+    utilisateur_id: Optional[int] = None,
+    utilisateur_pseudo: Optional[str] = None,
+    cible: Optional[models.Utilisateur] = None,
+    cible_utilisateur_id: Optional[int] = None,
+    cible_pseudo: Optional[str] = None,
+    ressource_type: Optional[str] = None,
+    ressource_id: Optional[str] = None,
+    contenu: Optional[str] = None,
+    metadonnees: Optional[dict] = None,
+    commit: bool = False,
+):
+    """
+    Écrit un événement d'audit serveur dans un fichier journalier `backend/logs/YYYY-MM-DD.log`.
+    Format texte structuré (1 ligne par événement, thread-safe, UTF-8).
+    Ne bloque jamais l'action principale et ne journalise jamais de mot de passe ou de jeton secret.
+    """
+    try:
+        maintenant = datetime.now(timezone.utc)
+        nom_fichier = f"{maintenant.strftime('%Y-%m-%d')}.log"
+        chemin_fichier = os.path.join(DOSSIER_LOGS, nom_fichier)
+
+        uid = utilisateur.id if utilisateur else utilisateur_id
+        upseudo = utilisateur.pseudo if utilisateur else utilisateur_pseudo
+        cid = cible.id if cible else cible_utilisateur_id
+        cpseudo = cible.pseudo if cible else cible_pseudo
+
+        ip = extraire_ip_client(request) if request else None
+        ua = None
+        if request:
+            ua_raw = request.headers.get("user-agent") or ""
+            ua = nettoyer_texte_utilisateur(ua_raw, max_len=200) or None
+
+        def _echapper_ligne(val: str, max_len: int = 1500) -> str:
+            propre = str(val).replace("\x00", "").replace("\r", " ").replace("\n", "\\n")
+            return propre[:max_len]
+
+        parties = [
+            f"[{maintenant.strftime('%Y-%m-%d %H:%M:%S')} UTC]",
+            f"[{_echapper_ligne(categorie or 'systeme', 40)}]",
+            f"[{_echapper_ligne(action or 'evenement', 80)}]",
+        ]
+
+        if upseudo or uid is not None:
+            parties.append(f"user={_echapper_ligne(upseudo or 'Anonyme', 60)}(id={uid if uid is not None else '-'})")
+        else:
+            parties.append("user=Anonyme")
+
+        if cpseudo or cid is not None:
+            parties.append(f"cible={_echapper_ligne(cpseudo or '-', 60)}(id={cid if cid is not None else '-'})")
+
+        if ip:
+            parties.append(f"ip={_echapper_ligne(ip, 64)}")
+
+        if ressource_type or ressource_id is not None:
+            parties.append(
+                f"res={_echapper_ligne(ressource_type or 'item', 40)}#{_echapper_ligne(ressource_id if ressource_id is not None else '-', 80)}"
+            )
+
+        details = []
+        if contenu is not None and str(contenu).strip():
+            details.append(f'contenu="{_echapper_ligne(contenu, 1500)}"')
+        if metadonnees is not None:
+            try:
+                details.append(f"meta={_echapper_ligne(json.dumps(metadonnees, ensure_ascii=False), 1200)}")
+            except Exception:
+                pass
+        if ua:
+            details.append(f'ua="{_echapper_ligne(ua, 200)}"')
+
+        ligne = " ".join(parties)
+        if details:
+            ligne = f"{ligne} | {' | '.join(details)}"
+
+        os.makedirs(DOSSIER_LOGS, exist_ok=True)
+        with _LOG_FILE_LOCK:
+            with open(chemin_fichier, "a", encoding="utf-8") as f:
+                f.write(ligne + "\n")
+    except Exception:
+        pass
+
+
 def envoyer_email_reset_si_configure(destinataire: str, pseudo: str, code: str) -> bool:
     smtp_host = os.getenv("SMTP_HOST")
     smtp_port = int(os.getenv("SMTP_PORT", "587"))
     smtp_user = os.getenv("SMTP_USER")
     smtp_password = os.getenv("SMTP_PASSWORD")
-    smtp_from = os.getenv("SMTP_FROM", smtp_user or "noreply@transferexclus.local")
+    smtp_from = os.getenv("SMTP_FROM", smtp_user or "noreply@trackdeck.fr")
 
     if not smtp_host or not smtp_user or not smtp_password:
         # N'affiche le code en console locale qu'en mode développement (jamais en production)
         if not IS_PRODUCTION:
             print("\n" + "=" * 60)
-            print("[TransferExclus DEV - RÉINITIALISATION MOT DE PASSE]")
+            print("[TrackDeck DEV - RÉINITIALISATION MOT DE PASSE]")
             print(f"Compte : {pseudo} ({destinataire})")
             print(f"Code à 6 chiffres (valable 15 min) : {code}")
             print("=" * 60 + "\n")
@@ -459,12 +570,12 @@ def envoyer_email_reset_si_configure(destinataire: str, pseudo: str, code: str) 
 
     try:
         msg = EmailMessage()
-        msg["Subject"] = "TransferExclus — Votre code de réinitialisation"
+        msg["Subject"] = "TrackDeck — Votre code de réinitialisation"
         msg["From"] = smtp_from
         msg["To"] = destinataire
         msg.set_content(
             f"Bonjour {pseudo},\n\n"
-            f"Voici votre code de réinitialisation TransferExclus (valable 15 minutes) :\n\n"
+            f"Voici votre code de réinitialisation TrackDeck (valable 15 minutes) :\n\n"
             f"    {code}\n\n"
             f"Si vous n'êtes pas à l'origine de cette demande, ignorez simplement cet email."
         )
@@ -657,7 +768,7 @@ def verifier_et_recompenser_parrainage_utilisateur(
             titre=f"{jours_gagnes} jours de Premium offerts",
             message=(
                 f"{utilisateur.pseudo} vient de terminer son premier échange ! "
-                f"Vos {PALIER_AMIS_PARRAINAGE} amis invités sont validés : vous bénéficiez de {jours_gagnes} jours de TransferExclus Premium offerts."
+                f"Vos {PALIER_AMIS_PARRAINAGE} amis invités sont validés : vous bénéficiez de {jours_gagnes} jours de TrackDeck Premium offerts."
             ),
             lien="/premium",
         )
@@ -853,7 +964,7 @@ def get_premium_actuel(
     if utilisateur_actuel.est_invite or not est_prem:
         raise HTTPException(
             status_code=403,
-            detail="Cette fonctionnalité fait partie des avantages TransferExclus Premium.",
+            detail="Cette fonctionnalité fait partie des avantages TrackDeck Premium.",
         )
     return utilisateur_actuel
 
