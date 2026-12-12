@@ -52,8 +52,24 @@ def _reinitialiser_rate_limit():
     yield
 
 
+@pytest.fixture(autouse=True)
+def codes_email(monkeypatch):
+    """Capture les codes de confirmation « envoyés » par email : {email: dernier_code}."""
+    codes: dict[str, str] = {}
+
+    def _capturer(destinataire, pseudo, code, validite_minutes):
+        codes[destinataire.lower()] = code
+        return True
+
+    monkeypatch.setattr("src.utilisateurs.router.envoyer_email_verification_si_configure", _capturer)
+    monkeypatch.setattr("src.utilisateurs.router.envoyer_email_changement_si_configure", _capturer)
+    monkeypatch.setattr("src.utilisateurs.router.envoyer_avis_email_modifie", lambda *a, **k: True)
+    return codes
+
+
 @pytest.fixture
-def inscrire(client):
+def inscrire(client, codes_email):
+    """Crée un compte email + mot de passe et confirme son adresse : retourne la session ouverte."""
 
     def _inscrire(pseudo: str | None = None, mot_de_passe: str = "MotDePasse!123"):
         pseudo = pseudo or f"dj_{uuid.uuid4().hex[:12]}"
@@ -63,7 +79,8 @@ def inscrire(client):
             json={"pseudo": pseudo, "email": email, "mot_de_passe": mot_de_passe, "accepte_cgu": True},
         )
         assert r.status_code == 200, r.text
-        r = client.post("/api/utilisateurs/connexion", json={"email": email, "mot_de_passe": mot_de_passe})
+        assert r.json()["verification_requise"] is True
+        r = client.post("/api/utilisateurs/verifier-email", json={"email": email, "code": codes_email[email]})
         assert r.status_code == 200, r.text
         return {"pseudo": pseudo, "email": email, "token": r.json()["access_token"]}
 

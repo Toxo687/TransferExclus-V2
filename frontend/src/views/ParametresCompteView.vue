@@ -26,12 +26,15 @@ const profil = ref({
     lien_reseau_artiste: '',
     a_cle_secours: false,
     compte_google: false,
-    mot_de_passe_defini: true
+    mot_de_passe_defini: true,
+    email_en_attente: null
 })
 
 const nouvelEmail = ref('')
 const mdpPourEmail = ref('')
 const isSavingEmail = ref(false)
+const codeChangementEmail = ref('')
+const isConfirmingEmail = ref(false)
 
 const mdpActuel = ref('')
 const nouveauMdp = ref('')
@@ -93,17 +96,72 @@ const enregistrerEmail = async () => {
         })
         const data = await res.json().catch(() => ({}))
         if (!res.ok) {
-            showToast(data.detail || "Erreur lors de la mise à jour de l'email.", 'error')
+            showToast(data.detail || "Erreur lors de la demande de changement d'email.", 'error')
         } else {
-            profil.value.email = data.email
+            // L'email du compte ne change qu'après saisie du code reçu sur la nouvelle adresse
+            profil.value.email_en_attente = data.email_en_attente
             mdpPourEmail.value = ''
-            showToast("Adresse email mise à jour.", 'success')
+            codeChangementEmail.value = ''
+            showToast(data.message || 'Code envoyé à la nouvelle adresse.', 'success', 5000)
         }
     } catch {
         showToast("Impossible de joindre le serveur.", 'error')
     } finally {
         isSavingEmail.value = false
     }
+}
+
+const confirmerChangementEmail = async () => {
+    const code = codeChangementEmail.value.replace(/\D/g, '')
+    if (code.length !== 6) {
+        showToast('Le code contient 6 chiffres.', 'warning')
+        return
+    }
+    isConfirmingEmail.value = true
+    try {
+        const res = await fetch('/api/utilisateurs/modifier-email/confirmer', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ code })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || 'Code invalide.', 'error')
+            if (res.status === 400 && /expiré|invalidé|déjà utilisée/.test(data.detail || '')) {
+                profil.value.email_en_attente = null
+            }
+            return
+        }
+        // Les autres sessions sont révoquées : on garde la nouvelle session émise par le serveur
+        token = data.access_token
+        localStorage.setItem('token', data.access_token)
+        profil.value.email = data.email
+        profil.value.email_en_attente = null
+        nouvelEmail.value = data.email
+        codeChangementEmail.value = ''
+        showToast('Adresse email confirmée et mise à jour. Vos autres sessions ont été déconnectées.', 'success', 5000)
+    } catch {
+        showToast("Impossible de joindre le serveur.", 'error')
+    } finally {
+        isConfirmingEmail.value = false
+    }
+}
+
+const annulerChangementEmail = async () => {
+    try {
+        await fetch('/api/utilisateurs/modifier-email/annuler', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+    } catch {
+        // Le changement expirera de lui-même
+    }
+    profil.value.email_en_attente = null
+    codeChangementEmail.value = ''
+    nouvelEmail.value = profil.value.email
 }
 
 const enregistrerMotDePasse = async () => {
@@ -365,12 +423,38 @@ onMounted(() => {
                         Email actuel : <strong style="color: var(--text-primary);">{{ profil.email }}</strong>
                     </p>
 
-                    <form @submit.prevent="enregistrerEmail" style="display: flex; flex-direction: column; gap: 14px;">
+                    <form v-if="profil.email_en_attente" @submit.prevent="confirmerChangementEmail" style="display: flex; flex-direction: column; gap: 14px;">
+                        <div style="background: var(--accent-mango-soft); border: 1px solid var(--accent-mango-border); color: var(--accent-mango-ink); padding: 12px 14px; border-radius: 12px; font-size: 0.85rem; line-height: 1.5;">
+                            Un code a été envoyé à <strong>{{ profil.email_en_attente }}</strong> (valable 15 minutes).
+                            Votre adresse actuelle reste active tant que vous ne l'avez pas saisi.
+                        </div>
+                        <input
+                            v-model="codeChangementEmail"
+                            type="text"
+                            inputmode="numeric"
+                            autocomplete="one-time-code"
+                            maxlength="6"
+                            placeholder="Code à 6 chiffres"
+                            aria-label="Code reçu sur la nouvelle adresse"
+                            class="input-field yellow-focus mono"
+                            style="letter-spacing: 0.3em; text-align: center; font-weight: 700;"
+                            required
+                        >
+                        <button type="submit" class="btn btn-yellow" :disabled="isConfirmingEmail">
+                            <UiIcon name="check" :size="16" />
+                            <span>{{ isConfirmingEmail ? 'Vérification...' : 'Confirmer la nouvelle adresse' }}</span>
+                        </button>
+                        <button type="button" @click="annulerChangementEmail" style="background: none; border: none; color: var(--text-secondary); cursor: pointer; font-size: 0.84rem; font-family: inherit;">
+                            Annuler ou changer d'adresse
+                        </button>
+                    </form>
+
+                    <form v-else @submit.prevent="enregistrerEmail" style="display: flex; flex-direction: column; gap: 14px;">
                         <input v-model="nouvelEmail" type="email" placeholder="Nouvelle adresse email" class="input-field yellow-focus" required>
                         <input v-model="mdpPourEmail" type="password" placeholder="Confirmez avec votre mot de passe actuel" class="input-field yellow-focus" required>
                         <button type="submit" class="btn btn-yellow" :disabled="isSavingEmail">
                             <UiIcon name="check" :size="16" />
-                            <span>{{ isSavingEmail ? 'Mise à jour...' : 'Enregistrer le nouvel email' }}</span>
+                            <span>{{ isSavingEmail ? 'Envoi du code...' : 'Recevoir un code sur la nouvelle adresse' }}</span>
                         </button>
                     </form>
                 </div>

@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { showToast } from '../utils/toast'
+import { urlVerificationEmail } from '../utils/session'
 import UiIcon from '../components/UiIcon.vue'
 import GoogleAuthButton from '../components/GoogleAuthButton.vue'
 
@@ -86,20 +87,15 @@ const inscrireUtilisateur = async () => {
             errorMessage.value = data.detail || "Une erreur est survenue lors de l'inscription."
             showToast(errorMessage.value, 'error')
         } else {
-            localStorage.removeItem('parrain_code')
-            if (demandeArtiste.value) {
-                showToast("Compte créé. Votre demande Artiste sera vérifiée par l'administration.", 'success', 5000)
-            } else {
-                showToast("Compte créé avec succès. Connectez-vous maintenant.", 'success')
-            }
-
-            if (codeLivraison.value) {
-                router.push(`/connexion?livraison=${encodeURIComponent(codeLivraison.value)}`)
-            } else if (codeTransfert.value) {
-                router.push(`/connexion?transfert=${encodeURIComponent(codeTransfert.value)}`)
-            } else {
-                router.push('/connexion')
-            }
+            // Le lien d'ami (parrain_code) est conservé : il sera traité à l'ouverture de la session
+            showToast(
+                demandeArtiste.value
+                    ? "Compte créé. Confirmez votre email ; votre demande Artiste sera ensuite vérifiée par l'administration."
+                    : 'Compte créé. Saisissez le code reçu par email pour l\'activer.',
+                'success',
+                5000,
+            )
+            router.push(urlVerificationEmail(data.email || email.value, { codeLivraison: codeLivraison.value, codeTransfert: codeTransfert.value }))
         }
     } catch {
         errorMessage.value = "Impossible de contacter le serveur."

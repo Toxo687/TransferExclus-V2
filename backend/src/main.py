@@ -34,7 +34,9 @@ logger = logging.getLogger("trackdeck")
 def _verifications_production() -> None:
     avertissements = []
     if not settings.smtp_configure:
-        avertissements.append("SMTP non configuré : les emails de réinitialisation ne seront pas envoyés")
+        avertissements.append(
+            "SMTP non configuré : inscription par email impossible (code de confirmation) et aucun email de réinitialisation"
+        )
     if not settings.GOOGLE_CLIENT_ID:
         avertissements.append("GOOGLE_CLIENT_ID non défini : bouton Google désactivé")
     if not ffmpeg_disponible():

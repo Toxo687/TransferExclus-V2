@@ -10,6 +10,7 @@ const TransfertSimpleView = () => import('../views/TransfertSimpleView.vue')
 const AdminView = () => import('../views/AdminView.vue')
 const ParametresCompteView = () => import('../views/ParametresCompteView.vue')
 const MotDePasseOublieView = () => import('../views/MotDePasseOublieView.vue')
+const VerificationEmailView = () => import('../views/VerificationEmailView.vue')
 const ExplorerView = () => import('../views/ExplorerView.vue')
 const EspaceArtisteView = () => import('../views/EspaceArtisteView.vue')
 const LivraisonArtisteView = () => import('../views/LivraisonArtisteView.vue')
@@ -79,6 +80,11 @@ const router = createRouter({
       path: '/mot-de-passe-oublie',
       name: 'mot-de-passe-oublie',
       component: MotDePasseOublieView,
+    },
+    {
+      path: '/verifier-email',
+      name: 'verifier-email',
+      component: VerificationEmailView,
     },
     {
       path: '/parametres',

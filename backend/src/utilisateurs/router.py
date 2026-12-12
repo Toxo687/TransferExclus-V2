@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.admin.models import Signalement
@@ -25,11 +26,16 @@ from src.auth.utils import (
 from src.bibliotheque import storage
 from src.bibliotheque.models import EntreeBibliotheque, FichierAudio
 from src.communaute.models import PropositionQuete, Quete
-from src.config import GOOGLE_CLIENT_ID
+from src.config import GOOGLE_CLIENT_ID, settings
 from src.database import get_db
 from src.dossiers.models import DossierBibliotheque, DossierPiste
 from src.echanges.models import Echange, MessageEchange, PisteEchange
-from src.mailer import envoyer_email_reset_si_configure
+from src.mailer import (
+    envoyer_avis_email_modifie,
+    envoyer_email_changement_si_configure,
+    envoyer_email_reset_si_configure,
+    envoyer_email_verification_si_configure,
+)
 from src.notifications.models import Notification
 from src.notifications.service import creer_notification
 from src.plateforme.service import est_premium_actif_plateforme
@@ -39,6 +45,7 @@ from src.transferts.models import Transfert
 from src.utilisateurs.constants import JOURS_OFFERTS_PAR_PALIER, PALIER_AMIS_PARRAINAGE
 from src.utilisateurs.models import Utilisateur
 from src.utilisateurs.schemas import (
+    ConfirmerChangementEmailRequest,
     ConfirmerResetCleSecours,
     ConfirmerResetCode,
     DemandeResetMotDePasse,
@@ -47,10 +54,11 @@ from src.utilisateurs.schemas import (
     MediaTokenRequest,
     ModifierEmailRequest,
     ModifierMotDePasseRequest,
+    RenvoyerCodeVerificationRequest,
     SuppressionCompteRequest,
     UtilisateurCreate,
     UtilisateurLogin,
-    UtilisateurResponse,
+    VerifierEmailRequest,
 )
 from src.utilisateurs.service import (
     calculer_jours_premium_restants,
@@ -60,13 +68,27 @@ from src.utilisateurs.service import (
     generer_pseudo_suggere_libre,
     synchroniser_statut_premium,
 )
+from src.utilisateurs.verification import (
+    MESSAGES_CODE,
+    PREFIXE_ERREUR,
+    VALIDITE_CODE_CHANGEMENT_MINUTES,
+    VALIDITE_CODE_MINUTES,
+    annuler_changement_email,
+    code_changement_email_valide,
+    code_verification_valide,
+    confirmation_en_attente,
+    finaliser_compte_confirme,
+    liberer_email_squatte,
+    preparer_changement_email,
+    preparer_code_verification,
+)
 from src.utils import formater_date_expiration, normaliser_utc
 from src.validators import valider_email_securise, valider_pseudo_securise, valider_url_externe_sure
 
 router = APIRouter()
 
 
-@router.post("/api/utilisateurs/inscription", response_model=UtilisateurResponse)
+@router.post("/api/utilisateurs/inscription")
 def inscrire_utilisateur(
     request: Request,
     user: UtilisateurCreate,
@@ -85,11 +107,20 @@ def inscrire_utilisateur(
             status_code=400,
             detail="Vous devez accepter les Conditions Générales d'Utilisation et la Politique de confidentialité.",
         )
+    if settings.is_production and not settings.smtp_configure:
+        # Sans SMTP, le code de confirmation ne pourrait jamais être reçu
+        raise HTTPException(
+            status_code=503,
+            detail="L'inscription par email est temporairement indisponible. Utilisez « Continuer avec Google ».",
+        )
 
     pseudo_propre = valider_pseudo_securise(user.pseudo)
     email_propre = valider_email_securise(user.email)
     mdp_valide = valider_mot_de_passe_nouveau(user.mot_de_passe)
 
+    # Un compte jamais confirmé ne réserve pas son adresse : il est remplacé par cette inscription
+    # (qui devra à son tour prouver l'adresse). Personne ne peut ainsi bloquer l'email d'autrui.
+    liberer_email_squatte(db, email_propre)
     utilisateur_existant = (
         db.query(Utilisateur)
         .filter(
@@ -98,6 +129,7 @@ def inscrire_utilisateur(
         .first()
     )
     if utilisateur_existant:
+        db.rollback()
         raise HTTPException(status_code=400, detail="Ce pseudo ou cet email est déjà utilisé.")
 
     mot_de_passe_crypte = pwd_context.hash(mdp_valide)
@@ -148,61 +180,14 @@ def inscrire_utilisateur(
         token_version=1,
         mot_de_passe_defini=True,
         email_verifie=False,
+        verification_email_requise=True,
         date_acceptation_cgu=maintenant,
     )
     db.add(nouvel_utilisateur)
     db.flush()
-
-    # Fusion intelligente : un ami inscrit via le lien personnel devient ami d'office ET compte pour le Parrainage !
-    if parrain:
-        blocage = (
-            db.query(BlocageUtilisateur)
-            .filter(
-                (
-                    (BlocageUtilisateur.bloqueur_id == parrain.id)
-                    & (BlocageUtilisateur.bloque_id == nouvel_utilisateur.id)
-                )
-                | (
-                    (BlocageUtilisateur.bloqueur_id == nouvel_utilisateur.id)
-                    & (BlocageUtilisateur.bloque_id == parrain.id)
-                )
-            )
-            .first()
-        )
-        if not blocage:
-            db.add(
-                Amitie(
-                    demandeur_id=parrain.id,
-                    destinataire_id=nouvel_utilisateur.id,
-                    statut="acceptee",
-                    date_acceptation=maintenant,
-                )
-            )
-        prem_plateforme = est_premium_actif_plateforme(db)
-        msg_parrain = (
-            f"{pseudo_propre} a rejoint TrackDeck grâce à votre lien ! Vous êtes désormais amis et son premier échange comptera pour vos 7 jours de Premium offerts."
-            if prem_plateforme
-            else f"{pseudo_propre} a rejoint TrackDeck grâce à votre lien ! Vous êtes désormais amis."
-        )
-        creer_notification(
-            db,
-            parrain.id,
-            "Nouvel ami inscrit via votre lien",
-            msg_parrain,
-            "/amis",
-        )
-
-    if demande_art:
-        admins = db.query(Utilisateur).filter(Utilisateur.est_admin == True).all()
-        for adm in admins:
-            if adm.id != nouvel_utilisateur.id:
-                creer_notification(
-                    db,
-                    adm.id,
-                    "Nouvelle demande Artiste Vérifié",
-                    f"{pseudo_propre} a coché « Je suis artiste » à l'inscription et attend votre validation.",
-                    "/admin",
-                )
+    # Amitié du parrain et notification des admins : différées jusqu'à la confirmation de l'email
+    # (voir finaliser_compte_confirme), pour qu'un compte non confirmé n'ait aucun effet visible.
+    code_verification = preparer_code_verification(nouvel_utilisateur)
 
     enregistrer_log(
         db=db,
@@ -213,8 +198,15 @@ def inscrire_utilisateur(
         metadonnees={"demande_artiste": demande_art, "parrain_id": parrain.id if parrain else None},
     )
     db.commit()
-    db.refresh(nouvel_utilisateur)
-    return nouvel_utilisateur
+    envoyer_email_verification_si_configure(
+        nouvel_utilisateur.email, nouvel_utilisateur.pseudo, code_verification, VALIDITE_CODE_MINUTES
+    )
+    return {
+        "statut": "succès",
+        "verification_requise": True,
+        "email": nouvel_utilisateur.email,
+        "message": "Compte créé. Saisissez le code de confirmation envoyé à votre adresse email.",
+    }
 
 
 @router.post("/api/utilisateurs/connexion")
@@ -265,6 +257,14 @@ def connecter_utilisateur(
     if db_user.en_quarantaine:
         raise HTTPException(status_code=403, detail="Ce compte est actuellement en quarantaine.")
 
+    if confirmation_en_attente(db_user):
+        # Mot de passe correct mais email non confirmé : on renvoie un code (dans la limite autorisée)
+        _renvoyer_code_si_autorise(db, db_user)
+        raise HTTPException(
+            status_code=403,
+            detail=f"{PREFIXE_ERREUR}: Confirmez votre adresse email avec le code reçu pour activer votre compte.",
+        )
+
     synchroniser_statut_premium(db, db_user, commit=False)
     enregistrer_log(
         db=db,
@@ -285,6 +285,89 @@ def connecter_utilisateur(
         "est_artiste": bool(db_user.est_artiste),
         "code_parrainage": db_user.code_parrainage or "",
         "statut_demande_artiste": db_user.statut_demande_artiste or "aucune",
+    }
+
+
+def _renvoyer_code_si_autorise(db: Session, user: Utilisateur) -> None:
+    """Régénère et envoie un code de confirmation, au plus 3 fois par 15 min et par compte (silencieux sinon)."""
+    try:
+        verifier_limite_requetes(f"verif_envoi_email:{user.email.lower()}", max_essais=3, fenetre_secondes=900)
+    except HTTPException:
+        return
+    code = preparer_code_verification(user)
+    db.commit()
+    envoyer_email_verification_si_configure(user.email, user.pseudo, code, VALIDITE_CODE_MINUTES)
+
+
+@router.post("/api/utilisateurs/verifier-email")
+def verifier_email_inscription(
+    request: Request,
+    donnees: VerifierEmailRequest,
+    db: Session = Depends(get_db),
+):
+    """Confirme l'adresse email avec le code reçu, active le compte et ouvre directement la session."""
+    ip_client = extraire_ip_client(request)
+    email_propre = (donnees.email or "").strip().lower()
+    verifier_limite_requetes(
+        f"verif_code:{ip_client}",
+        max_essais=30,
+        fenetre_secondes=900,
+        message_erreur="Trop de tentatives de confirmation. Patientez 15 minutes.",
+    )
+    verifier_limite_requetes(
+        f"verif_code_email:{email_propre}",
+        max_essais=10,
+        fenetre_secondes=3600,
+        message_erreur="Trop de tentatives sur ce compte. Réessayez dans une heure.",
+    )
+    user = (
+        db.query(Utilisateur)
+        .filter(func.lower(Utilisateur.email) == email_propre, Utilisateur.est_invite == False)  # noqa: E712
+        .with_for_update()
+        .first()
+    )
+    # Message identique si le compte n'existe pas ou n'attend aucune confirmation (anti-énumération)
+    if not user or not confirmation_en_attente(user):
+        raise HTTPException(status_code=400, detail="Code invalide ou aucune confirmation en attente.")
+    if user.en_quarantaine:
+        raise HTTPException(status_code=403, detail="Ce compte est actuellement en quarantaine.")
+
+    resultat = code_verification_valide(user, donnees.code)
+    if resultat != "ok":
+        db.commit()
+        raise HTTPException(status_code=400, detail=MESSAGES_CODE[resultat])
+
+    finaliser_compte_confirme(db, user)
+    enregistrer_log(db=db, categorie="auth", action="email_confirme", request=request, utilisateur=user)
+    db.commit()
+    return construire_reponse_session_jwt(db, user, nouveau_compte=True)
+
+
+@router.post("/api/utilisateurs/verifier-email/renvoyer")
+def renvoyer_code_verification(
+    request: Request,
+    donnees: RenvoyerCodeVerificationRequest,
+    db: Session = Depends(get_db),
+):
+    ip_client = extraire_ip_client(request)
+    verifier_limite_requetes(
+        f"verif_renvoi:{ip_client}",
+        max_essais=6,
+        fenetre_secondes=900,
+        message_erreur="Trop de demandes de code. Patientez 15 minutes.",
+    )
+    email_propre = (donnees.email or "").strip().lower()
+    user = (
+        db.query(Utilisateur)
+        .filter(func.lower(Utilisateur.email) == email_propre, Utilisateur.est_invite == False)  # noqa: E712
+        .first()
+    )
+    if user and confirmation_en_attente(user) and not user.en_quarantaine:
+        _renvoyer_code_si_autorise(db, user)
+    # Réponse identique dans tous les cas (anti-énumération)
+    return {
+        "statut": "succès",
+        "message": "Si un compte attend une confirmation pour cette adresse, un nouveau code vient d'être envoyé.",
     }
 
 
@@ -346,7 +429,7 @@ def authentifier_avec_google(
                 db_user.mot_de_passe_defini = False
                 db_user.token_version = int(db_user.token_version or 1) + 1
             db_user.google_sub = g_sub
-            db_user.email_verifie = True
+            finaliser_compte_confirme(db, db_user)
         enregistrer_log(
             db=db,
             categorie="auth",
@@ -487,6 +570,7 @@ def obtenir_profil(
         "id": utilisateur_actuel.id,
         "pseudo": utilisateur_actuel.pseudo,
         "email": utilisateur_actuel.email,
+        "email_en_attente": utilisateur_actuel.email_en_attente,
         "est_admin": bool(utilisateur_actuel.est_admin),
         "est_invite": bool(utilisateur_actuel.est_invite),
         "premium_actif_plateforme": prem_plateforme,
@@ -776,6 +860,7 @@ def supprimer_mon_compte(
         jeton_anonyme = uuid.uuid4().hex[:8]
         utilisateur_actuel.pseudo = f"CompteSupprimé_{uid}"
         utilisateur_actuel.email = f"deleted_{uid}_{jeton_anonyme}@deleted.local"
+        annuler_changement_email(utilisateur_actuel)  # efface aussi l'adresse en attente (donnée personnelle)
         utilisateur_actuel.mot_de_passe = pwd_context.hash(uuid.uuid4().hex)
         utilisateur_actuel.est_invite = True
         utilisateur_actuel.est_premium = False
@@ -813,6 +898,13 @@ def supprimer_mon_compte(
     }
 
 
+def _email_pris_par_un_autre(db: Session, email: str, user_id: int) -> bool:
+    return (
+        db.query(Utilisateur).filter(func.lower(Utilisateur.email) == email.lower(), Utilisateur.id != user_id).first()
+        is not None
+    )
+
+
 @router.put("/api/utilisateurs/modifier-email")
 def modifier_email(
     request: Request,
@@ -820,6 +912,10 @@ def modifier_email(
     utilisateur_actuel: Utilisateur = Depends(get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
+    """
+    Étape 1 : mot de passe vérifié, un code est envoyé à la NOUVELLE adresse. L'email du compte
+    ne change pas tant que ce code n'a pas été saisi (preuve que l'adresse appartient au demandeur).
+    """
     if utilisateur_actuel.est_invite:
         raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
     if not utilisateur_actuel.mot_de_passe_defini:
@@ -827,6 +923,8 @@ def modifier_email(
             status_code=400,
             detail="Ce compte utilise Google Sign-In sans mot de passe local. Définissez d'abord un mot de passe via « Mot de passe oublié » ou conservez votre email Google.",
         )
+    if settings.is_production and not settings.smtp_configure:
+        raise HTTPException(status_code=503, detail="Le changement d'email est temporairement indisponible.")
 
     ip_client = extraire_ip_client(request)
     verifier_limite_requetes(
@@ -840,29 +938,122 @@ def modifier_email(
         raise HTTPException(status_code=401, detail="Mot de passe actuel incorrect.")
 
     nouvel_email = valider_email_securise(donnees.nouvel_email)
+    if nouvel_email == (utilisateur_actuel.email or "").lower():
+        raise HTTPException(status_code=400, detail="C'est déjà l'adresse de votre compte.")
 
-    deja_pris = (
+    autre = (
         db.query(Utilisateur)
-        .filter(
-            func.lower(Utilisateur.email) == nouvel_email,
-            Utilisateur.id != utilisateur_actuel.id,
-        )
+        .filter(func.lower(Utilisateur.email) == nouvel_email, Utilisateur.id != utilisateur_actuel.id)
         .first()
     )
-    if deja_pris:
-        raise HTTPException(
-            status_code=400,
-            detail="Cette adresse email est déjà utilisée par un autre compte.",
-        )
+    if autre and not confirmation_en_attente(autre):
+        raise HTTPException(status_code=400, detail="Cette adresse email est déjà utilisée par un autre compte.")
 
-    utilisateur_actuel.email = nouvel_email
-    utilisateur_actuel.email_verifie = False
+    # Anti-harcèlement : codes limités par compte ET par adresse destinataire
+    verifier_limite_requetes(
+        f"modif_email_envoi:{utilisateur_actuel.id}",
+        max_essais=3,
+        fenetre_secondes=900,
+        message_erreur="Trop de codes demandés. Patientez 15 minutes.",
+    )
+    verifier_limite_requetes(
+        f"modif_email_cible:{nouvel_email}",
+        max_essais=3,
+        fenetre_secondes=3600,
+        message_erreur="Trop de codes envoyés à cette adresse. Réessayez dans une heure.",
+    )
+
+    code = preparer_changement_email(utilisateur_actuel, nouvel_email)
+    enregistrer_log(
+        db=db,
+        categorie="auth",
+        action="email_changement_demande",
+        request=request,
+        utilisateur=utilisateur_actuel,
+    )
     db.commit()
+    envoyer_email_changement_si_configure(
+        nouvel_email, utilisateur_actuel.pseudo, code, VALIDITE_CODE_CHANGEMENT_MINUTES
+    )
     return {
         "statut": "succès",
-        "email": nouvel_email,
-        "message": "Adresse email mise à jour avec succès.",
+        "confirmation_requise": True,
+        "email": utilisateur_actuel.email,
+        "email_en_attente": nouvel_email,
+        "message": f"Un code de confirmation a été envoyé à {nouvel_email}. Votre email actuel reste actif d'ici là.",
     }
+
+
+@router.post("/api/utilisateurs/modifier-email/confirmer")
+def confirmer_modification_email(
+    request: Request,
+    donnees: ConfirmerChangementEmailRequest,
+    utilisateur_actuel: Utilisateur = Depends(get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    """Étape 2 : code reçu sur la nouvelle adresse → l'email est remplacé et toutes les sessions révoquées."""
+    if utilisateur_actuel.est_invite:
+        raise HTTPException(status_code=403, detail="Action indisponible en mode invité.")
+    ip_client = extraire_ip_client(request)
+    verifier_limite_requetes(
+        f"modif_email_code:{ip_client}",
+        max_essais=30,
+        fenetre_secondes=900,
+        message_erreur="Trop de tentatives. Patientez 15 minutes.",
+    )
+    verifier_limite_requetes(
+        f"modif_email_code_user:{utilisateur_actuel.id}",
+        max_essais=10,
+        fenetre_secondes=3600,
+        message_erreur="Trop de tentatives. Réessayez dans une heure.",
+    )
+
+    user = db.query(Utilisateur).filter(Utilisateur.id == utilisateur_actuel.id).with_for_update().first()
+    if not user or not user.email_en_attente:
+        raise HTTPException(status_code=400, detail="Aucun changement d'email en attente.")
+
+    resultat = code_changement_email_valide(user, donnees.code)
+    if resultat != "ok":
+        db.commit()
+        raise HTTPException(status_code=400, detail=MESSAGES_CODE[resultat])
+
+    nouvel_email = user.email_en_attente.lower()
+    # L'adresse est prouvée : un compte jamais confirmé qui la détenait est supprimé
+    liberer_email_squatte(db, nouvel_email, sauf_id=user.id)
+    if _email_pris_par_un_autre(db, nouvel_email, user.id):
+        annuler_changement_email(user)
+        db.commit()
+        raise HTTPException(status_code=400, detail="Cette adresse email est déjà utilisée par un autre compte.")
+
+    ancien_email = user.email
+    user.email = nouvel_email
+    user.email_verifie = True
+    user.verification_email_requise = False
+    annuler_changement_email(user)
+    user.token_version = int(user.token_version or 1) + 1  # révoque toutes les sessions existantes
+    try:
+        db.commit()
+    except IntegrityError:
+        # Course : l'adresse vient d'être prise par un autre compte (contrainte d'unicité)
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Cette adresse email est déjà utilisée par un autre compte.")
+
+    enregistrer_log(db=db, categorie="auth", action="email_modifie", request=request, utilisateur=user)
+    db.commit()
+    envoyer_avis_email_modifie(ancien_email, user.pseudo, nouvel_email)
+    reponse = construire_reponse_session_jwt(db, user, nouveau_compte=False)
+    reponse.update({"statut": "succès", "email": nouvel_email, "message": "Adresse email confirmée et mise à jour."})
+    return reponse
+
+
+@router.post("/api/utilisateurs/modifier-email/annuler")
+def annuler_modification_email(
+    utilisateur_actuel: Utilisateur = Depends(get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    annuler_changement_email(utilisateur_actuel)
+    db.commit()
+    return {"statut": "succès", "message": "Changement d'email annulé."}
 
 
 @router.put("/api/utilisateurs/modifier-mot-de-passe")
@@ -1042,6 +1233,7 @@ def confirmer_reset_par_code(
     user.expiration_reset = None
     user.reset_tentatives_echouees = 0
     user.token_version = int(user.token_version or 1) + 1
+    finaliser_compte_confirme(db, user)  # le code reçu par email prouve la possession de l'adresse
     db.commit()
     return {"statut": "succès", "message": "Mot de passe réinitialisé avec succès."}
 

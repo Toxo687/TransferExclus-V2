@@ -9,6 +9,7 @@ from src.config import settings
 from src.database import SessionLocal
 from src.echanges.service import purger_tchats_expires_sans_signalement
 from src.utilisateurs.service import purger_invites_ephemeres_inactifs
+from src.utilisateurs.verification import purger_comptes_non_confirmes
 from src.youtube import scanner as youtube_scanner
 from src.youtube.models import ChaineYoutubeSurveillee
 
@@ -22,6 +23,7 @@ def executer_maintenance() -> None:
             purger_tchats_expires_sans_signalement,
             purger_messages_amis_lus_48h,
             purger_invites_ephemeres_inactifs,
+            purger_comptes_non_confirmes,
         ):
             try:
                 tache(db)

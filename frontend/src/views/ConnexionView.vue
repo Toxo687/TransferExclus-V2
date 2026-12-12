@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import { useRouter, useRoute, RouterLink } from 'vue-router'
 import { showToast } from '../utils/toast'
+import { ERREUR_EMAIL_NON_VERIFIE, ouvrirSession, urlVerificationEmail } from '../utils/session'
 import UiIcon from '../components/UiIcon.vue'
 import GoogleAuthButton from '../components/GoogleAuthButton.vue'
 
@@ -32,63 +33,14 @@ const seConnecter = async () => {
 
         const data = await response.json().catch(() => ({}))
 
-        if (!response.ok) {
+        if (response.status === 403 && String(data.detail || '').startsWith(ERREUR_EMAIL_NON_VERIFIE)) {
+            showToast('Confirmez votre adresse email : un code vient de vous être envoyé.', 'warning', 5000)
+            router.push(urlVerificationEmail(email.value, { codeLivraison: codeLivraison.value, codeTransfert: codeTransfert.value }))
+        } else if (!response.ok) {
             errorMessage.value = data.detail || "Erreur de connexion."
             showToast(errorMessage.value, 'error')
         } else {
-            localStorage.setItem('token', data.access_token)
-            localStorage.setItem('pseudo', data.pseudo)
-            sessionStorage.removeItem('guest_token')
-            sessionStorage.removeItem('guest_pseudo')
-
-            if (codeLivraison.value) {
-                try {
-                    const resClaim = await fetch(`/api/livraisons/${encodeURIComponent(codeLivraison.value)}/reclamer`, {
-                        method: 'POST',
-                        headers: { 'Authorization': `Bearer ${data.access_token}` }
-                    })
-                    const claimData = await resClaim.json().catch(() => ({}))
-                    if (resClaim.ok) {
-                        showToast(claimData.message || "Livraison rangée en mode Privé dans votre bibliothèque.", 'success', 5000)
-                    } else if (claimData.detail) {
-                        showToast(claimData.detail, 'warning')
-                    }
-                } catch {
-                    // Redirection vers bibliothèque dans tous les cas
-                }
-                router.push('/bibliotheque')
-                return
-            }
-
-            if (codeTransfert.value) {
-                try {
-                    const resClaim = await fetch(`/api/transferts/${encodeURIComponent(codeTransfert.value)}/reclamer`, {
-                        method: 'POST',
-                        headers: { 'Authorization': `Bearer ${data.access_token}` }
-                    })
-                    const claimData = await resClaim.json().catch(() => ({}))
-                    if (resClaim.ok) {
-                        showToast(claimData.message || "Morceau ajouté à votre bibliothèque.", 'success', 5000)
-                    } else if (claimData.detail) {
-                        showToast(claimData.detail, 'warning')
-                    }
-                } catch {
-                    // Redirection vers bibliothèque
-                }
-                router.push('/bibliotheque')
-                return
-            }
-
-            const codeAmiEnAttente = localStorage.getItem('parrain_code')
-            if (codeAmiEnAttente) {
-                localStorage.removeItem('parrain_code')
-                showToast(`Bienvenue, ${data.pseudo}.`, 'success')
-                router.push(`/ami/${encodeURIComponent(codeAmiEnAttente)}`)
-                return
-            }
-
-            showToast(`Bienvenue, ${data.pseudo}.`, 'success')
-            router.push(data.est_artiste ? '/espace-artiste' : '/bibliotheque')
+            await ouvrirSession(data, router, { codeLivraison: codeLivraison.value, codeTransfert: codeTransfert.value })
         }
     } catch {
         errorMessage.value = "Impossible de contacter le serveur."

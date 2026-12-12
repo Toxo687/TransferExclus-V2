@@ -1,5 +1,5 @@
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String
-from sqlalchemy.sql import func
+from sqlalchemy.sql import expression, func
 
 from src.database import Base
 
@@ -41,5 +41,15 @@ class Utilisateur(Base):
     token_version = Column(Integer, default=1, nullable=False)
     mot_de_passe_defini = Column(Boolean, default=True, nullable=False)
     email_verifie = Column(Boolean, default=False, nullable=False)
+    # Confirmation d'email obligatoire pour les comptes créés par email/mot de passe (pas les comptes historiques)
+    verification_email_requise = Column(Boolean, default=False, server_default=expression.false(), nullable=False)
+    code_verification_hash = Column(String(255), nullable=True)
+    expiration_verification = Column(DateTime(timezone=True), nullable=True)
+    verification_tentatives = Column(Integer, default=0, server_default="0", nullable=False)
+    # Changement d'email : la nouvelle adresse n'est appliquée qu'après saisie du code reçu sur celle-ci
+    email_en_attente = Column(String(100), nullable=True)
+    code_changement_email_hash = Column(String(255), nullable=True)
+    expiration_changement_email = Column(DateTime(timezone=True), nullable=True)
+    changement_email_tentatives = Column(Integer, default=0, server_default="0", nullable=False)
     date_acceptation_cgu = Column(DateTime(timezone=True), nullable=True)
     date_creation = Column(DateTime(timezone=True), server_default=func.now())

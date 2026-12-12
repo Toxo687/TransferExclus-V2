@@ -51,6 +51,19 @@ class ModifierMotDePasseRequest(CustomModel):
     nouveau_mot_de_passe: MotDePasse
 
 
+class VerifierEmailRequest(CustomModel):
+    email: Email
+    code: Code
+
+
+class ConfirmerChangementEmailRequest(CustomModel):
+    code: Code
+
+
+class RenvoyerCodeVerificationRequest(CustomModel):
+    email: Email
+
+
 class DemandeResetMotDePasse(CustomModel):
     email: Email
 

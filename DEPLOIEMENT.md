@@ -23,7 +23,7 @@ Tout le reste (MySQL 8.4, Python, ffmpeg, build du site, certificat Let's Encryp
 git clone <url-du-depot> /opt/trackdeck && cd /opt/trackdeck
 chmod +x prod.sh
 ./prod.sh init      # demande le domaine + l'email Let's Encrypt, génère .env et tous les secrets
-nano .env           # optionnel : GOOGLE_CLIENT_ID, SMTP_* (emails de réinitialisation)
+nano .env           # SMTP_* (indispensable : code de confirmation à l'inscription), GOOGLE_CLIENT_ID (optionnel)
 ./prod.sh up        # construit, applique les migrations, démarre ; HTTPS actif en ~1 minute
 ```
 
@@ -84,7 +84,7 @@ Si le domaine passe par le proxy Cloudflare (nuage orange), mettez `TRUST_CF_CON
 3. **Compte admin** : `./prod.sh admin votre@email.fr` (aucun compte n'est jamais promu automatiquement).
    Depuis `/admin`, **« Bloquer tout le Premium »** permet de lancer en mode 100 % gratuit.
 4. **Sauvegardes** : cron ci-dessus + copie régulière hors serveur ; testez une restauration.
-5. **SMTP** configuré, sinon la réinitialisation de mot de passe par email est indisponible.
+5. **SMTP** configuré : **obligatoire**. Chaque inscription par email exige un code de confirmation envoyé par mail ; sans SMTP l'inscription par email renvoie 503 (seul Google reste possible) et la réinitialisation par email est indisponible. Les comptes jamais confirmés sont supprimés après 48 h.
 6. **Journaux d'audit** : volume `trackdeck_logs` (`docker compose exec api ls logs`), purge automatique après 365 jours.
 
 ---
