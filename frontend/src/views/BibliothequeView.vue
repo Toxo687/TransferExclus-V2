@@ -14,7 +14,6 @@ import PlayerPanel from '../components/PlayerPanel.vue'
 const route = useRoute()
 const router = useRouter()
 const player = usePlayerStore()
-const pseudo = ref(localStorage.getItem('pseudo') || 'Invité')
 const token = localStorage.getItem('token')
 
 const pistes = ref([])
@@ -79,7 +78,7 @@ const fermerBandeauYoutube = () => {
     ytDismissedSignature.value = ytSignatureCourante.value
     try {
         localStorage.setItem(YT_BANNER_DISMISSED_KEY, ytSignatureCourante.value)
-    } catch (e) {
+    } catch {
         // Ignoré si stockage indisponible
     }
 }
@@ -301,7 +300,7 @@ const chargerDonnees = async () => {
             }))
             player.syncUpdatedTracksMetadata(data)
         }
-    } catch (error) {
+    } catch {
         showToast("Erreur de chargement de votre bibliothèque.", 'error')
     } finally {
         isLoading.value = false
@@ -375,7 +374,7 @@ const validerEditionDossier = async () => {
             showDossierEditorModal.value = false
             showToast(`Dossier renommé en « ${data.nom} ».`, 'success')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isSavingDossier.value = false
@@ -408,7 +407,7 @@ const supprimerDossierActif = async () => {
         } else {
             showToast("Impossible de supprimer le dossier.", 'error')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -450,7 +449,7 @@ const creerDossierDepuisRangement = async () => {
             dossiersCochesIds.value.push(data.id)
         }
         nouveauDossierRapideNom.value = ''
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -476,7 +475,7 @@ const enregistrerRangementMultiDossiers = async () => {
         } else {
             showToast(data.detail || "Impossible de mettre à jour les dossiers.", 'error')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isSavingRangement.value = false
@@ -495,7 +494,7 @@ const retirerDuDossierCourantSeulement = async (piste) => {
             piste.dossiersIds = (piste.dossiersIds || []).filter(x => x !== did)
             showToast("Retirée de ce dossier (conservée dans votre bibliothèque).", 'info', 2500)
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -551,7 +550,7 @@ const supprimerUneExExcluYoutube = async (piste) => {
         } else {
             showToast("Action impossible.", 'error')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -585,7 +584,7 @@ const nettoyerToutesMesExExclusYoutube = async () => {
         } else {
             showToast(data.detail || "Impossible d'effectuer le nettoyage global.", 'error')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isCleaningYoutube.value = false
@@ -617,7 +616,7 @@ const basculerStatutGlobal = async () => {
                 'info'
             )
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de modifier le statut.", 'error')
     }
 }
@@ -644,7 +643,7 @@ const changerVisibilitePiste = async (piste, nouvelleVisibilite) => {
             const err = await res.json().catch(() => ({}))
             showToast(err.detail || "Action impossible sur cette piste.", 'warning', 4200)
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur lors de la modification.", 'error')
     }
 }
@@ -836,7 +835,7 @@ const telechargerFichier = async (piste) => {
         window.URL.revokeObjectURL(url)
         a.remove()
         showToast("Téléchargement lancé.", 'success')
-    } catch (error) {
+    } catch {
         showToast("Impossible de contacter le serveur.", 'error')
     }
 }
@@ -860,7 +859,7 @@ const creerLienTransfert = async (piste) => {
             const err = await response.json().catch(() => ({}))
             showToast(err.detail || "Impossible de créer le lien.", 'warning', 4200)
         }
-    } catch (error) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -888,16 +887,11 @@ const supprimerPiste = async (piste) => {
             const err = await response.json().catch(() => ({}))
             showToast(err.detail || "Action impossible.", 'error')
         }
-    } catch (error) {
+    } catch {
         showToast("Impossible de joindre le serveur.", 'error')
     }
 }
 
-const iconeVisibilite = (vis) => {
-    if (vis === 'cachee') return 'eye-off'
-    if (vis === 'visible_non_echangeable') return 'eye'
-    return 'music'
-}
 </script>
 
 <template>

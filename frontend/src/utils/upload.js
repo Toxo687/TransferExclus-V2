@@ -73,10 +73,10 @@ export function uploadAudioCustomEndpoint({
         }
 
         xhr.onload = () => {
-            let data = {}
+            let data
             try {
                 data = JSON.parse(xhr.responseText || '{}')
-            } catch (e) {
+            } catch {
                 data = {}
             }
 

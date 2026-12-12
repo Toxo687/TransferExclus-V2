@@ -34,7 +34,7 @@ const demanderCode = async () => {
             etapeCode.value = 2
             showToast("Code de sécurité généré.", 'info')
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de joindre le serveur.", 'error')
     } finally {
         isSubmitting.value = false
@@ -64,7 +64,7 @@ const validerParCode = async () => {
             showToast("Mot de passe réinitialisé.", 'success')
             router.push('/connexion')
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de joindre le serveur.", 'error')
     } finally {
         isSubmitting.value = false
@@ -94,7 +94,7 @@ const validerParCleSecours = async () => {
             showToast("Mot de passe réinitialisé.", 'success')
             router.push('/connexion')
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de joindre le serveur.", 'error')
     } finally {
         isSubmitting.value = false

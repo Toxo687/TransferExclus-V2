@@ -8,12 +8,27 @@ User=www-data
 Group=www-data
 WorkingDirectory=/opt/trackdeck/backend
 EnvironmentFile=/opt/trackdeck/backend/.env
-# Garder --workers 1 pour la veille YouTube et le rate-limiter en memoire
-ExecStart=/opt/trackdeck/backend/venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --workers 1
+Environment=XDG_CACHE_HOME=/tmp
+# Migrations appliquées explicitement avant chaque démarrage (jamais implicitement en production)
+ExecStartPre=/opt/trackdeck/backend/venv/bin/python -m src.cli migrer
+# Garder --workers 1 : rate-limiter et veille YouTube en mémoire
+ExecStart=/opt/trackdeck/backend/venv/bin/uvicorn src.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-server-header
 Restart=always
 RestartSec=5
+
+# Durcissement systemd
 NoNewPrivileges=true
 PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/trackdeck/backend/uploads /opt/trackdeck/backend/logs
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+UMask=0027
 
 [Install]
 WantedBy=multi-user.target

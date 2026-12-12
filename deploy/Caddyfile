@@ -1,0 +1,31 @@
+# Reverse proxy de production : HTTPS automatique (Let's Encrypt) pour {$DOMAIN}.
+# DOMAIN=localhost → certificat local auto-signé (tests).
+{
+	email {$ACME_EMAIL}
+	servers {
+		timeouts {
+			read_body 10m
+		}
+	}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Taille max d'une requête (MAX_REQUEST_MB, à garder un peu au-dessus de MAX_UPLOAD_MB)
+	request_body {
+		max_size {$MAX_REQUEST_MB}MB
+	}
+
+	reverse_proxy api:8000 {
+		transport http {
+			read_timeout 10m
+			write_timeout 10m
+		}
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

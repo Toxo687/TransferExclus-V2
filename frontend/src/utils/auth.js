@@ -68,7 +68,7 @@ export async function obtenirJetonMedia(scope, resourceId, authToken = null) {
             mediaTokenCache.set(cacheKey, { token: mt, exp: Date.now() + 240_000 })
         }
         return mt
-    } catch (e) {
+    } catch {
         return ''
     }
 }

@@ -1,12 +1,11 @@
 <script setup>
 import { computed, watch, onUnmounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { usePlayerStore, nettoyerTitrePiste, formaterDureeAudio } from '../stores/player'
 import UiIcon from './UiIcon.vue'
 
 const player = usePlayerStore()
 const route = useRoute()
-const router = useRouter()
 
 const estVisible = computed(() => {
   if (!player.hasActiveTrack || player.drawerOpen) return false

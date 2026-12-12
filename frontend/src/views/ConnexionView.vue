@@ -53,7 +53,7 @@ const seConnecter = async () => {
                     } else if (claimData.detail) {
                         showToast(claimData.detail, 'warning')
                     }
-                } catch (e) {
+                } catch {
                     // Redirection vers bibliothèque dans tous les cas
                 }
                 router.push('/bibliotheque')
@@ -72,7 +72,7 @@ const seConnecter = async () => {
                     } else if (claimData.detail) {
                         showToast(claimData.detail, 'warning')
                     }
-                } catch (e) {
+                } catch {
                     // Redirection vers bibliothèque
                 }
                 router.push('/bibliotheque')
@@ -90,7 +90,7 @@ const seConnecter = async () => {
             showToast(`Bienvenue, ${data.pseudo}.`, 'success')
             router.push(data.est_artiste ? '/espace-artiste' : '/bibliotheque')
         }
-    } catch (error) {
+    } catch {
         errorMessage.value = "Impossible de contacter le serveur."
         showToast(errorMessage.value, 'error')
     } finally {

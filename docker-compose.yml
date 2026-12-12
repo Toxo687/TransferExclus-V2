@@ -1,0 +1,88 @@
+# TrackDeck — pile de PRODUCTION : MySQL + API (sert aussi le site) + Caddy (HTTPS automatique).
+# Ne pas lancer à la main : utilisez ./prod.sh (init, up, logs, backup, update…).
+# Configuration : fichier .env à la racine (créé par `./prod.sh init`, modèle : deploy/prod.env.example).
+name: trackdeck
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_DATABASE: trackdeck
+      MYSQL_USER: trackdeck_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD manquant dans .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD manquant dans .env}
+    volumes:
+      - db_data:/var/lib/mysql
+    networks: [interne]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  api:
+    build: .
+    image: trackdeck-api:latest
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: mysql+pymysql://trackdeck_app:${MYSQL_PASSWORD}@db:3306/trackdeck?charset=utf8mb4
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY manquant dans .env}
+      ALLOWED_ORIGINS: https://${DOMAIN:?DOMAIN manquant dans .env}
+      # Seul Caddy (réseau web) transmet X-Forwarded-For
+      TRUSTED_PROXIES: 172.31.250.0/24
+      TRUST_CF_CONNECTING_IP: ${TRUST_CF_CONNECTING_IP:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
+      YOUTUBE_SCANNER_ENABLED: ${YOUTUBE_SCANNER_ENABLED:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads:/app/backend/uploads
+      - logs:/app/backend/logs
+    networks: [interne, web]
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL manquant dans .env}
+      MAX_REQUEST_MB: ${MAX_REQUEST_MB:-105}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [web]
+
+networks:
+  interne:
+    internal: true  # MySQL injoignable depuis l'extérieur et sans accès Internet
+  web:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
+
+volumes:
+  db_data:
+  uploads:
+  logs:
+  caddy_data:
+  caddy_config:

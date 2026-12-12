@@ -42,7 +42,7 @@ const chargerMesPistes = async () => {
         if (response.ok) {
             mesPistes.value = await response.json()
         }
-    } catch (error) {
+    } catch {
         // Ignorer
     } finally {
         isLoadingPistes.value = false
@@ -80,7 +80,7 @@ const creerDepuisBibliotheque = async () => {
             showToast("Lien de transfert prêt.", 'success')
             router.push(`/t/${data.code}`)
         }
-    } catch (error) {
+    } catch {
         showToast("Impossible de joindre le serveur.", 'error')
     } finally {
         isSubmitting.value = false

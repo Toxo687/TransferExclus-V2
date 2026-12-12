@@ -5,7 +5,6 @@ import { showToast, askConfirm } from '../utils/toast'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 
-const pseudo = ref(localStorage.getItem('pseudo') || 'Invité')
 const historique = ref([])
 const echangesRecherches = ref([])
 const mesTransferts = ref([])
@@ -68,7 +67,7 @@ const chargerHistorique = async () => {
         if (resTransferts.ok) {
             mesTransferts.value = await resTransferts.json()
         }
-    } catch (error) {
+    } catch {
         showToast("Erreur lors du chargement de l'historique.", 'error')
     } finally {
         isLoading.value = false
@@ -98,7 +97,7 @@ const ajouterAmiDepuisHistorique = async (item) => {
         } else {
             showToast(data.detail || "Action impossible.", 'warning')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -138,7 +137,7 @@ const supprimerTransfert = async (transfert) => {
             mesTransferts.value = mesTransferts.value.filter(t => t.id !== transfert.id)
             showToast("Lien de transfert désactivé.", 'success')
         }
-    } catch (error) {
+    } catch {
         showToast("Erreur lors de la suppression du lien.", 'error')
     }
 }
@@ -184,7 +183,7 @@ const envoyerSignalement = async () => {
         showToast(data.message || "Signalement transmis à l'administration.", 'success', 4500)
         cibleSignalement.value = null
         await chargerHistorique()
-    } catch (e) {
+    } catch {
         showToast("Impossible de contacter le serveur.", 'error')
     } finally {
         isSendingReport.value = false
@@ -204,7 +203,7 @@ const formaterNomPiste = (nom) => {
         if (/%[0-9A-Fa-f]{2}/.test(txt)) {
             txt = decodeURIComponent(txt)
         }
-    } catch (e) {
+    } catch {
         // Ignoré si séquence % invalide
     }
     return txt.replace(/\uFFFD20/g, ' ').replace(/\uFFFD/g, ' ').replace(/\s{2,}/g, ' ').trim()

@@ -5,7 +5,7 @@ import { sanitiserUrlExterne } from '../utils/safeUrl'
 import UiIcon from './UiIcon.vue'
 import CertifiedStamp from './CertifiedStamp.vue'
 
-const props = defineProps({
+defineProps({
   mode: {
     type: String,
     default: 'panel', // 'panel' (colonne droite desktop) | 'drawer' (tiroir plein écran mobile)

@@ -69,7 +69,7 @@ const chargerProfil = async () => {
         profil.value = data
         nouvelEmail.value = data.email
         lienReseauDemande.value = data.lien_reseau_artiste || ''
-    } catch (e) {
+    } catch {
         showToast("Impossible de charger vos paramètres.", 'error')
     } finally {
         isLoading.value = false
@@ -99,7 +99,7 @@ const enregistrerEmail = async () => {
             mdpPourEmail.value = ''
             showToast("Adresse email mise à jour.", 'success')
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de joindre le serveur.", 'error')
     } finally {
         isSavingEmail.value = false
@@ -142,7 +142,7 @@ const enregistrerMotDePasse = async () => {
             confirmMdp.value = ''
             showToast(data.message || "Mot de passe modifié avec succès.", 'success')
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de joindre le serveur.", 'error')
     } finally {
         isSavingMdp.value = false
@@ -164,7 +164,7 @@ const genererCleSecours = async () => {
             profil.value.a_cle_secours = true
             showToast("Nouvelle Clé de Secours générée. Conservez-la précieusement.", 'success', 5000)
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de joindre le serveur.", 'error')
     } finally {
         isGeneratingKey.value = false
@@ -198,7 +198,7 @@ const envoyerDemandeArtiste = async () => {
             profil.value.lien_reseau_artiste = data.lien_reseau_artiste || ''
             showToast(data.message || "Demande transmise à l'administration.", 'success')
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de joindre le serveur.", 'error')
     } finally {
         isSendingDemandeArtiste.value = false
@@ -250,7 +250,7 @@ const supprimerMonCompte = async () => {
         sessionStorage.removeItem('guest_pseudo')
         showToast(data.message || "Votre compte a été supprimé.", 'info', 4500)
         router.push('/')
-    } catch (e) {
+    } catch {
         showToast("Impossible de joindre le serveur.", 'error')
     } finally {
         isDeletingAccount.value = false

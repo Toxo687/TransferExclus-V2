@@ -227,7 +227,7 @@ const chargerDashboard = async () => {
         recherches.value = data.quetes || []
         signalements.value = data.signalements || []
         await chargerScannerYoutube()
-    } catch (error) {
+    } catch {
         showToast("Impossible de charger le panneau Admin.", 'error')
     } finally {
         isLoading.value = false
@@ -246,7 +246,7 @@ const chargerScannerYoutube = async () => {
             chainesYoutube.value = d.chaines || []
             exclusYoutubeDetectees.value = d.exclus_detectees || []
         }
-    } catch (e) {
+    } catch {
         // Silencieux
     }
 }
@@ -281,7 +281,7 @@ const ouvrirDossierSignalement = async (sigId) => {
         }
         dossierActif.value = data
         noteAdminDossier.value = data.note_admin || ''
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isLoadingDossier.value = false
@@ -317,7 +317,7 @@ const appliquerSanctionArnaque = async () => {
         showToast(data.message || "Sanction appliquée.", 'success', 4500)
         dossierActif.value = null
         await chargerDashboard()
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isProcessingDecision.value = false
@@ -341,7 +341,7 @@ const classerSansSuite = async () => {
             dossierActif.value = null
             await chargerDashboard()
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isProcessingDecision.value = false
@@ -369,7 +369,7 @@ const basculerQuarantaine = async (user) => {
             const err = await response.json().catch(() => ({}))
             showToast(err.detail || "Action impossible.", 'error')
         }
-    } catch (error) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -388,7 +388,7 @@ const basculerPremium = async (user) => {
             )
             await chargerDashboard()
         }
-    } catch (error) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -416,7 +416,7 @@ const gererArtiste = async (user, action) => {
         } else {
             showToast(resData.detail || "Action impossible.", 'error')
         }
-    } catch (error) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -444,7 +444,7 @@ const telechargerPisteAdmin = async (piste) => {
         a.remove()
 
         showToast(`Téléchargement lancé : ${piste.nom_fichier}`, 'success')
-    } catch (error) {
+    } catch {
         showToast("Impossible de télécharger ce fichier.", 'error')
     }
 }
@@ -467,7 +467,7 @@ const supprimerPiste = async (piste) => {
             showToast("Piste supprimée.", 'success')
             await chargerDashboard()
         }
-    } catch (error) {
+    } catch {
         showToast("Erreur lors de la suppression.", 'error')
     }
 }
@@ -490,7 +490,7 @@ const supprimerEchange = async (echange) => {
             showToast("Salle supprimée.", 'success')
             await chargerDashboard()
         }
-    } catch (error) {
+    } catch {
         showToast("Erreur lors de la suppression.", 'error')
     }
 }
@@ -513,7 +513,7 @@ const supprimerTransfert = async (transfert) => {
             showToast("Lien révoqué.", 'success')
             await chargerDashboard()
         }
-    } catch (error) {
+    } catch {
         showToast("Erreur lors de la révocation.", 'error')
     }
 }
@@ -536,7 +536,7 @@ const supprimerRechercheAdmin = async (item) => {
             showToast("Recherche supprimée.", 'success')
             await chargerDashboard()
         }
-    } catch (error) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -565,7 +565,7 @@ const ajouterChaineSurveillee = async () => {
         urlNouvelleChaine.value = ''
         showToast(data.message || "Chaîne ajoutée.", 'success')
         await chargerScannerYoutube()
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isAddingChaine.value = false
@@ -589,7 +589,7 @@ const basculerChaineActive = async (chaine) => {
                 'info'
             )
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -612,7 +612,7 @@ const supprimerChaineSurveillee = async (chaine) => {
             showToast("Chaîne retirée de la veille.", 'info')
             await chargerScannerYoutube()
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -652,7 +652,7 @@ const lancerScanYoutubeMaintenant = async (testerUrlUnique = false) => {
             4500
         )
         await chargerDashboard()
-    } catch (e) {
+    } catch {
         showToast("Impossible de contacter le serveur pendant l'analyse.", 'error')
     } finally {
         isScanningYoutube.value = false
@@ -678,7 +678,7 @@ const basculerStatutYoutubePiste = async (fichierId, detecteActuel) => {
             )
             await chargerDashboard()
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -705,7 +705,7 @@ const supprimerCompteAdmin = async (user) => {
         }
         showToast(data.message || `Compte ${user.pseudo} supprimé.`, 'success', 4500)
         await chargerDashboard()
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau lors de la suppression.", 'error')
     }
 }
@@ -741,7 +741,7 @@ const basculerPremiumPlateforme = async () => {
         premiumActifPlateforme.value = !!data.premium_actif_plateforme
         definirPremiumPlateforme(premiumActifPlateforme.value)
         showToast(data.message || "Mode mis à jour.", 'success', 4500)
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isTogglingPremium.value = false

@@ -1,23 +1,22 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
-import CreationCompteView from '../views/CreationCompteView.vue'
-import ConnexionView from '../views/ConnexionView.vue'
-import BibliothequeView from '../views/BibliothequeView.vue'
-import HistoriqueView from '../views/HistoriqueView.vue'
-import SalleEchangeView from '../views/SalleEchangeView.vue'
-import TransfertView from '../views/TransfertView.vue'
-import TransfertSimpleView from '../views/TransfertSimpleView.vue'
-import AdminView from '../views/AdminView.vue'
-import ParametresCompteView from '../views/ParametresCompteView.vue'
-import MotDePasseOublieView from '../views/MotDePasseOublieView.vue'
-import ExplorerView from '../views/ExplorerView.vue'
-import EspaceArtisteView from '../views/EspaceArtisteView.vue'
-import LivraisonArtisteView from '../views/LivraisonArtisteView.vue'
-import LegalView from '../views/LegalView.vue'
-import PremiumView from '../views/PremiumView.vue'
-import AmisView from '../views/AmisView.vue'
-import ProfilHubView from '../views/ProfilHubView.vue'
-import LecteurView from '../views/LecteurView.vue'
+const CreationCompteView = () => import('../views/CreationCompteView.vue')
+const ConnexionView = () => import('../views/ConnexionView.vue')
+const BibliothequeView = () => import('../views/BibliothequeView.vue')
+const HistoriqueView = () => import('../views/HistoriqueView.vue')
+const SalleEchangeView = () => import('../views/SalleEchangeView.vue')
+const TransfertView = () => import('../views/TransfertView.vue')
+const TransfertSimpleView = () => import('../views/TransfertSimpleView.vue')
+const AdminView = () => import('../views/AdminView.vue')
+const ParametresCompteView = () => import('../views/ParametresCompteView.vue')
+const MotDePasseOublieView = () => import('../views/MotDePasseOublieView.vue')
+const ExplorerView = () => import('../views/ExplorerView.vue')
+const EspaceArtisteView = () => import('../views/EspaceArtisteView.vue')
+const LivraisonArtisteView = () => import('../views/LivraisonArtisteView.vue')
+const LegalView = () => import('../views/LegalView.vue')
+const PremiumView = () => import('../views/PremiumView.vue')
+const AmisView = () => import('../views/AmisView.vue')
+const ProfilHubView = () => import('../views/ProfilHubView.vue')
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -147,5 +146,18 @@ const router = createRouter({
     },
   ],
 })
+
+// Après un déploiement, les anciens fichiers JS découpés n'existent plus : un onglet resté ouvert
+// échouerait à charger une page. On recharge alors une seule fois vers la page demandée.
+const CLE_RECHARGEMENT = 'td_chunk_reload'
+router.onError((erreur, destination) => {
+  const message = String(erreur?.message || '')
+  const chunkIntrouvable = /dynamically imported module|Importing a module script failed|error loading dynamically/i.test(message)
+  if (chunkIntrouvable && !sessionStorage.getItem(CLE_RECHARGEMENT)) {
+    sessionStorage.setItem(CLE_RECHARGEMENT, '1')
+    window.location.assign(destination?.fullPath || window.location.href)
+  }
+})
+router.afterEach(() => sessionStorage.removeItem(CLE_RECHARGEMENT))
 
 export default router

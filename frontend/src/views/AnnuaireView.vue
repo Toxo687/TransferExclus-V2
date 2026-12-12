@@ -6,7 +6,7 @@ import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 import PremiumGateCard from '../components/PremiumGateCard.vue'
 
-const props = defineProps({
+defineProps({
     embedded: {
         type: Boolean,
         default: false
@@ -52,7 +52,7 @@ const chargerAnnuaire = async () => {
                 djOuvertId.value = premierPublic ? premierPublic.dj_id : null
             }
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de charger l'Annuaire des DJs.", 'error')
     } finally {
         isLoading.value = false
@@ -98,7 +98,7 @@ const contacterPourMusique = async (dj, piste) => {
         }
         showToast(data.message || "Conversation ouverte avec le morceau sélectionné.", 'success')
         router.push(`/amis?conv=${data.amitie_id}`)
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         interetEnCoursKey.value = ''
@@ -125,7 +125,7 @@ const ajouterEnAmiDepuisAnnuaire = async (dj) => {
         dj.statut_amitie = data.statut === 'acceptee' ? 'ami' : 'demande_envoyee'
         if (data.amitie_id) dj.amitie_id = data.amitie_id
         showToast(data.message || `Demande envoyée à ${dj.pseudo}.`, 'success')
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         ajoutAmiEnCoursId.value = null

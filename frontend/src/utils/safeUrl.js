@@ -29,7 +29,7 @@ export function sanitiserUrlExterne(urlBrute, ajouterHttpsSiAbsent = false) {
       return ''
     }
     return parsed.href
-  } catch (e) {
+  } catch {
     return ''
   }
 }

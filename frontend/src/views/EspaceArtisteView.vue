@@ -108,7 +108,7 @@ const chargerEspaceArtiste = async () => {
             pistesNonCertifiees.value = stats.pistes_non_certifiees || []
             liensLivraison.value = stats.liens_livraison || []
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de charger votre Espace Artiste.", 'error')
     } finally {
         isLoading.value = false
@@ -136,7 +136,7 @@ const ajouterAuCercle = async () => {
             nouveauMembrePseudo.value = ''
             showToast(`@${data.pseudo} ajouté à votre Cercle Proche.`, 'success')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isAddingMembre.value = false
@@ -154,7 +154,7 @@ const retirerDuCercle = async (membre) => {
             pseudosCercleCoches.value = pseudosCercleCoches.value.filter(p => p !== membre.pseudo)
             showToast(`@${membre.pseudo} retiré du Cercle Proche.`, 'info')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -321,7 +321,7 @@ const basculerVerrouillagePiste = async (piste) => {
             cibleVerrou ? 'info' : 'success',
             4000
         )
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         togglingLockId.value = null
@@ -357,7 +357,7 @@ const revoquerLienLivraison = async (lien) => {
             liensLivraison.value = liensLivraison.value.filter(l => l.id !== lien.id)
             showToast("Lien révoqué.", 'info')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }

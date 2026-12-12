@@ -6,13 +6,19 @@ backend/.jwt_secret
 # Dépendances & builds
 .venv/
 backend/venv/
-backend/__pycache__/
+backend/.venv/
 **/__pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
 frontend/node_modules/
 frontend/dist/
 
-# Fichiers médias & journaux locaux
+# Fichiers médias, bases locales & journaux
 uploads/
 backend/uploads/
 backend/logs/
+backend/*.db
+
+# Sauvegardes de production (./prod.sh backup)
+backups/

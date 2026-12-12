@@ -1,44 +1,14 @@
-# frontend
+# TrackDeck — Frontend (Vue 3 + Vite)
 
-This template should help get you started developing with Vue 3 in Vite.
+Lancé avec le backend depuis la racine du dépôt : `npm run dev` (voir [../README.md](../README.md)).
+En développement, Vite (port 5173) redirige `/api` vers l'API (`VITE_API_TARGET`, défaut `http://127.0.0.1:8000`).
+En production, `npm run build` produit `dist/`, servi par l'API FastAPI (image Docker).
 
-## Recommended IDE Setup
-
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
-
-## Recommended Browser Setup
-
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
-
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
-
-```sh
-npm install
-```
-
-### Compile and Hot-Reload for Development
-
-```sh
-npm run dev
-```
-
-### Compile and Minify for Production
-
-```sh
+```bash
+npm run lint:check   # oxlint + eslint, sans modifier les fichiers
+npm run lint         # idem avec corrections automatiques
 npm run build
 ```
 
-### Lint with [ESLint](https://eslint.org/)
-
-```sh
-npm run lint
-```
+Règles : pas de script inline (la CSP de production l'interdit — utiliser `public/*.js` ou un module),
+chaque page est chargée à la demande (`src/router/index.js`).

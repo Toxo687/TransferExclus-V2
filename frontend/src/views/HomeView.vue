@@ -40,7 +40,7 @@ const creerEchange = async () => {
             errorMessage.value = err.detail || "Erreur lors de la création de la salle."
             showToast(errorMessage.value, 'error')
         }
-    } catch (error) {
+    } catch {
         errorMessage.value = "Impossible de contacter le serveur."
         showToast(errorMessage.value, 'error')
     } finally {

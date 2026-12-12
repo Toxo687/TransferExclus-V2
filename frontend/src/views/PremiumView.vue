@@ -71,7 +71,7 @@ const chargerEspace = async () => {
             espaceParrainage.value = await res.json()
             localStorage.setItem('est_premium', espaceParrainage.value.est_premium ? 'true' : 'false')
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de charger votre espace Parrainage.", 'error')
     } finally {
         isLoading.value = false
@@ -85,7 +85,7 @@ const copierLien = async () => {
         copieOk.value = true
         showToast("Lien d'invitation copié ! Envoyez-le à vos potes sur Messenger ou TikTok.", 'success', 3400)
         setTimeout(() => { copieOk.value = false }, 2800)
-    } catch (e) {
+    } catch {
         showToast("Impossible de copier automatiquement le lien.", 'error')
     }
 }
@@ -102,7 +102,7 @@ const partagerLienMobile = async () => {
             text: "Rejoins-moi sur TrackDeck pour échanger nos sons en toute sécurité (aperçu 20s avant validation) :",
             url: lienPersonnel.value
         })
-    } catch (e) {
+    } catch {
         // Annulé par l'utilisateur
     }
 }

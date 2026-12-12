@@ -2,10 +2,19 @@
   "name": "trackdeck",
   "version": "1.0.0",
   "private": true,
-  "description": "Lanceur unifié Backend + Frontend pour TrackDeck",
+  "description": "TrackDeck — lanceur unifié (dev) et outils projet",
   "scripts": {
-    "start": "node scripts/dev.mjs",
+    "setup": "node scripts/setup.mjs",
     "dev": "node scripts/dev.mjs",
-    "build": "npm --prefix frontend run build"
+    "start": "node scripts/dev.mjs",
+    "db:up": "docker compose -f docker-compose.dev.yml up -d --wait",
+    "db:down": "docker compose -f docker-compose.dev.yml down",
+    "build": "npm --prefix frontend run build",
+    "lint": "node scripts/check.mjs lint",
+    "test": "node scripts/check.mjs test",
+    "check": "node scripts/check.mjs all"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

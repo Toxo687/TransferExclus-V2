@@ -106,7 +106,7 @@ const chargerDonneesInitiales = async () => {
     if (resDossiers.ok) {
       dossiers.value = await resDossiers.json()
     }
-  } catch (e) {
+  } catch {
     showToast('Impossible de charger votre lecteur.', 'error')
   } finally {
     isLoading.value = false
@@ -127,7 +127,7 @@ const choisirSource = async (idSource) => {
     } else {
       sourceSelectionnee.value = 'all'
     }
-  } catch (e) {
+  } catch {
     showToast('Impossible de charger ce dossier.', 'error')
   } finally {
     chargementDossier.value = false
@@ -186,7 +186,7 @@ const supprimerExExclu = async (piste) => {
     } else {
       showToast('Impossible de supprimer ce morceau.', 'error')
     }
-  } catch (e) {
+  } catch {
     showToast('Erreur réseau.', 'error')
   }
 }

@@ -13,20 +13,8 @@
     <meta name="twitter:title" content="TrackDeck — Échange sécurisé de sons & exclus">
     <meta name="twitter:description" content="Échangez vos sons et exclus en toute confiance avec aperçu 20s obligatoire et lecteur intégré.">
     <title>TrackDeck — Échange sécurisé de sons & exclus</title>
-    <script>
-      (function () {
-        try {
-          var t = localStorage.getItem('te_theme');
-          if (t === 'dark') {
-            document.documentElement.setAttribute('data-theme', 'dark');
-            var m = document.querySelector('meta[name="theme-color"]');
-            if (m) m.setAttribute('content', '#141210');
-          } else {
-            document.documentElement.setAttribute('data-theme', 'light');
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <!-- Thème appliqué avant le rendu (fichier externe : CSP sans 'unsafe-inline') -->
+    <script src="/theme-init.js"></script>
   </head>
   <body class="base44-theme">
     <div id="app"></div>

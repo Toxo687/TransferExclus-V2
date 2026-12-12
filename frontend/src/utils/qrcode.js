@@ -24,7 +24,7 @@ function gfMul(a, b) {
 function rsGeneratorPoly(degree) {
   let poly = [1]
   for (let i = 0; i < degree; i++) {
-    const next = new Array(poly.length + 1).fill(0)
+    const next = Array.from({ length: poly.length + 1 }, () => 0)
     const factor = GF_EXP[i]
     for (let j = 0; j < poly.length; j++) {
       next[j] ^= poly[j]

@@ -9,7 +9,7 @@ import CertifiedStamp from '../components/CertifiedStamp.vue'
 import PremiumGateCard from '../components/PremiumGateCard.vue'
 import SearchableTrackPicker from '../components/SearchableTrackPicker.vue'
 
-const props = defineProps({
+defineProps({
     embedded: {
         type: Boolean,
         default: false
@@ -136,7 +136,7 @@ const chargerRecherches = async () => {
         if (resProps.ok) {
             propositionsRecues.value = await resProps.json()
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de charger les recherches en cours.", 'error')
     } finally {
         isLoading.value = false
@@ -193,7 +193,7 @@ const publierRecherche = async () => {
         nouvelleDescription.value = ''
         showPublishModal.value = false
         await chargerRecherches()
-    } catch (e) {
+    } catch {
         showToast("Erreur de connexion au serveur.", 'error')
     } finally {
         isPublishing.value = false
@@ -218,7 +218,7 @@ const retirerRecherche = async (item) => {
             recherchesList.value = recherchesList.value.filter(r => r.id !== item.id)
             showToast("Annonce retirée.", 'info')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur lors de la suppression.", 'error')
     }
 }
@@ -233,7 +233,7 @@ const chargerMesPistesBiblio = async () => {
             const toutes = await res.json()
             mesPistesBiblio.value = (toutes || []).filter(p => !(p.verrouille_par_artiste && !p.est_proprietaire_artiste))
         }
-    } catch (e) {
+    } catch {
         // Silencieux
     }
 }
@@ -266,7 +266,7 @@ const ouvrirModaleRepondre = async (item) => {
             if (res.ok) {
                 recompensesDispo.value = await res.json()
             }
-        } catch (e) {
+        } catch {
             // Ignorer
         }
     }
@@ -385,7 +385,7 @@ const confirmerEchangeAutomatique = async () => {
         etapeReponse.value = 3
         showToast("Échange terminé. Le morceau a été ajouté à votre bibliothèque.", 'success', 5000)
         await chargerRecherches()
-    } catch (e) {
+    } catch {
         showToast("Impossible de contacter le serveur.", 'error')
     } finally {
         isFinalizing.value = false
@@ -460,7 +460,7 @@ const telechargerMorceauGagne = async () => {
         a.click()
         window.URL.revokeObjectURL(url)
         a.remove()
-    } catch (e) {
+    } catch {
         showToast("Retrouvez votre fichier directement dans votre Bibliothèque.", 'info')
     }
 }
@@ -478,7 +478,7 @@ const accepterProposition = async (prop) => {
         } else {
             showToast(data.detail || "Action impossible.", 'error')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -501,7 +501,7 @@ const refuserProposition = async (prop) => {
             showToast("Proposition déclinée.", 'info')
             await chargerRecherches()
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }

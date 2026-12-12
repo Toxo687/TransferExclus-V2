@@ -87,7 +87,7 @@ async function finaliserSessionConnectee(data) {
       } else if (claimData.detail) {
         showToast(claimData.detail, 'warning')
       }
-    } catch (e) {
+    } catch {
       // Redirection vers bibliothèque
     }
     localStorage.removeItem('parrain_code')
@@ -111,7 +111,7 @@ async function finaliserSessionConnectee(data) {
       } else if (claimData.detail) {
         showToast(claimData.detail, 'warning')
       }
-    } catch (e) {
+    } catch {
       // Redirection vers bibliothèque
     }
     localStorage.removeItem('parrain_code')
@@ -175,7 +175,7 @@ async function surCredentialGoogle(response) {
     }
 
     await finaliserSessionConnectee(data)
-  } catch (e) {
+  } catch {
     showToast('Impossible de joindre le serveur.', 'error')
   } finally {
     isLoadingGoogle.value = false
@@ -215,7 +215,7 @@ async function validerFinalisationGoogle() {
     }
     etapeFinalisation.value = false
     await finaliserSessionConnectee(data)
-  } catch (e) {
+  } catch {
     erreurFinalisation.value = 'Impossible de joindre le serveur.'
   } finally {
     isLoadingGoogle.value = false
@@ -273,7 +273,7 @@ onMounted(async () => {
         renderGoogleButton()
       }
     }
-  } catch (e) {
+  } catch {
     // Hors ligne ou bloqué par un bloqueur de traceurs
   }
 })

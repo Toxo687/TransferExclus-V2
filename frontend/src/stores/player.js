@@ -195,7 +195,7 @@ export const usePlayerStore = defineStore('player', () => {
       for (const [nomAction, handler] of actions) {
         try {
           navigator.mediaSession.setActionHandler(nomAction, handler)
-        } catch (e) {
+        } catch {
           // Certaines actions avancées ne sont pas supportées sur tous les systèmes automobiles
         }
       }
@@ -217,7 +217,7 @@ export const usePlayerStore = defineStore('player', () => {
         album: contextLabel.value || 'Ma Bibliothèque',
       })
       synchroniserEtatMediaSession()
-    } catch (e) {
+    } catch {
       // Ignorer si MediaMetadata indisponible
     }
   }
@@ -226,7 +226,7 @@ export const usePlayerStore = defineStore('player', () => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
     try {
       navigator.mediaSession.playbackState = isPlaying.value ? 'playing' : 'paused'
-    } catch (e) {
+    } catch {
       // Ignorer
     }
   }
@@ -250,7 +250,7 @@ export const usePlayerStore = defineStore('player', () => {
           position: pos,
         })
       }
-    } catch (e) {
+    } catch {
       // Ignorer
     }
   }
@@ -297,7 +297,7 @@ export const usePlayerStore = defineStore('player', () => {
     try {
       await el.play()
       isPlaying.value = true
-    } catch (err) {
+    } catch {
       isPlaying.value = false
       isLoading.value = false
     }
@@ -393,7 +393,7 @@ export const usePlayerStore = defineStore('player', () => {
     try {
       await el.play()
       isPlaying.value = true
-    } catch (e) {
+    } catch {
       isPlaying.value = false
     }
   }

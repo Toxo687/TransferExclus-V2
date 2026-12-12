@@ -33,7 +33,7 @@ export async function chargerConfigSite(forcer = false) {
                 const data = await res.json()
                 premiumActifPlateforme.value = data.premium_actif !== false
             }
-        } catch (e) {
+        } catch {
             // Garde la valeur par défaut si hors ligne
         } finally {
             configSiteChargee.value = true

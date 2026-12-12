@@ -90,11 +90,6 @@ const choisirPiste = (piste) => {
     }
 }
 
-const effacerSelection = () => {
-    emit('update:modelValue', '')
-    requete.value = ''
-    estOuvert.value = true
-}
 </script>
 
 <template>

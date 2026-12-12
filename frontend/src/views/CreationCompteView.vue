@@ -37,7 +37,7 @@ onMounted(async () => {
             const data = await res.json()
             parrainPseudo.value = data.parrain_pseudo || ''
         }
-    } catch (e) {
+    } catch {
         // Silencieux
     }
 })
@@ -101,7 +101,7 @@ const inscrireUtilisateur = async () => {
                 router.push('/connexion')
             }
         }
-    } catch (error) {
+    } catch {
         errorMessage.value = "Impossible de contacter le serveur."
         showToast(errorMessage.value, 'error')
     } finally {

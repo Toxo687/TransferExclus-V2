@@ -56,7 +56,7 @@ const chargerProfil = async () => {
         } else if (res.status === 401) {
             router.push('/connexion')
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de charger votre profil.", 'error')
     } finally {
         isLoading.value = false
@@ -70,7 +70,7 @@ const copierLienAmi = async () => {
         copieOk.value = true
         showToast("Lien d'ami et de parrainage copié.", 'success')
         setTimeout(() => { copieOk.value = false }, 2500)
-    } catch (e) {
+    } catch {
         showToast("Impossible de copier le lien.", 'error')
     }
 }
@@ -86,7 +86,7 @@ const partagerLienAmi = async () => {
             text: `Ajoute-moi en ami sur TrackDeck pour s'envoyer nos sons et codes en un tap :`,
             url: lienInvitationPerso.value
         })
-    } catch (e) {
+    } catch {
         // Annulé
     }
 }

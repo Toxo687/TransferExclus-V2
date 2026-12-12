@@ -6,7 +6,7 @@ const detectInitialTheme = () => {
     try {
         const saved = localStorage.getItem(STORAGE_KEY)
         if (saved === 'dark' || saved === 'light') return saved
-    } catch (e) {
+    } catch {
         // Mode privé restrictif
     }
     return 'light'
@@ -35,7 +35,7 @@ export const setTheme = (mode) => {
     currentTheme.value = cleanMode
     try {
         localStorage.setItem(STORAGE_KEY, cleanMode)
-    } catch (e) {
+    } catch {
         // Ignorer
     }
     applyThemeToDom(cleanMode)

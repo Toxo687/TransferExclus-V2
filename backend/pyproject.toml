@@ -1,0 +1,41 @@
+[project]
+name = "trackdeck-backend"
+version = "1.0.0"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = [
+    "E501",   # longueur de ligne gérée par le formateur
+    "E712",   # `== True` requis dans les filtres SQLAlchemy
+    "B008",   # Depends()/File() dans les signatures FastAPI
+    "B904",   # raise ... from ... (non bloquant)
+    "UP006", "UP007", "UP035", "UP045",  # annotations typing historiques conservées
+    "S101",   # assert dans les tests
+    "S105", "S106",  # faux positifs sur les noms de champs "mot_de_passe"
+    "S110",   # try/except/pass volontaires (nettoyage best-effort)
+    "S311",   # random non cryptographique non utilisé pour des secrets
+    "S603", "S607",  # appels ffmpeg contrôlés (liste d'arguments, pas de shell)
+    "S310",   # urlopen sur URLs https validées en amont (anti-SSRF dédié)
+    "S112",   # boucles best-effort du scanner
+    "UP015", "UP017", "UP042",  # modernisations purement cosmétiques
+    "E741", "B007",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src", "mysql_test_utils"]
+known-third-party = ["alembic"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]

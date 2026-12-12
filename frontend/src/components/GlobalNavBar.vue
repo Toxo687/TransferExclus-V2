@@ -47,10 +47,6 @@ const estSurAmis = computed(() => {
     return route.path.startsWith('/amis') || route.path.startsWith('/ami/')
 })
 
-const estSurProfilOuSecondaire = computed(() => {
-    return ['/profil', '/mes-echanges', '/parametres', '/premium', '/admin'].includes(route.path)
-})
-
 const rafraichirSessionLocale = async () => {
     const token = localStorage.getItem('token')
     const pseudoStocke = localStorage.getItem('pseudo')
@@ -85,7 +81,7 @@ const rafraichirSessionLocale = async () => {
                 definirPremiumPlateforme(me.premium_actif_plateforme)
             }
         }
-    } catch (e) {
+    } catch {
         // Hors ligne
     }
 }
@@ -140,7 +136,7 @@ const toutMarquerLu = async () => {
         })
         nonLues.value = 0
         notifications.value = notifications.value.map(n => ({ ...n, est_lue: true }))
-    } catch (e) {
+    } catch {
         // Ignorer
     }
 }
@@ -155,7 +151,7 @@ const cliquerNotification = async (notif) => {
             })
             notif.est_lue = true
             nonLues.value = Math.max(0, nonLues.value - 1)
-        } catch (e) {
+        } catch {
             // Ignorer
         }
     }

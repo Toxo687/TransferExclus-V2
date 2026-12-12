@@ -5,7 +5,7 @@ import { isRealAccountLoggedIn } from '../utils/auth'
 import { showToast } from '../utils/toast'
 import UiIcon from './UiIcon.vue'
 
-const props = defineProps({
+defineProps({
     title: {
         type: String,
         default: 'Fonctionnalité TrackDeck Premium'
@@ -51,7 +51,7 @@ const chargerResumeParrainage = async () => {
         if (res.ok) {
             infoParrainage.value = await res.json()
         }
-    } catch (e) {
+    } catch {
         // Silencieux
     }
 }
@@ -63,7 +63,7 @@ const copierMonLien = async () => {
         copieOk.value = true
         showToast("Lien de parrainage copié.", 'success')
         setTimeout(() => { copieOk.value = false }, 2600)
-    } catch (e) {
+    } catch {
         showToast("Impossible de copier automatiquement le lien.", 'error')
     }
 }
@@ -79,7 +79,7 @@ const partagerMonLien = async () => {
             text: "Rejoins-moi sur TrackDeck pour échanger nos sons en toute sécurité (extrait 20s avant validation) :",
             url: lienParrainage.value
         })
-    } catch (e) {
+    } catch {
         // Partage annulé par l'utilisateur
     }
 }

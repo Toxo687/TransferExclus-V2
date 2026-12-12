@@ -275,7 +275,7 @@ const chargerMessages = async () => {
         if (nouveauDernier !== ancienDernier) {
             scrollerTchatEnBas()
         }
-    } catch (e) {
+    } catch {
         // Silencieux pendant le polling
     }
 }
@@ -311,7 +311,7 @@ const envoyerMessageTchat = async () => {
         messages.value.push(data)
         dernierIdVuMobile.value = data.id
         scrollerTchatEnBas()
-    } catch (e) {
+    } catch {
         showToast("Impossible d'envoyer le message.", 'error')
     } finally {
         isSendingMsg.value = false
@@ -342,7 +342,7 @@ const chargerSalle = async (silencieux = false) => {
                 router.push({ path: '/', query: { erreur: 'echange_invalide' } })
             }
         }
-    } catch (error) {
+    } catch {
         if (!silencieux) {
             showToast("Impossible de joindre le serveur.", 'error')
         }
@@ -360,7 +360,7 @@ const chargerMesPistes = async () => {
         if (response.ok) {
             mesPistes.value = await response.json()
         }
-    } catch (error) {
+    } catch {
         // Ignorer
     }
 }
@@ -485,7 +485,7 @@ const retirerPisteDeposee = async (item) => {
         delete playerState[item.item_id]
         await chargerSalle()
         showToast("Piste retirée de votre sélection.", 'info')
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -522,7 +522,7 @@ const validerEchange = async () => {
         } else {
             showToast("Votre sélection est verrouillée. En attente de l'accord final de l'autre DJ.", 'info')
         }
-    } catch (error) {
+    } catch {
         showToast("Impossible de contacter le serveur.", 'error')
     }
 }
@@ -545,7 +545,7 @@ const annulerSalleEchange = async () => {
             await chargerSalle()
             showToast("Échange annulé et salle clôturée.", 'info')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -572,7 +572,7 @@ const telechargerPisteItem = async (item) => {
         window.URL.revokeObjectURL(url)
         a.remove()
         return true
-    } catch (error) {
+    } catch {
         showToast("Impossible de contacter le serveur.", 'error')
         return false
     }
@@ -612,7 +612,7 @@ const ajouterPartenaireEnAmi = async () => {
         } else {
             showToast(data.detail || "Impossible d'envoyer la demande d'ami.", 'warning')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isAddingFriend.value = false
@@ -622,7 +622,7 @@ const ajouterPartenaireEnAmi = async () => {
 onMounted(async () => {
     try {
         tokenStr.value = await ensureAuthOrGuestToken()
-    } catch (e) {
+    } catch {
         isLoading.value = false
         showToast("Impossible de joindre le serveur.", 'error')
         return

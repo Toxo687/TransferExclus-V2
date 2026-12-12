@@ -95,7 +95,7 @@ const chargerLivraison = async () => {
         } else {
             lienIntrouvable.value = true
         }
-    } catch (e) {
+    } catch {
         showToast("Impossible de contacter le serveur.", 'error')
     } finally {
         isLoading.value = false
@@ -142,7 +142,7 @@ const telechargerMaster = async () => {
         showToast(`Téléchargement lancé : ${livraison.value.nom_fichier}`, 'success')
         // Rafraîchit l'état réel côté serveur (si Admin fantôme : reste ouvert ; si client usage unique : passe consommé)
         await chargerLivraison()
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau lors du téléchargement.", 'error')
     } finally {
         isDownloading.value = false
@@ -171,7 +171,7 @@ const rangerDansMaBibliotheque = async () => {
 
         showToast(data.message || "Morceau rangé en mode Privé dans votre bibliothèque.", 'success', 4500)
         router.push('/bibliotheque')
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isClaiming.value = false

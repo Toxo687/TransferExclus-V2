@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { isRealAccountLoggedIn } from '../utils/auth'
 import { showToast, askConfirm } from '../utils/toast'
@@ -95,7 +95,7 @@ const chargerListeAmis = async (silencieux = false) => {
             demandesEnvoyees.value = data.demandes_envoyees || []
             bloques.value = data.bloques || []
         }
-    } catch (e) {
+    } catch {
         if (!silencieux) showToast("Impossible de charger vos contacts.", 'error')
     } finally {
         if (!silencieux) isLoading.value = false
@@ -142,7 +142,7 @@ const ouvrirConversation = async (amitieId, silencieux = false) => {
         if (changementConv || nouveauDernierId !== ancienDernierId) {
             scrollerEnBas()
         }
-    } catch (e) {
+    } catch {
         // Silencieux en polling
     } finally {
         isLoadingConv.value = false
@@ -174,7 +174,7 @@ const surSaisieRecherchePseudo = () => {
             if (res.ok) {
                 resultatsRecherche.value = await res.json()
             }
-        } catch (e) {
+        } catch {
             // Silencieux
         } finally {
             isSearching.value = false
@@ -222,7 +222,7 @@ const confirmerEnvoiDemandeAmi = async () => {
         if (route.params.code) {
             router.replace('/amis')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isSendingDemande.value = false
@@ -242,7 +242,7 @@ const accepterDemande = async (amitieId) => {
             await chargerListeAmis()
             await ouvrirConversation(amitieId)
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -262,7 +262,7 @@ const refuserOuAnnulerDemande = async (amitieId) => {
             await chargerListeAmis()
             showToast("Demande retirée.", 'info')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -289,7 +289,7 @@ const retirerAmiActif = async () => {
             await chargerListeAmis()
             showToast(`${pseudoAmi} a été retiré de votre liste d'amis.`, 'info')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -314,7 +314,7 @@ const bloquerCompte = async (userId, pseudoCible) => {
             await chargerListeAmis()
             showToast(`${pseudoCible} a été bloqué.`, 'info')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -330,7 +330,7 @@ const debloquerCompte = async (userId) => {
             await chargerListeAmis()
             showToast("Compte débloqué.", 'info')
         }
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     }
 }
@@ -358,7 +358,7 @@ const envoyerMessageTexte = async () => {
         texteMessage.value = ''
         await ouvrirConversation(amitieActiveId.value, true)
         await chargerListeAmis(true)
-    } catch (e) {
+    } catch {
         showToast("Impossible d'envoyer le message.", 'error')
     } finally {
         isSendingMsg.value = false
@@ -389,7 +389,7 @@ const lancerSalleEchangeDirecte = async () => {
         await ouvrirConversation(amitieActiveId.value, true)
         await chargerListeAmis(true)
         showToast("Salle d'échange créée et envoyée dans la discussion !", 'success')
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isCreatingAction.value = false
@@ -413,7 +413,7 @@ const ouvrirModaleEnvoiMusique = async () => {
         if (res.ok) {
             mesPistes.value = await res.json()
         }
-    } catch (e) {
+    } catch {
         // Silencieux
     }
 }
@@ -445,7 +445,7 @@ const envoyerCarteMusiqueDansConv = async () => {
         await ouvrirConversation(amitieActiveId.value, true)
         await chargerListeAmis(true)
         showToast("Musique envoyée dans la conversation.", 'success')
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isCreatingAction.value = false
@@ -491,7 +491,7 @@ const partagerMonCatalogueDansTchat = async () => {
         await ouvrirConversation(amitieActiveId.value, true)
         await chargerListeAmis(true)
         showToast("Votre catalogue a été partagé dans cette conversation.", 'success')
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isCreatingAction.value = false
@@ -517,7 +517,7 @@ const ouvrirCataloguePartage = async (proprietaireId) => {
             return
         }
         cataloguePartage.value = data
-    } catch (e) {
+    } catch {
         showCatalogueModal.value = false
         showToast("Impossible de charger le catalogue.", 'error')
     } finally {
@@ -548,7 +548,7 @@ const signalerInteretCatalogue = async (piste) => {
         await ouvrirConversation(amitieActiveId.value, true)
         await chargerListeAmis(true)
         showToast("Morceau indiqué dans la conversation.", 'success')
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         interetCatalogueEnCoursId.value = null
@@ -575,7 +575,7 @@ const ajouterTransfertChatBiblio = async (carte) => {
         ajoutesBiblio.value = { ...ajoutesBiblio.value, [code]: true }
         showToast(data.message || "Morceau ajouté à votre bibliothèque.", 'success')
         await ouvrirConversation(amitieActiveId.value, true)
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         ajoutBiblioEnCours.value = { ...ajoutBiblioEnCours.value, [code]: false }
@@ -600,7 +600,7 @@ const copierMonLienAmi = async () => {
         copieLienOk.value = true
         showToast("Votre lien d'ami personnel est copié.", 'success')
         setTimeout(() => { copieLienOk.value = false }, 2600)
-    } catch (e) {
+    } catch {
         showToast("Impossible de copier le lien.", 'error')
     }
 }
@@ -616,7 +616,7 @@ const partagerMonLienAmi = async () => {
             text: "Rejoins-moi dans mes amis sur TrackDeck pour s'envoyer nos sons et codes en un tap :",
             url: monLienInvitationAmi.value
         })
-    } catch (e) {
+    } catch {
         // Annulé
     }
 }
@@ -634,7 +634,7 @@ const gererCodeInvitationUrl = async () => {
             if (resPub.ok) {
                 parrainPublicInvit.value = await resPub.json()
             }
-        } catch (e) {
+        } catch {
             // Silencieux
         }
         return
@@ -660,7 +660,7 @@ const gererCodeInvitationUrl = async () => {
         } else {
             profilInvitationLien.value = prof
         }
-    } catch (e) {
+    } catch {
         // Silencieux
     }
 }

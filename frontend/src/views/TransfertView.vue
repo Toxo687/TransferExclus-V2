@@ -111,12 +111,12 @@ const chargerTransfert = async () => {
                     router.replace(`/livraison/${encodeURIComponent(codeTransfert)}`)
                     return
                 }
-            } catch (e) {
+            } catch {
                 // Ignoré
             }
             router.push({ path: '/', query: { erreur: 'transfert_invalide' } })
         }
-    } catch (error) {
+    } catch {
         showToast("Impossible de joindre le serveur.", 'error')
     } finally {
         isLoading.value = false
@@ -159,7 +159,7 @@ const telechargerPiste = async () => {
 
         showToast("Téléchargement lancé.", 'success')
         await chargerTransfert()
-    } catch (error) {
+    } catch {
         showToast("Erreur réseau lors du téléchargement.", 'error')
     }
 }
@@ -197,7 +197,7 @@ const ajouterAMaBibliotheque = async () => {
         ajouteBiblio.value = true
         showToast(data.message || "Morceau ajouté à votre bibliothèque.", 'success', 4000)
         await chargerTransfert()
-    } catch (e) {
+    } catch {
         showToast("Erreur réseau.", 'error')
     } finally {
         isClaiming.value = false
