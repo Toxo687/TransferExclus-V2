@@ -102,8 +102,8 @@ def creer_transfert(
     db.add(nouveau_transfert)
 
     if utilisateur_actuel.est_artiste and not utilisateur_actuel.est_admin:
-        if fichier_audio.artiste_certifie_id is None:
-            fichier_audio.artiste_certifie_id = utilisateur_actuel.id
+        # Ne jamais certifier automatiquement hors du Studio Artiste :
+        # on incrémente le suivi uniquement si la piste était déjà certifiée par cet artiste.
         if fichier_audio.artiste_certifie_id == utilisateur_actuel.id:
             fichier_audio.nb_livraisons_initiales = (fichier_audio.nb_livraisons_initiales or 0) + 1
 

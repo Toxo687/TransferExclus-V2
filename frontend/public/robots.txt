@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /e/
+Disallow: /t/
+Disallow: /livraison/
+Disallow: /ami/
+Disallow: /parametres
+Disallow: /bibliotheque
+Disallow: /espace-artiste
+Disallow: /mes-echanges

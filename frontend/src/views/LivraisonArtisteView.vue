@@ -234,23 +234,7 @@ onMounted(() => {
                 <p style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; margin: 0 0 6px 0;">
                     Livraison directe certifiée
                 </p>
-                <h1 style="color: var(--text-primary); font-size: 1.75rem; margin: 0 0 12px 0;">{{ livraison.artiste_pseudo }}</h1>
-
-                <!-- INDICATEUR DISPONIBILITÉ DÉDICACES DE L'ARTISTE -->
-                <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 26px;">
-                    <span
-                        style="display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;"
-                        :style="livraison.dedicaces_ouvertes
-                            ? 'background: var(--accent-lagoon-soft); border: 1px solid var(--accent-lagoon-border); color: var(--accent-lagoon-ink);'
-                            : 'background: var(--accent-danger-soft); border: 1px solid var(--accent-danger-border); color: var(--accent-danger-ink);'"
-                    >
-                        <span style="width: 7px; height: 7px; border-radius: 50%; background: currentColor;"></span>
-                        <span>{{ livraison.dedicaces_ouvertes ? 'Dédicaces : Ouvertes' : 'Dédicaces : Fermées' }}</span>
-                    </span>
-                    <span v-if="livraison.message_dedicaces" style="font-size: 0.82rem; color: var(--text-secondary);">
-                        {{ livraison.message_dedicaces }}
-                    </span>
-                </div>
+                <h1 style="color: var(--text-primary); font-size: 1.75rem; margin: 0 0 22px 0;">{{ livraison.artiste_pseudo }}</h1>
 
                 <!-- ÉCRIN DU MORCEAU -->
                 <div style="background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 18px; padding: 28px 22px;">

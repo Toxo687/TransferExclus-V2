@@ -157,6 +157,11 @@ def migrer_colonnes_et_deduplication_bdd():
             )
             conn.execute(
                 text(
+                    "UPDATE utilisateurs SET mot_de_passe_defini = FALSE WHERE google_sub IS NOT NULL AND mot_de_passe_defini IS NULL"
+                )
+            )
+            conn.execute(
+                text(
                     "UPDATE utilisateurs SET mot_de_passe_defini = TRUE WHERE mot_de_passe_defini IS NULL"
                 )
             )

@@ -272,23 +272,7 @@ onMounted(() => {
         <main class="dashboard" v-else-if="transfert">
             <div class="card card-green" style="width: 100%; max-width: 720px; margin: 0 auto; text-align: center;">
                 <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 6px;">Piste partagée par</p>
-                <h2 style="color: var(--accent-lagoon); font-size: 1.35rem; margin-bottom: 10px;">{{ transfert.createur_pseudo }}</h2>
-
-                <div v-if="transfert.createur_est_artiste" style="margin-bottom: 22px; display: flex; flex-direction: column; align-items: center; gap: 5px;">
-                    <span
-                        style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 999px; font-size: 0.76rem; font-weight: 700;"
-                        :style="transfert.createur_dedicaces_ouvertes
-                            ? 'background: var(--accent-lagoon-soft); border: 1px solid var(--accent-lagoon-border); color: var(--accent-lagoon-ink);'
-                            : 'background: var(--accent-danger-soft); border: 1px solid var(--accent-danger-border); color: var(--accent-danger-ink);'"
-                    >
-                        <span style="width: 6px; height: 6px; border-radius: 50%; background: currentColor;"></span>
-                        <span>{{ transfert.createur_dedicaces_ouvertes ? 'Dédicaces : Ouvertes' : 'Dédicaces : Fermées' }}</span>
-                    </span>
-                    <span v-if="transfert.createur_message_dedicaces" style="font-size: 0.79rem; color: var(--text-secondary);">
-                        {{ transfert.createur_message_dedicaces }}
-                    </span>
-                </div>
-                <div v-else style="margin-bottom: 16px;"></div>
+                <h2 style="color: var(--accent-lagoon); font-size: 1.35rem; margin-bottom: 18px;">{{ transfert.createur_pseudo }}</h2>
 
                 <div style="background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 18px; padding: 28px 22px;">
                     <div class="icon icon-green" style="margin: 0 auto 14px auto; width: 52px; height: 52px;">

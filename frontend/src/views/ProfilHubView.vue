@@ -4,6 +4,11 @@ import { RouterLink, useRouter } from 'vue-router'
 import { clearGuestSession } from '../utils/auth'
 import { usePlayerStore } from '../stores/player'
 import { showToast } from '../utils/toast'
+import {
+    premiumVisiblePourMoi,
+    definirEtatAdminSession,
+    definirPremiumPlateforme
+} from '../utils/siteConfig'
 import UiIcon from '../components/UiIcon.vue'
 
 const router = useRouter()
@@ -44,6 +49,10 @@ const chargerProfil = async () => {
         })
         if (res.ok) {
             profil.value = await res.json()
+            definirEtatAdminSession(!!profil.value.est_admin)
+            if (typeof profil.value.premium_actif_plateforme === 'boolean') {
+                definirPremiumPlateforme(profil.value.premium_actif_plateforme)
+            }
         } else if (res.status === 401) {
             router.push('/connexion')
         }
@@ -89,6 +98,7 @@ const seDeconnecter = () => {
     localStorage.removeItem('est_admin')
     localStorage.removeItem('est_premium')
     localStorage.removeItem('est_artiste')
+    definirEtatAdminSession(false)
     clearGuestSession()
     showToast("Session fermée.", 'info')
     router.push('/')
@@ -118,7 +128,7 @@ onMounted(() => {
                             <UiIcon v-if="profil.est_artiste" name="badge-check" :size="17" style="color: var(--accent-mango-ink);" />
                         </div>
                         <div class="profile-meta-pills">
-                            <span :class="profil.est_premium ? 'status-pill pill-gold' : 'status-pill pill-muted'">
+                            <span v-if="premiumVisiblePourMoi" :class="profil.est_premium ? 'status-pill pill-gold' : 'status-pill pill-muted'">
                                 {{ libelleOffre }}
                             </span>
                             <span class="status-pill pill-green">
@@ -129,10 +139,15 @@ onMounted(() => {
                     </div>
                 </div>
 
-                <!-- RACCOURCI LIEN D'AMI & PARRAINAGE -->
+                <!-- RACCOURCI LIEN D'AMI -->
                 <div v-if="lienInvitationPerso" class="profile-share-box">
                     <div style="font-size: 0.79rem; color: var(--text-secondary); margin-bottom: 8px;">
-                        Votre lien personnel (ajoute en ami et compte pour vos 7j de Premium)
+                        <template v-if="premiumVisiblePourMoi">
+                            Votre lien personnel (ajoute en ami et compte pour vos 7j de Premium)
+                        </template>
+                        <template v-else>
+                            Votre lien personnel pour ajouter vos amis en un tap
+                        </template>
                     </div>
                     <div style="display: flex; gap: 8px;">
                         <button type="button" class="btn btn-primary" style="flex: 1; min-height: 40px; padding: 9px 14px !important; font-size: 0.83rem !important;" @click="copierLienAmi">
@@ -170,7 +185,7 @@ onMounted(() => {
                     <UiIcon name="chevron-right" :size="17" class="hub-arrow" />
                 </RouterLink>
 
-                <RouterLink to="/premium" class="hub-row">
+                <RouterLink v-if="premiumVisiblePourMoi" to="/premium" class="hub-row">
                     <span class="hub-icon icon-gold">
                         <UiIcon name="gift" :size="18" />
                     </span>

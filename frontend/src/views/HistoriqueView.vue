@@ -197,6 +197,19 @@ const libelleStatutSignalement = (st) => {
     return 'Signalé (en examen)'
 }
 
+const formaterNomPiste = (nom) => {
+    if (!nom) return ''
+    let txt = String(nom)
+    try {
+        if (/%[0-9A-Fa-f]{2}/.test(txt)) {
+            txt = decodeURIComponent(txt)
+        }
+    } catch (e) {
+        // Ignoré si séquence % invalide
+    }
+    return txt.replace(/\uFFFD20/g, ' ').replace(/\uFFFD/g, ' ').replace(/\s{2,}/g, ' ').trim()
+}
+
 onMounted(() => {
     chargerHistorique()
 })
@@ -261,11 +274,11 @@ onMounted(() => {
                 <div v-else style="background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 15px; padding: 8px 14px;">
                     <ul style="list-style: none; padding: 0; margin: 0;" v-if="historique.length > 0">
                         <li v-for="salle in historique" :key="salle.id" class="biblio-row">
-                            <div style="display: flex; align-items: center; gap: 16px; flex: 1; min-width: 220px;">
-                                <div :class="salle.statut === 'termine' ? 'icon icon-green' : 'icon icon-yellow'" style="width: 40px; height: 40px;">
+                            <div class="activity-row-info">
+                                <div :class="salle.statut === 'termine' ? 'icon icon-green' : 'icon icon-yellow'" style="width: 40px; height: 40px; flex-shrink: 0;">
                                     <UiIcon :name="salle.statut === 'termine' ? 'check' : (salle.statut === 'annule' ? 'x' : 'clock')" :size="18" />
                                 </div>
-                                <div>
+                                <div class="activity-row-text">
                                     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                                         <span v-if="salle.nom" style="color: var(--text-primary); font-weight: 700; font-size: 1rem;">{{ salle.nom }}</span>
                                         <span class="mono" style="color: var(--accent-coral-ink); font-weight: 700; font-size: 0.88rem; letter-spacing: 0.08em; background: var(--accent-coral-soft); border: 1px solid var(--accent-coral-border); padding: 2px 9px; border-radius: 7px;">
@@ -277,10 +290,10 @@ onMounted(() => {
                                         </span>
                                         <CertifiedStamp v-if="salle.piste_recue_artiste_certifie" :artiste="salle.piste_recue_artiste_certifie" compact />
                                     </div>
-                                    <div style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 4px;">
+                                    <div style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 4px; overflow-wrap: anywhere;">
                                         Avec <span style="color: var(--text-primary); font-weight: 700;">{{ salle.autre_dj }}</span>
                                         <span style="margin-left: 8px; color: var(--text-muted);">• {{ salle.mon_role }}</span>
-                                        <span v-if="salle.piste_recue_nom" style="margin-left: 8px; color: var(--accent-lagoon); font-weight: 600;">• Reçu : {{ salle.piste_recue_nom }}</span>
+                                        <span v-if="salle.piste_recue_nom" style="margin-left: 8px; color: var(--accent-lagoon); font-weight: 600;">• Reçu : {{ formaterNomPiste(salle.piste_recue_nom) }}</span>
                                     </div>
                                 </div>
                             </div>
@@ -344,19 +357,19 @@ onMounted(() => {
                 <div v-else style="background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 15px; padding: 8px 14px;">
                     <ul style="list-style: none; padding: 0; margin: 0;" v-if="echangesRecherches.length > 0">
                         <li v-for="er in echangesRecherches" :key="er.proposition_id" class="biblio-row">
-                            <div style="display: flex; align-items: center; gap: 16px; flex: 1; min-width: 220px;">
-                                <div class="icon icon-green" style="width: 40px; height: 40px;">
+                            <div class="activity-row-info">
+                                <div class="icon icon-green" style="width: 40px; height: 40px; flex-shrink: 0;">
                                     <UiIcon name="check" :size="18" />
                                 </div>
-                                <div>
+                                <div class="activity-row-text">
                                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                        <span style="color: var(--text-primary); font-weight: 700;">{{ er.piste_recue_nom }}</span>
+                                        <span style="color: var(--text-primary); font-weight: 700; overflow-wrap: anywhere;">{{ formaterNomPiste(er.piste_recue_nom) }}</span>
                                         <CertifiedStamp :artiste="er.piste_recue_artiste_certifie" compact />
                                         <span v-if="er.verification_auto" class="status-pill pill-green">Auto TikTok</span>
                                     </div>
-                                    <div style="color: var(--text-secondary); font-size: 0.84rem; margin-top: 4px;">
+                                    <div style="color: var(--text-secondary); font-size: 0.84rem; margin-top: 4px; overflow-wrap: anywhere; line-height: 1.45;">
                                         Recherche « {{ er.quete_titre }} » • Avec <strong style="color: var(--text-primary);">{{ er.autre_dj }}</strong>
-                                        <span style="color: var(--text-muted);"> • Envoyé : {{ er.piste_envoyee_nom }}</span>
+                                        <span style="color: var(--text-muted);"> • Envoyé : {{ formaterNomPiste(er.piste_envoyee_nom) }}</span>
                                     </div>
                                 </div>
                             </div>
@@ -421,13 +434,13 @@ onMounted(() => {
                 <div v-else style="background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 15px; padding: 8px 14px;">
                     <ul style="list-style: none; padding: 0; margin: 0;" v-if="mesTransferts.length > 0">
                         <li v-for="t in mesTransferts" :key="t.id" class="biblio-row">
-                            <div style="display: flex; align-items: center; gap: 16px; flex: 1; min-width: 220px;">
-                                <div class="icon icon-green" style="width: 40px; height: 40px;">
+                            <div class="activity-row-info">
+                                <div class="icon icon-green" style="width: 40px; height: 40px; flex-shrink: 0;">
                                     <UiIcon name="music" :size="18" />
                                 </div>
-                                <div>
+                                <div class="activity-row-text">
                                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
-                                        <span style="color: var(--text-primary); font-weight: 600; word-break: break-word;">{{ t.nom_fichier }}</span>
+                                        <span style="color: var(--text-primary); font-weight: 600; overflow-wrap: anywhere;">{{ formaterNomPiste(t.nom_fichier) }}</span>
                                         <CertifiedStamp :artiste="t.artiste_certifie_pseudo" compact />
                                     </div>
                                     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
@@ -545,3 +558,20 @@ onMounted(() => {
         </div>
     </div>
 </template>
+
+<style scoped>
+.activity-row-info {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    flex: 1 1 280px;
+    min-width: 0;
+}
+
+.activity-row-text {
+    min-width: 0;
+    flex: 1;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+</style>

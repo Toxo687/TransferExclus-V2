@@ -7,7 +7,7 @@ const route = useRoute()
 const router = useRouter()
 
 // Constantes facilement personnalisables lors de la mise en ligne
-const EMAIL_CONTACT = 'contact@trackdeck.fr'
+const EMAIL_CONTACT = 'trackdeck-support@googlegroups.com'
 const HEBERGEUR_NOM = 'OVH SAS (OVHcloud)'
 const HEBERGEUR_ADRESSE = '2 rue Kellermann — 59100 Roubaix, France'
 const HEBERGEUR_SITE = 'https://www.ovhcloud.com'

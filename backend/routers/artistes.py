@@ -416,7 +416,7 @@ def livrer_piste_certifiee_existante(
         creer_lien_externe=bool(donnees.creer_lien_externe),
         nom_destinataire_lien=donnees.nom_destinataire_lien,
         lien_usage_unique=bool(donnees.lien_usage_unique),
-        autoriser_depot_seul=False,
+        autoriser_depot_seul=bool(donnees.autoriser_depot_seul),
         verrouiller_ecoute_seule=bool(donnees.verrouiller_ecoute_seule),
         request=request,
     )
@@ -635,14 +635,37 @@ def obtenir_statistiques_privees_artiste(
             "date": str(l.date_creation).split()[0] if l.date_creation else "Récente"
         })
 
+    # Pistes présentes dans la bibliothèque personnelle de l'artiste pas encore certifiées
+    entrees_biblio_artiste = (
+        db.query(models.EntreeBibliotheque)
+        .filter(models.EntreeBibliotheque.utilisateur_id == artiste.id)
+        .order_by(models.EntreeBibliotheque.date_ajout.desc())
+        .all()
+    )
+    pistes_non_certifiees = []
+    for ent in entrees_biblio_artiste:
+        f_nc = (
+            db.query(models.FichierAudio)
+            .filter(
+                models.FichierAudio.id == ent.fichier_id,
+                models.FichierAudio.artiste_certifie_id.is_(None),
+            )
+            .first()
+        )
+        if f_nc and os.path.exists(f_nc.chemin_disque):
+            pistes_non_certifiees.append({
+                "fichier_id": f_nc.id,
+                "nom_fichier": f_nc.nom_original,
+                "taille_mo": round((f_nc.taille_octets or 0) / (1024 * 1024), 2),
+            })
+
     return {
         "artiste": {
             "pseudo": artiste.pseudo,
-            "dedicaces_ouvertes": bool(artiste.dedicaces_ouvertes),
-            "message_dedicaces": artiste.message_dedicaces or ""
         },
         "recherches_globales_artiste": recherches_globales_artiste,
         "pistes": cartes_pistes,
+        "pistes_non_certifiees": pistes_non_certifiees,
         "liens_livraison": liens_formates
     }
 

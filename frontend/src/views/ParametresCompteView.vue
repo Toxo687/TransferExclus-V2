@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast, askConfirm } from '../utils/toast'
 import { currentTheme, setTheme } from '../utils/theme'
+import { premiumVisiblePourMoi } from '../utils/siteConfig'
 import UiIcon from '../components/UiIcon.vue'
 
 const choisirTheme = (mode) => {
@@ -206,7 +207,8 @@ const envoyerDemandeArtiste = async () => {
 
 const supprimerMonCompte = async () => {
     if (profil.value.est_admin) return
-    if (profil.value.mot_de_passe_defini) {
+    const requiertMotDePasse = profil.value.mot_de_passe_defini && !profil.value.compte_google
+    if (requiertMotDePasse) {
         if (!mdpSuppression.value) return
     } else {
         if (confirmationSuppression.value.trim().toUpperCase() !== 'SUPPRIMER') {
@@ -225,7 +227,7 @@ const supprimerMonCompte = async () => {
 
     isDeletingAccount.value = true
     try {
-        const payload = profil.value.mot_de_passe_defini
+        const payload = requiertMotDePasse
             ? { mot_de_passe: mdpSuppression.value }
             : { confirmation_texte: confirmationSuppression.value.trim() }
 
@@ -412,8 +414,8 @@ onMounted(() => {
 
                 <template v-if="profil.est_artiste">
                     <p style="margin-bottom: 18px;">
-                        Votre compte est officiellement vérifié. Tous les morceaux que vous déposez reçoivent automatiquement le tampon
-                        <strong style="color: var(--accent-mango-ink);">Officiel — {{ profil.pseudo }}</strong> et votre accès Premium est inclus.
+                        Votre compte est officiellement vérifié. Vous pouvez certifier vos propres morceaux depuis votre Studio Artiste avec le tampon
+                        <strong style="color: var(--accent-mango-ink);">Officiel — {{ profil.pseudo }}</strong><template v-if="premiumVisiblePourMoi"> et votre accès Premium est inclus</template>.
                     </p>
                     <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
                         <span class="status-pill pill-green">
@@ -531,7 +533,7 @@ onMounted(() => {
                     <span>Protection administrateur active : un compte administrateur ne peut pas être supprimé depuis les paramètres afin d'éviter la perte d'accès à l'administration.</span>
                 </div>
 
-                <form v-else-if="profil.mot_de_passe_defini" @submit.prevent="supprimerMonCompte" style="display: flex; gap: 12px; flex-wrap: wrap;">
+                <form v-else-if="profil.mot_de_passe_defini && !profil.compte_google" @submit.prevent="supprimerMonCompte" style="display: flex; gap: 12px; flex-wrap: wrap;">
                     <input
                         v-model="mdpSuppression"
                         type="password"

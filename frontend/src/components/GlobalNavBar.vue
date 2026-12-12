@@ -3,6 +3,12 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { RouterLink, useRouter, useRoute } from 'vue-router'
 import { usePlayerStore } from '../stores/player'
 import { showToast } from '../utils/toast'
+import {
+    premiumVisiblePourMoi,
+    chargerConfigSite,
+    definirEtatAdminSession,
+    definirPremiumPlateforme
+} from '../utils/siteConfig'
 import UiIcon from './UiIcon.vue'
 
 const router = useRouter()
@@ -55,16 +61,15 @@ const rafraichirSessionLocale = async () => {
         isAdmin.value = false
         isPremium.value = false
         isArtiste.value = false
+        definirEtatAdminSession(false)
         nonLues.value = 0
         notifications.value = []
+        chargerConfigSite()
         return
     }
 
     isLoggedIn.value = true
     pseudo.value = pseudoStocke
-    if (pseudoStocke.toLowerCase() === 'toxo687') {
-        isAdmin.value = true
-    }
 
     try {
         const res = await fetch('/api/utilisateurs/moi', {
@@ -75,6 +80,10 @@ const rafraichirSessionLocale = async () => {
             isAdmin.value = !!me.est_admin
             isPremium.value = !!me.est_premium
             isArtiste.value = !!me.est_artiste
+            definirEtatAdminSession(!!me.est_admin)
+            if (typeof me.premium_actif_plateforme === 'boolean') {
+                definirPremiumPlateforme(me.premium_actif_plateforme)
+            }
         }
     } catch (e) {
         // Hors ligne
@@ -174,6 +183,7 @@ const deconnexion = () => {
     isAdmin.value = false
     isPremium.value = false
     isArtiste.value = false
+    definirEtatAdminSession(false)
     showNotifMenu.value = false
     showAccountMenu.value = false
     dejaInitialise = false
@@ -329,7 +339,7 @@ onUnmounted(() => {
                                         <UiIcon name="user" :size="15" />
                                         <span>Mon espace Profil</span>
                                     </RouterLink>
-                                    <RouterLink to="/premium" class="account-menu-item item-premium">
+                                    <RouterLink v-if="premiumVisiblePourMoi" to="/premium" class="account-menu-item item-premium">
                                         <UiIcon name="gift" :size="15" />
                                         <span>Premium & Parrainage</span>
                                     </RouterLink>

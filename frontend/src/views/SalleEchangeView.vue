@@ -6,6 +6,7 @@ import { uploadAudioWithProgress } from '../utils/upload'
 import { usePlayerStore } from '../stores/player'
 import { sanitiserUrlExterne } from '../utils/safeUrl'
 import { showToast, askConfirm } from '../utils/toast'
+import { premiumVisiblePourMoi } from '../utils/siteConfig'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 import PremiumGateCard from '../components/PremiumGateCard.vue'
@@ -1050,9 +1051,9 @@ onUnmounted(() => {
                                 </label>
                             </div>
 
-                            <!-- Déjà au moins 1 piste : Ajouter jusqu'à 5 (ou découvrir Premium) / Remplacer -->
+                            <!-- Déjà au moins 1 piste : Ajouter jusqu'à 5 (ou découvrir Premium si actif) -->
                             <div v-else class="add-more-controls">
-                                <template v-if="pistesCreateur.length < 5">
+                                <template v-if="pistesCreateur.length < 5 && (echange?.multi_pistes_debloque || premiumVisiblePourMoi)">
                                     <button
                                         type="button"
                                         class="add-slot-trigger"
@@ -1225,7 +1226,7 @@ onUnmounted(() => {
                             </div>
 
                             <div v-else class="add-more-controls">
-                                <template v-if="pistesInvite.length < 5">
+                                <template v-if="pistesInvite.length < 5 && (echange?.multi_pistes_debloque || premiumVisiblePourMoi)">
                                     <button
                                         type="button"
                                         class="add-slot-trigger"

@@ -4,6 +4,7 @@ backend/.env
 backend/.jwt_secret
 
 # Dépendances & builds
+.venv/
 backend/venv/
 backend/__pycache__/
 **/__pycache__/
@@ -11,5 +12,7 @@ backend/__pycache__/
 frontend/node_modules/
 frontend/dist/
 
-# Fichiers médias locaux
+# Fichiers médias & journaux locaux
+uploads/
 backend/uploads/
+backend/logs/

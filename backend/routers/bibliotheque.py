@@ -236,7 +236,9 @@ def recuperer_mes_pistes(
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
+    prem_plateforme = core.est_premium_actif_plateforme(db)
     est_prem = core.synchroniser_statut_premium(db, utilisateur_actuel, commit=False)
+    peut_voir_yt = bool(est_prem and (prem_plateforme or utilisateur_actuel.est_admin))
     map_dossiers = charger_map_dossiers_par_entree(db, utilisateur_actuel.id)
 
     possessions = (
@@ -256,8 +258,8 @@ def recuperer_mes_pistes(
         )
         if not fich:
             continue
-        # Invisibilité totale du scanner YouTube pour les comptes Gratuits
-        yt_visible = bool(est_prem and fich.youtube_detecte)
+        # Invisibilité totale du scanner YouTube pour les comptes Gratuits ou lorsque Premium est masqué
+        yt_visible = bool(peut_voir_yt and fich.youtube_detecte)
         sortie.append(
             {
                 "id": entree.id,

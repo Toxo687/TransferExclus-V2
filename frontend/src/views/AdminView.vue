@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { showToast, askConfirm } from '../utils/toast'
 import { sanitiserUrlExterne } from '../utils/safeUrl'
 import { obtenirJetonMedia } from '../utils/auth'
+import { definirEtatAdminSession, definirPremiumPlateforme } from '../utils/siteConfig'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 
@@ -11,6 +12,8 @@ const router = useRouter()
 const token = localStorage.getItem('token')
 
 const isLoading = ref(true)
+const premiumActifPlateforme = ref(true)
+const isTogglingPremium = ref(false)
 
 // 4 pôles principaux aérés : 'membres' | 'moderation' | 'catalogue' | 'activite'
 const poleActif = ref('membres')
@@ -211,6 +214,11 @@ const chargerDashboard = async () => {
         }
 
         const data = await response.json()
+        if (typeof data.premium_actif_plateforme === 'boolean') {
+            premiumActifPlateforme.value = data.premium_actif_plateforme
+            definirPremiumPlateforme(data.premium_actif_plateforme)
+        }
+        definirEtatAdminSession(true)
         stats.value = data.stats
         utilisateurs.value = data.utilisateurs || []
         pistes.value = data.pistes || []
@@ -675,6 +683,71 @@ const basculerStatutYoutubePiste = async (fichierId, detecteActuel) => {
     }
 }
 
+const supprimerCompteAdmin = async (user) => {
+    if (!user || user.est_admin) return
+    const confirme = await askConfirm({
+        title: `Supprimer définitivement « ${user.pseudo} » ?`,
+        message: `Le compte ${user.pseudo} (${user.email}), sa bibliothèque (${user.nb_musiques} son(s)), ses dossiers, ses messages et ses liens seront effacés définitivement. Tous les fichiers audio dont il est l'unique détenteur seront supprimés du serveur.`,
+        confirmText: 'Supprimer le compte',
+        danger: true
+    })
+    if (!confirme) return
+
+    try {
+        const res = await fetch(`/api/admin/utilisateurs/${user.id}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || "Impossible de supprimer ce compte.", 'error')
+            return
+        }
+        showToast(data.message || `Compte ${user.pseudo} supprimé.`, 'success', 4500)
+        await chargerDashboard()
+    } catch (e) {
+        showToast("Erreur réseau lors de la suppression.", 'error')
+    }
+}
+
+const basculerPremiumPlateforme = async () => {
+    if (isTogglingPremium.value) return
+    const cible = !premiumActifPlateforme.value
+    const confirme = await askConfirm({
+        title: cible ? 'Réactiver les fonctionnalités Premium ?' : 'Activer le mode 100 % gratuit (masquer le Premium) ?',
+        message: cible
+            ? "La page Explorer (Annuaire & Recherches), Parrainage & Premium, le multi-pistes et les alertes YouTube redeviendront visibles pour tous les membres."
+            : "Tous les membres verront le site en mode 100 % gratuit : Explorer affichera « Bientôt disponible », Parrainage & Premium disparaîtra et les options Premium seront masquées. Vous seul (Admin) conserverez l'accès complet.",
+        confirmText: cible ? 'Réactiver le Premium' : 'Masquer tout le Premium',
+        danger: !cible
+    })
+    if (!confirme) return
+
+    isTogglingPremium.value = true
+    try {
+        const res = await fetch('/api/admin/config/premium', {
+            method: 'PUT',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ actif: cible })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || "Impossible de modifier le mode de la plateforme.", 'error')
+            return
+        }
+        premiumActifPlateforme.value = !!data.premium_actif_plateforme
+        definirPremiumPlateforme(premiumActifPlateforme.value)
+        showToast(data.message || "Mode mis à jour.", 'success', 4500)
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        isTogglingPremium.value = false
+    }
+}
+
 onMounted(() => {
     chargerDashboard()
 })
@@ -703,6 +776,54 @@ onMounted(() => {
         </div>
 
         <main v-else class="admin-main-stack">
+            <!-- INTERRUPTEUR GLOBAL : MODE 100 % GRATUIT VS FONCTIONNALITÉS PREMIUM -->
+            <section
+                class="card admin-premium-switch-card"
+                :class="premiumActifPlateforme ? 'card-green' : 'card-yellow'"
+            >
+                <div class="admin-premium-switch-row">
+                    <div style="display: flex; align-items: flex-start; gap: 14px; flex: 1; min-width: 240px;">
+                        <div :class="premiumActifPlateforme ? 'icon icon-green' : 'icon icon-yellow'" style="width: 44px; height: 44px; flex-shrink: 0;">
+                            <UiIcon :name="premiumActifPlateforme ? 'crown' : 'lock'" :size="20" />
+                        </div>
+                        <div>
+                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px;">
+                                <strong style="color: var(--text-primary); font-size: 1rem;">Fonctionnalités Premium</strong>
+                                <span class="status-pill" :class="premiumActifPlateforme ? 'pill-green' : 'pill-gold'">
+                                    {{ premiumActifPlateforme ? 'Actives sur le site' : 'Masquées (Mode 100 % gratuit)' }}
+                                </span>
+                            </div>
+                            <p style="margin: 0; font-size: 0.84rem; color: var(--text-secondary); line-height: 1.45;">
+                                <template v-if="premiumActifPlateforme">
+                                    Explorer, Parrainage &amp; Premium, les échanges multi-pistes, le catalogue public et les alertes YouTube sont accessibles selon le statut de chaque membre.
+                                </template>
+                                <template v-else>
+                                    Le site fonctionne en mode <strong>100 % gratuit</strong> : Explorer affiche « Bientôt disponible » aux membres, Parrainage &amp; Premium est masqué, et toutes les options Premium sont invisibles. <strong>Seul votre compte Admin conserve l'accès complet.</strong>
+                                </template>
+                            </p>
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="btn"
+                        :class="premiumActifPlateforme ? 'btn-danger-soft' : 'btn-green'"
+                        style="min-height: 44px; padding: 10px 18px !important; flex-shrink: 0;"
+                        :disabled="isTogglingPremium"
+                        @click="basculerPremiumPlateforme"
+                    >
+                        <UiIcon :name="premiumActifPlateforme ? 'lock' : 'unlock'" :size="16" />
+                        <span>
+                            {{
+                                isTogglingPremium
+                                    ? 'Mise à jour...'
+                                    : (premiumActifPlateforme ? 'Bloquer tout le Premium' : 'Réactiver le Premium')
+                            }}
+                        </span>
+                    </button>
+                </div>
+            </section>
+
             <!-- 4 CARTES KPI CLIQUABLES & ESPACÉES -->
             <section class="kpi-grid-4">
                 <button type="button" class="kpi-card" :class="{ 'is-focus': poleActif === 'membres' }" @click="ouvrirPole('membres')">
@@ -939,6 +1060,17 @@ onMounted(() => {
                                 :class="u.en_quarantaine ? 'btn-green' : 'btn-danger-soft'"
                             >
                                 <span>{{ u.en_quarantaine ? 'Réhabiliter' : 'Quarantaine' }}</span>
+                            </button>
+
+                            <button
+                                v-if="!u.est_admin"
+                                type="button"
+                                @click="supprimerCompteAdmin(u)"
+                                class="btn btn-danger-soft btn-sm"
+                                title="Supprimer définitivement le compte et ses fichiers associés"
+                            >
+                                <UiIcon name="trash" :size="13" />
+                                <span>Supprimer</span>
                             </button>
                         </div>
                     </article>
@@ -1726,6 +1858,18 @@ onMounted(() => {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+}
+
+.admin-premium-switch-card {
+    padding: 20px 24px;
+}
+
+.admin-premium-switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
 }
 
 .kpi-label {

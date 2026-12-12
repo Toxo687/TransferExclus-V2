@@ -139,11 +139,17 @@ def inscrire_utilisateur(
                     date_acceptation=maintenant,
                 )
             )
+        prem_plateforme = core.est_premium_actif_plateforme(db)
+        msg_parrain = (
+            f"{pseudo_propre} a rejoint TrackDeck grâce à votre lien ! Vous êtes désormais amis et son premier échange comptera pour vos 7 jours de Premium offerts."
+            if prem_plateforme
+            else f"{pseudo_propre} a rejoint TrackDeck grâce à votre lien ! Vous êtes désormais amis."
+        )
         core.creer_notification(
             db,
             parrain.id,
             "Nouvel ami inscrit via votre lien",
-            f"{pseudo_propre} a rejoint TrackDeck grâce à votre lien ! Vous êtes désormais amis et son premier échange comptera pour vos 7 jours de Premium offerts.",
+            msg_parrain,
             "/amis",
         )
 
@@ -429,11 +435,17 @@ def authentifier_avec_google(
                 date_acceptation=maintenant,
             )
         )
+        prem_plateforme = core.est_premium_actif_plateforme(db)
+        msg_parrain = (
+            f"{pseudo_propre} a rejoint TrackDeck grâce à votre lien ! Vous êtes désormais amis et son premier échange comptera pour vos 7 jours de Premium offerts."
+            if prem_plateforme
+            else f"{pseudo_propre} a rejoint TrackDeck grâce à votre lien ! Vous êtes désormais amis."
+        )
         core.creer_notification(
             db,
             parrain.id,
             "Nouvel ami inscrit via votre lien",
-            f"{pseudo_propre} a rejoint TrackDeck grâce à votre lien ! Vous êtes désormais amis et son premier échange comptera pour vos 7 jours de Premium offerts.",
+            msg_parrain,
             "/amis",
         )
 
@@ -466,19 +478,29 @@ def authentifier_avec_google(
     return _construire_reponse_session_jwt(db, nouvel_utilisateur, nouveau_compte=True)
 
 
+@router.get("/api/config-publique")
+def obtenir_config_publique(db: Session = Depends(get_db)):
+    return {
+        "premium_actif": core.est_premium_actif_plateforme(db),
+    }
+
+
 @router.get("/api/utilisateurs/moi")
 def obtenir_profil(
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
+    prem_plateforme = core.est_premium_actif_plateforme(db)
     est_prem = core.synchroniser_statut_premium(db, utilisateur_actuel, commit=True)
+    est_prem_effectif = bool(est_prem and (prem_plateforme or utilisateur_actuel.est_admin))
     return {
         "id": utilisateur_actuel.id,
         "pseudo": utilisateur_actuel.pseudo,
         "email": utilisateur_actuel.email,
         "est_admin": bool(utilisateur_actuel.est_admin),
         "est_invite": bool(utilisateur_actuel.est_invite),
-        "est_premium": bool(est_prem),
+        "premium_actif_plateforme": prem_plateforme,
+        "est_premium": est_prem_effectif,
         "premium_permanent": bool(
             utilisateur_actuel.premium_permanent
             or utilisateur_actuel.est_admin
@@ -540,6 +562,11 @@ def obtenir_mon_espace_parrainage(
     utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
+    if not core.est_premium_actif_plateforme(db) and not utilisateur_actuel.est_admin:
+        raise HTTPException(
+            status_code=403,
+            detail="PREMIUM_DESACTIVE: Cette fonctionnalité sera bientôt disponible sur TrackDeck.",
+        )
     if utilisateur_actuel.est_invite:
         raise HTTPException(
             status_code=403,
@@ -668,18 +695,25 @@ def supprimer_mon_compte(
         message_erreur="Trop de tentatives de suppression. Patientez 15 minutes.",
     )
 
-    if utilisateur_actuel.mot_de_passe_defini:
+    est_compte_google = bool(utilisateur_actuel.google_sub)
+    if est_compte_google or not utilisateur_actuel.mot_de_passe_defini:
+        # Compte connecté via Google (sans mot de passe local) : confirmation explicite par SUPPRIMER
+        if (donnees.confirmation_texte or "").strip().upper() != "SUPPRIMER":
+            # Autorise aussi le mot de passe local si l'utilisateur en avait défini un
+            if not (
+                utilisateur_actuel.mot_de_passe_defini
+                and donnees.mot_de_passe
+                and core.pwd_context.verify(donnees.mot_de_passe, utilisateur_actuel.mot_de_passe)
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Veuillez saisir exactement SUPPRIMER pour confirmer la suppression de votre compte.",
+                )
+    else:
         if not donnees.mot_de_passe or not core.pwd_context.verify(
             donnees.mot_de_passe, utilisateur_actuel.mot_de_passe
         ):
             raise HTTPException(status_code=401, detail="Mot de passe incorrect.")
-    else:
-        # Compte connecté uniquement via Google (sans mot de passe local) : confirmation explicite
-        if (donnees.confirmation_texte or "").strip().upper() != "SUPPRIMER":
-            raise HTTPException(
-                status_code=400,
-                detail="Veuillez saisir exactement SUPPRIMER pour confirmer la suppression de votre compte Google.",
-            )
 
     signalement_en_cours = (
         db.query(models.Signalement)

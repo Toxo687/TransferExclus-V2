@@ -556,7 +556,7 @@ def envoyer_email_reset_si_configure(destinataire: str, pseudo: str, code: str) 
     smtp_port = int(os.getenv("SMTP_PORT", "587"))
     smtp_user = os.getenv("SMTP_USER")
     smtp_password = os.getenv("SMTP_PASSWORD")
-    smtp_from = os.getenv("SMTP_FROM", smtp_user or "noreply@trackdeck.fr")
+    smtp_from = os.getenv("SMTP_FROM", smtp_user or "trackdeck-support@googlegroups.com")
 
     if not smtp_host or not smtp_user or not smtp_password:
         # N'affiche le code en console locale qu'en mode développement (jamais en production)
@@ -714,9 +714,44 @@ def compter_echanges_reussis_utilisateur(db: Session, user_id: Optional[int]) ->
     return nb_salles + nb_recherches
 
 
+def est_premium_actif_plateforme(db: Session) -> bool:
+    """
+    Retourne True si les fonctionnalités Premium sont actives sur la plateforme.
+    Par défaut True tant que l'administrateur n'a pas activé le mode « 100 % gratuit / Premium masqué ».
+    """
+    try:
+        param = (
+            db.query(models.ParametreSite)
+            .filter(models.ParametreSite.cle == "premium_actif")
+            .first()
+        )
+        if not param:
+            return True
+        return str(param.valeur).strip().lower() not in ("0", "false", "non", "off")
+    except Exception:
+        return True
+
+
+def definir_premium_actif_plateforme(db: Session, actif: bool) -> bool:
+    val = "true" if actif else "false"
+    param = (
+        db.query(models.ParametreSite)
+        .filter(models.ParametreSite.cle == "premium_actif")
+        .first()
+    )
+    if param:
+        param.valeur = val
+    else:
+        db.add(models.ParametreSite(cle="premium_actif", valeur=val))
+    db.flush()
+    return bool(actif)
+
+
 def verifier_et_recompenser_parrainage_utilisateur(
     db: Session, utilisateur: Optional[models.Utilisateur]
 ):
+    if not est_premium_actif_plateforme(db):
+        return
     if not utilisateur or utilisateur.est_invite or utilisateur.en_quarantaine:
         return
     if not utilisateur.parrain_id or utilisateur.parrainage_valide:
@@ -960,6 +995,11 @@ def get_premium_actuel(
     utilisateur_actuel: models.Utilisateur = Depends(get_utilisateur_actuel),
     db: Session = Depends(get_db),
 ):
+    if not est_premium_actif_plateforme(db) and not utilisateur_actuel.est_admin:
+        raise HTTPException(
+            status_code=403,
+            detail="PREMIUM_DESACTIVE: Cette fonctionnalité sera bientôt disponible sur TrackDeck.",
+        )
     est_prem = synchroniser_statut_premium(db, utilisateur_actuel, commit=True)
     if utilisateur_actuel.est_invite or not est_prem:
         raise HTTPException(

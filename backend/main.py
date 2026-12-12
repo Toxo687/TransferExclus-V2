@@ -60,6 +60,22 @@ async def _boucle_veille_youtube():
 
 @asynccontextmanager
 async def lifespan(app_instance: FastAPI):
+    if core.IS_PRODUCTION:
+        import shutil as _shutil
+        avertissements = []
+        if not (os.getenv("JWT_SECRET_KEY") or "").strip():
+            avertissements.append("JWT_SECRET_KEY non défini dans backend/.env (clé auto-générée utilisée)")
+        if not (os.getenv("SMTP_HOST") or "").strip():
+            avertissements.append("SMTP_HOST non configuré (les emails de réinitialisation de mot de passe ne seront pas envoyés)")
+        if not (os.getenv("GOOGLE_CLIENT_ID") or "").strip():
+            avertissements.append("GOOGLE_CLIENT_ID non défini (bouton Google désactivé)")
+        if not _shutil.which("ffmpeg"):
+            avertissements.append("FFmpeg introuvable dans le PATH (aperçus 20s / TikTok / YouTube indisponibles)")
+        if avertissements:
+            print("[TrackDeck PROD CHECK]")
+            for av in avertissements:
+                print(f"  - {av}")
+
     models.Base.metadata.create_all(bind=database.engine)
     migrations.migrer_colonnes_et_deduplication_bdd()
     db_init = database.SessionLocal()

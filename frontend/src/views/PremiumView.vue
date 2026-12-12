@@ -3,6 +3,11 @@ import { ref, computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { isRealAccountLoggedIn } from '../utils/auth'
 import { showToast } from '../utils/toast'
+import {
+    premiumVisiblePourMoi,
+    configSiteChargee,
+    chargerConfigSite
+} from '../utils/siteConfig'
 import UiIcon from '../components/UiIcon.vue'
 
 const estConnecte = ref(isRealAccountLoggedIn())
@@ -102,13 +107,36 @@ const partagerLienMobile = async () => {
     }
 }
 
-onMounted(() => {
-    chargerEspace()
+onMounted(async () => {
+    await chargerConfigSite()
+    if (premiumVisiblePourMoi.value) {
+        chargerEspace()
+    } else {
+        isLoading.value = false
+    }
 })
 </script>
 
 <template>
     <div class="page-shell">
+        <div v-if="!configSiteChargee" style="text-align: center; color: var(--text-muted); padding: 64px 20px;">
+            Chargement...
+        </div>
+
+        <section v-else-if="!premiumVisiblePourMoi" class="card card-yellow" style="max-width: 560px; margin: 36px auto; text-align: center; padding: 42px 28px;">
+            <div class="icon icon-yellow" style="width: 54px; height: 54px; margin: 0 auto 16px auto;">
+                <UiIcon name="sparkles" :size="24" />
+            </div>
+            <h1 style="font-size: 1.55rem; margin: 0 0 10px 0;">TrackDeck est 100 % gratuit</h1>
+            <p style="color: var(--text-secondary); font-size: 0.93rem; line-height: 1.6; margin: 0 0 24px 0;">
+                Profitez dès maintenant de toutes les fonctionnalités disponibles gratuitement sur la plateforme.
+            </p>
+            <RouterLink to="/" class="btn btn-primary">
+                <span>Retour à l'accueil</span>
+            </RouterLink>
+        </section>
+
+        <template v-else>
         <header class="main-header">
             <div class="eyebrow-tag">
                 <UiIcon name="crown" :size="14" />
@@ -349,6 +377,7 @@ onMounted(() => {
                 </div>
             </div>
         </section>
+        </template>
     </div>
 </template>
 

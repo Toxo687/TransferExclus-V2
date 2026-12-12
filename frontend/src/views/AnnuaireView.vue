@@ -21,6 +21,8 @@ const accesRefusePremium = ref(false)
 const recherche = ref('')
 const djsCatalogue = ref([])
 const djOuvertId = ref(null)
+const interetEnCoursKey = ref('')
+const ajoutAmiEnCoursId = ref(null)
 
 let debounceId = null
 
@@ -46,7 +48,8 @@ const chargerAnnuaire = async () => {
         if (res.ok) {
             djsCatalogue.value = await res.json()
             if (recherche.value.trim() && djsCatalogue.value.length > 0) {
-                djOuvertId.value = djsCatalogue.value[0].dj_id
+                const premierPublic = djsCatalogue.value.find(d => d.bibliotheque_publique && d.pistes?.length > 0)
+                djOuvertId.value = premierPublic ? premierPublic.dj_id : null
             }
         }
     } catch (e) {
@@ -71,6 +74,64 @@ const voirRecherchesDj = (dj) => {
     router.push({ path: '/recherches', query: { dj: dj.dj_id, pseudo: dj.pseudo } })
 }
 
+const contacterPourMusique = async (dj, piste) => {
+    if (!token || !dj || !piste) return
+    const key = `${dj.dj_id}:${piste.fichier_id}`
+    if (interetEnCoursKey.value === key) return
+    interetEnCoursKey.value = key
+    try {
+        const res = await fetch('/api/amis/interet-piste', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                cible_utilisateur_id: dj.dj_id,
+                fichier_id: piste.fichier_id
+            })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || "Impossible de contacter ce membre.", 'error')
+            return
+        }
+        showToast(data.message || "Conversation ouverte avec le morceau sélectionné.", 'success')
+        router.push(`/amis?conv=${data.amitie_id}`)
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        interetEnCoursKey.value = ''
+    }
+}
+
+const ajouterEnAmiDepuisAnnuaire = async (dj) => {
+    if (!token || !dj || ajoutAmiEnCoursId.value === dj.dj_id) return
+    ajoutAmiEnCoursId.value = dj.dj_id
+    try {
+        const res = await fetch('/api/amis/demander', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ cible_utilisateur_id: dj.dj_id })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || "Impossible d'envoyer la demande.", 'warning')
+            return
+        }
+        dj.statut_amitie = data.statut === 'acceptee' ? 'ami' : 'demande_envoyee'
+        if (data.amitie_id) dj.amitie_id = data.amitie_id
+        showToast(data.message || `Demande envoyée à ${dj.pseudo}.`, 'success')
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        ajoutAmiEnCoursId.value = null
+    }
+}
+
 onMounted(() => {
     chargerAnnuaire()
 })
@@ -80,17 +141,17 @@ onMounted(() => {
     <div :class="embedded ? '' : 'page-shell'">
         <header v-if="!embedded" class="main-header">
             <h1>Annuaire</h1>
-            <p>Parcourez les catalogues publics des DJs et vérifiez la disponibilité des artistes certifiés.</p>
+            <p>Parcourez les bibliothèques publiques des DJs ou recherchez un membre par son pseudo.</p>
         </header>
 
         <!-- PRÉSENTATION CLAIRE DE L'AVANTAGE PREMIUM -->
         <div v-if="accesRefusePremium" style="padding: 8px 0 24px 0;">
             <PremiumGateCard
                 title="Explorez l'Annuaire des DJs & Artistes"
-                description="Consultez librement les bibliothèques publiques des membres, repérez les exclusivités munies du tampon officiel et voyez en un coup d'œil quels artistes ont leurs dédicaces ouvertes."
+                description="Consultez librement les bibliothèques publiques des membres, repérez les exclusivités munies du tampon officiel et contactez directement les DJs dont un morceau vous intéresse."
                 :features="[
                     'Recherche instantanée d’un morceau ou d’un DJ à travers tous les bacs publics',
-                    'Statut en direct des dédicaces des Artistes Vérifiés',
+                    'Prise de contact en 1 clic sur un morceau qui vous intéresse',
                     'Déblocage simultané des Recherches musicales 24h/24 et des salles jusqu’à 5 pistes'
                 ]"
             />
@@ -142,34 +203,50 @@ onMounted(() => {
                                         <UiIcon name="badge-check" :size="13" />
                                         <span>Artiste Vérifié</span>
                                     </span>
-                                    <span
-                                        v-if="dj.est_artiste"
-                                        style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 700;"
-                                        :style="dj.dedicaces_ouvertes
-                                            ? 'background: var(--accent-lagoon-soft); border: 1px solid var(--accent-lagoon-border); color: var(--accent-lagoon-ink);'
-                                            : 'background: var(--accent-danger-soft); border: 1px solid var(--accent-danger-border); color: var(--accent-danger-ink);'"
-                                    >
-                                        <span style="width: 6px; height: 6px; border-radius: 50%; background: currentColor;"></span>
-                                        <span>{{ dj.dedicaces_ouvertes ? 'Dédicaces : Ouvertes' : 'Dédicaces : Fermées' }}</span>
+                                    <span v-if="!dj.bibliotheque_publique" class="status-pill pill-muted">
+                                        <UiIcon name="lock" :size="12" />
+                                        <span>Bibliothèque privée</span>
                                     </span>
                                     <span v-if="dj.est_moi" class="status-pill pill-green">Votre catalogue</span>
                                 </div>
-                                <p v-if="dj.est_artiste && dj.message_dedicaces" style="color: var(--accent-mango-ink); font-size: 0.84rem; margin: 5px 0 0 0; font-weight: 600;">
-                                    {{ dj.message_dedicaces }}
-                                </p>
                                 <p style="color: var(--text-secondary); font-size: 0.86rem; margin-top: 5px;">
-                                    <template v-if="dj.total_visibles > 0">
+                                    <template v-if="!dj.bibliotheque_publique">
+                                        Cet utilisateur a réglé sa bibliothèque en mode privé.
+                                    </template>
+                                    <template v-else-if="dj.total_visibles > 0">
                                         <strong style="color: var(--text-primary);">{{ dj.total_visibles }}</strong> titre{{ dj.total_visibles > 1 ? 's' : '' }} visible{{ dj.total_visibles > 1 ? 's' : '' }}
                                         • <strong style="color: var(--accent-lagoon);">{{ dj.total_echangeables }}</strong> disponible{{ dj.total_echangeables > 1 ? 's' : '' }} à l'échange automatique
                                     </template>
                                     <template v-else>
-                                        Livraisons officielles en mode privé uniquement
+                                        Bibliothèque publique (aucun titre visible pour l'instant)
                                     </template>
                                 </p>
                             </div>
                         </div>
 
                         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                            <button
+                                v-if="!dj.est_moi && (dj.statut_amitie === 'aucune' || dj.statut_amitie === 'demande_recue')"
+                                type="button"
+                                @click="ajouterEnAmiDepuisAnnuaire(dj)"
+                                class="btn btn-ghost"
+                                style="padding: 10px 14px !important; font-size: 0.84rem !important;"
+                                :disabled="ajoutAmiEnCoursId === dj.dj_id"
+                            >
+                                <UiIcon name="user-plus" :size="15" />
+                                <span>+ Ami</span>
+                            </button>
+                            <button
+                                v-else-if="!dj.est_moi && dj.amitie_id && (dj.statut_amitie === 'ami' || dj.statut_amitie === 'demande_envoyee')"
+                                type="button"
+                                @click="router.push(`/amis?conv=${dj.amitie_id}`)"
+                                class="btn btn-ghost"
+                                style="padding: 10px 14px !important; font-size: 0.84rem !important;"
+                            >
+                                <UiIcon name="message-square" :size="15" />
+                                <span>{{ dj.statut_amitie === 'ami' ? 'Message' : 'Demande envoyée' }}</span>
+                            </button>
+
                             <button
                                 v-if="dj.quetes_actives > 0"
                                 type="button"
@@ -182,7 +259,7 @@ onMounted(() => {
                             </button>
 
                             <button
-                                v-if="dj.pistes.length > 0"
+                                v-if="dj.bibliotheque_publique && dj.pistes.length > 0"
                                 type="button"
                                 @click="basculerCatalogueDj(dj.dj_id)"
                                 class="btn btn-ghost"
@@ -193,16 +270,16 @@ onMounted(() => {
                         </div>
                     </div>
 
-                    <div v-if="djOuvertId === dj.dj_id && dj.pistes.length > 0" style="margin-top: 20px; background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 10px 16px; max-height: 350px; overflow-y: auto;">
+                    <div v-if="dj.bibliotheque_publique && djOuvertId === dj.dj_id && dj.pistes.length > 0" style="margin-top: 20px; background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 10px 16px; max-height: 380px; overflow-y: auto;">
                         <ul style="list-style: none; padding: 0; margin: 0;">
                             <li
                                 v-for="p in dj.pistes"
                                 :key="p.id"
                                 style="display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 2px; border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap;"
                             >
-                                <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap;">
-                                    <UiIcon name="music" :size="15" style="color: var(--text-muted);" />
-                                    <span style="color: var(--text-primary); font-weight: 600; font-size: 0.92rem; word-break: break-word;">{{ p.nom_fichier }}</span>
+                                <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; flex-wrap: wrap;">
+                                    <UiIcon name="music" :size="15" style="color: var(--text-muted); flex-shrink: 0;" />
+                                    <span style="color: var(--text-primary); font-weight: 600; font-size: 0.92rem; overflow-wrap: anywhere;">{{ p.nom_fichier }}</span>
                                     <CertifiedStamp :artiste="p.artiste_certifie_pseudo" compact />
                                 </div>
 
@@ -216,8 +293,19 @@ onMounted(() => {
                                     </span>
                                     <span v-else class="status-pill pill-gold">
                                         <UiIcon name="lock" :size="12" />
-                                        <span>Échange direct uniquement</span>
+                                        <span>Échange direct</span>
                                     </span>
+                                    <button
+                                        v-if="!dj.est_moi && !p.deja_possede && dj.statut_amitie !== 'bloque'"
+                                        type="button"
+                                        class="btn btn-primary"
+                                        style="padding: 7px 12px !important; min-height: 34px; font-size: 0.78rem !important;"
+                                        :disabled="interetEnCoursKey === `${dj.dj_id}:${p.fichier_id}`"
+                                        @click="contacterPourMusique(dj, p)"
+                                    >
+                                        <UiIcon name="message-square" :size="13" />
+                                        <span>{{ interetEnCoursKey === `${dj.dj_id}:${p.fichier_id}` ? 'Envoi...' : "Cette musique m'intéresse" }}</span>
+                                    </button>
                                 </div>
                             </li>
                         </ul>

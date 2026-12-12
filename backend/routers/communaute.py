@@ -62,11 +62,23 @@ def consulter_annuaire_djs(
     utilisateur_actuel: models.Utilisateur = Depends(get_premium_actuel),
     db: Session = Depends(get_db)
 ):
-    djs_publics = db.query(models.Utilisateur).filter(
+    terme = q.strip().lower() if (q and q.strip()) else ""
+
+    # Par défaut (sans recherche) : uniquement les comptes ayant mis leur bibliothèque en public.
+    # Avec une recherche par pseudo : on peut retrouver aussi les comptes privés,
+    # sans JAMAIS exposer leur bibliothèque ni leurs morceaux.
+    query_users = db.query(models.Utilisateur).filter(
         models.Utilisateur.est_invite == False,
         models.Utilisateur.en_quarantaine == False,
-        (models.Utilisateur.bibliotheque_publique == True) | (models.Utilisateur.est_artiste == True)
-    ).order_by(models.Utilisateur.est_artiste.desc(), models.Utilisateur.pseudo.asc()).all()
+    )
+    if not terme:
+        query_users = query_users.filter(models.Utilisateur.bibliotheque_publique == True)
+
+    djs_candidats = query_users.order_by(
+        models.Utilisateur.bibliotheque_publique.desc(),
+        models.Utilisateur.est_artiste.desc(),
+        models.Utilisateur.pseudo.asc(),
+    ).all()
 
     mes_fichiers_ids = {
         r.fichier_id for r in db.query(models.EntreeBibliotheque).filter(
@@ -75,51 +87,52 @@ def consulter_annuaire_djs(
     }
 
     cache_artistes = {}
-    terme = q.strip().lower() if (q and q.strip()) else ""
     catalogue = []
 
-    for dj in djs_publics:
+    for dj in djs_candidats:
+        est_biblio_pub = bool(dj.bibliotheque_publique)
         entrees_visibles = []
-        if dj.bibliotheque_publique:
+        titres_formates = []
+
+        if est_biblio_pub:
             entrees_visibles = db.query(models.EntreeBibliotheque).filter(
                 models.EntreeBibliotheque.utilisateur_id == dj.id,
                 models.EntreeBibliotheque.est_public == True
             ).order_by(models.EntreeBibliotheque.date_ajout.desc()).all()
 
-        if not entrees_visibles and not dj.est_artiste and not terme:
-            continue
-
-        titres_formates = []
-        for ent in entrees_visibles:
-            fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == ent.fichier_id).first()
-            if not fich:
-                continue
-            titres_formates.append({
-                "id": ent.id,
-                "fichier_id": fich.id,
-                "nom_fichier": fich.nom_original,
-                "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, fich, cache_artistes),
-                "echangeable": bool(ent.echange_autorise),
-                "deja_possede": (fich.id in mes_fichiers_ids) and (dj.id != utilisateur_actuel.id)
-            })
-
-        if not titres_formates and not dj.est_artiste and not terme:
-            continue
+            for ent in entrees_visibles:
+                fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == ent.fichier_id).first()
+                if not fich:
+                    continue
+                titres_formates.append({
+                    "id": ent.id,
+                    "fichier_id": fich.id,
+                    "nom_fichier": fich.nom_original,
+                    "artiste_certifie_pseudo": obtenir_pseudo_artiste_certifie(db, fich, cache_artistes),
+                    "echangeable": bool(ent.echange_autorise),
+                    "deja_possede": (fich.id in mes_fichiers_ids) and (dj.id != utilisateur_actuel.id)
+                })
 
         if terme:
-            match_pseudo = terme in dj.pseudo.lower() or (
-                dj.est_artiste and terme in (dj.message_dedicaces or "").lower()
-            )
-            titres_filtres = [
-                t for t in titres_formates
-                if terme in t["nom_fichier"].lower() or (
-                    t["artiste_certifie_pseudo"] and terme in t["artiste_certifie_pseudo"].lower()
-                )
-            ]
-            if not match_pseudo and not titres_filtres:
-                continue
-            titres_affiches = titres_formates if match_pseudo else titres_filtres
+            match_pseudo = terme in dj.pseudo.lower()
+            if est_biblio_pub:
+                titres_filtres = [
+                    t for t in titres_formates
+                    if terme in t["nom_fichier"].lower() or (
+                        t["artiste_certifie_pseudo"] and terme in t["artiste_certifie_pseudo"].lower()
+                    )
+                ]
+                if not match_pseudo and not titres_filtres:
+                    continue
+                titres_affiches = titres_formates if match_pseudo else titres_filtres
+            else:
+                # Bibliothèque privée : retrouvable UNIQUEMENT par son pseudo, 0 piste exposée
+                if not match_pseudo:
+                    continue
+                titres_affiches = []
         else:
+            if not est_biblio_pub:
+                continue
             titres_affiches = titres_formates
 
         nb_recherches_actives = db.query(models.Quete).filter(
@@ -127,17 +140,20 @@ def consulter_annuaire_djs(
             models.Quete.statut == "active"
         ).count()
 
+        statut_amitie, amitie_id = decrire_statut_relation(db, utilisateur_actuel.id, dj.id)
+
         catalogue.append({
             "dj_id": dj.id,
             "pseudo": dj.pseudo,
             "est_moi": dj.id == utilisateur_actuel.id,
             "est_artiste": bool(dj.est_artiste),
-            "dedicaces_ouvertes": bool(dj.dedicaces_ouvertes),
-            "message_dedicaces": dj.message_dedicaces or "",
-            "total_visibles": len(titres_formates),
-            "total_echangeables": sum(1 for t in titres_formates if t["echangeable"]),
+            "bibliotheque_publique": est_biblio_pub,
+            "statut_amitie": statut_amitie,
+            "amitie_id": amitie_id,
+            "total_visibles": len(titres_formates) if est_biblio_pub else 0,
+            "total_echangeables": sum(1 for t in titres_formates if t["echangeable"]) if est_biblio_pub else 0,
             "quetes_actives": nb_recherches_actives,
-            "pistes": titres_affiches
+            "pistes": titres_affiches if est_biblio_pub else []
         })
 
     return catalogue
@@ -418,7 +434,8 @@ def obtenir_recompenses_recherche(
 def verifier_audio_pour_recherche_automatique(
     quete_id: int,
     request: Request,
-    fichier: UploadFile = File(...),
+    fichier: Optional[UploadFile] = File(None),
+    piste_id: Optional[int] = Form(None),
     utilisateur_actuel: models.Utilisateur = Depends(get_premium_actuel),
     db: Session = Depends(get_db)
 ):
@@ -438,38 +455,67 @@ def verifier_audio_pour_recherche_automatique(
     if not annonce.verification_auto or not annonce.chemin_signature or not os.path.exists(annonce.chemin_signature):
         raise HTTPException(status_code=400, detail="Cette recherche utilise la validation manuelle par extrait.")
 
-    nom_premier_upload, chemin_temp, sha256_hex, taille_octets = recevoir_fichier_temporaire_et_hasher(
-        request, fichier
-    )
+    if piste_id is not None:
+        resolu = resoudre_possession_dj(db, utilisateur_actuel.id, piste_id)
+        if not resolu:
+            raise HTTPException(status_code=404, detail="Piste introuvable dans votre bibliothèque.")
+        _, fichier_audio = resolu
+        if core.est_verrouille_pour_utilisateur(fichier_audio, utilisateur_actuel):
+            raise HTTPException(
+                status_code=403,
+                detail="Ce morceau est verrouillé en mode Écoute seule par l'artiste : impossible de le proposer à l'échange.",
+            )
+        try:
+            verdict = audio_matcher.comparer_piste_avec_signature(
+                fichier_audio.chemin_disque, annonce.chemin_signature
+            )
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=f"Fichier audio invalide : {err}")
+        except Exception:
+            raise HTTPException(status_code=400, detail="Impossible d'analyser ce fichier audio.")
 
-    try:
-        verdict = audio_matcher.comparer_piste_avec_signature(chemin_temp, annonce.chemin_signature)
-    except ValueError as err:
-        if os.path.exists(chemin_temp):
-            os.remove(chemin_temp)
-        raise HTTPException(status_code=400, detail=f"Fichier audio invalide : {err}")
-    except Exception:
-        if os.path.exists(chemin_temp):
-            os.remove(chemin_temp)
-        raise HTTPException(status_code=400, detail="Impossible d'analyser ce fichier audio.")
-
-    if not verdict["correspondance"]:
-        if os.path.exists(chemin_temp):
-            os.remove(chemin_temp)
-        raise HTTPException(
-            status_code=400,
-            detail=f"Vérification sonore refusée : votre fichier ne correspond pas à la musique du TikTok. {verdict['detail']}"
+        if not verdict["correspondance"]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Vérification sonore refusée : ce morceau ne correspond pas à la musique du TikTok. {verdict['detail']}"
+            )
+    elif fichier is not None:
+        nom_premier_upload, chemin_temp, sha256_hex, taille_octets = recevoir_fichier_temporaire_et_hasher(
+            request, fichier
         )
 
-    # Correspondance confirmée -> déduplication SHA-256 immédiate dans `fichiers_audio`
-    fichier_audio, _ = enregistrer_dans_coffre_fort_sha256(
-        db=db,
-        nom_premier_upload=nom_premier_upload,
-        chemin_temp=chemin_temp,
-        sha256_hex=sha256_hex,
-        taille_octets=taille_octets,
-        uploadeur_id=utilisateur_actuel.id
-    )
+        try:
+            verdict = audio_matcher.comparer_piste_avec_signature(chemin_temp, annonce.chemin_signature)
+        except ValueError as err:
+            if os.path.exists(chemin_temp):
+                os.remove(chemin_temp)
+            raise HTTPException(status_code=400, detail=f"Fichier audio invalide : {err}")
+        except Exception:
+            if os.path.exists(chemin_temp):
+                os.remove(chemin_temp)
+            raise HTTPException(status_code=400, detail="Impossible d'analyser ce fichier audio.")
+
+        if not verdict["correspondance"]:
+            if os.path.exists(chemin_temp):
+                os.remove(chemin_temp)
+            raise HTTPException(
+                status_code=400,
+                detail=f"Vérification sonore refusée : votre fichier ne correspond pas à la musique du TikTok. {verdict['detail']}"
+            )
+
+        fichier_audio, _ = enregistrer_dans_coffre_fort_sha256(
+            db=db,
+            nom_premier_upload=nom_premier_upload,
+            chemin_temp=chemin_temp,
+            sha256_hex=sha256_hex,
+            taille_octets=taille_octets,
+            uploadeur_id=utilisateur_actuel.id
+        )
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Choisissez un morceau dans votre bibliothèque ou importez un fichier audio.",
+        )
 
     jeton = os.urandom(20).hex()
     prop = models.PropositionQuete(
@@ -662,7 +708,8 @@ def proposer_piste_recherche_sans_tiktok(
     quete_id: int,
     request: Request,
     piste_recompense_id: int = Form(...),
-    fichier: UploadFile = File(...),
+    fichier: Optional[UploadFile] = File(None),
+    piste_id: Optional[int] = Form(None),
     utilisateur_actuel: models.Utilisateur = Depends(get_premium_actuel),
     db: Session = Depends(get_db)
 ):
@@ -698,31 +745,47 @@ def proposer_piste_recherche_sans_tiktok(
     if not fich_rec_check or core.est_verrouille_pour_utilisateur(fich_rec_check, demandeur):
         raise HTTPException(status_code=403, detail="Ce morceau est verrouillé en mode Écoute seule par son artiste.")
 
-    nom_premier_upload, chemin_temp, sha256_hex, taille_octets = recevoir_fichier_temporaire_et_hasher(
-        request, fichier
-    )
+    if piste_id is not None:
+        resolu = resoudre_possession_dj(db, utilisateur_actuel.id, piste_id)
+        if not resolu:
+            raise HTTPException(status_code=404, detail="Piste introuvable dans votre bibliothèque.")
+        _, fichier_audio = resolu
+        if core.est_verrouille_pour_utilisateur(fichier_audio, utilisateur_actuel):
+            raise HTTPException(
+                status_code=403,
+                detail="Ce morceau est verrouillé en mode Écoute seule par l'artiste : impossible de le proposer à l'échange.",
+            )
+    elif fichier is not None:
+        nom_premier_upload, chemin_temp, sha256_hex, taille_octets = recevoir_fichier_temporaire_et_hasher(
+            request, fichier
+        )
 
-    try:
-        emp = audio_matcher.calculer_empreinte_fichier(chemin_temp)
-        if emp["duree_sec"] < 15.0:
-            raise ValueError("La piste doit durer au moins 15 secondes.")
-    except ValueError as err:
-        if os.path.exists(chemin_temp):
-            os.remove(chemin_temp)
-        raise HTTPException(status_code=400, detail=f"Fichier refusé : {err}")
-    except Exception:
-        if os.path.exists(chemin_temp):
-            os.remove(chemin_temp)
-        raise HTTPException(status_code=400, detail="Impossible d'analyser ce fichier audio.")
+        try:
+            emp = audio_matcher.calculer_empreinte_fichier(chemin_temp)
+            if emp["duree_sec"] < 15.0:
+                raise ValueError("La piste doit durer au moins 15 secondes.")
+        except ValueError as err:
+            if os.path.exists(chemin_temp):
+                os.remove(chemin_temp)
+            raise HTTPException(status_code=400, detail=f"Fichier refusé : {err}")
+        except Exception:
+            if os.path.exists(chemin_temp):
+                os.remove(chemin_temp)
+            raise HTTPException(status_code=400, detail="Impossible d'analyser ce fichier audio.")
 
-    fichier_audio, _ = enregistrer_dans_coffre_fort_sha256(
-        db=db,
-        nom_premier_upload=nom_premier_upload,
-        chemin_temp=chemin_temp,
-        sha256_hex=sha256_hex,
-        taille_octets=taille_octets,
-        uploadeur_id=utilisateur_actuel.id
-    )
+        fichier_audio, _ = enregistrer_dans_coffre_fort_sha256(
+            db=db,
+            nom_premier_upload=nom_premier_upload,
+            chemin_temp=chemin_temp,
+            sha256_hex=sha256_hex,
+            taille_octets=taille_octets,
+            uploadeur_id=utilisateur_actuel.id
+        )
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Choisissez un morceau dans votre bibliothèque ou importez un fichier audio.",
+        )
 
     prop = models.PropositionQuete(
         quete_id=annonce.id,

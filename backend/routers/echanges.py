@@ -178,7 +178,10 @@ def salle_autorise_multi_pistes(db: Session, createur: Optional[models.Utilisate
     """
     Règle produit : si au moins l'un des deux participants présents dans la salle est Premium,
     le mode multi-pistes (jusqu'à 5 sons de chaque côté) est débloqué pour toute la salle.
+    Lorsque le mode Premium est masqué par l'Admin, seul l'Admin garde le multi-pistes.
     """
+    if not core.est_premium_actif_plateforme(db):
+        return bool((createur and createur.est_admin) or (invite and invite.est_admin))
     prem_c = synchroniser_statut_premium(db, createur, commit=False) if createur else False
     prem_i = synchroniser_statut_premium(db, invite, commit=False) if invite else False
     return bool(prem_c or prem_i)
@@ -311,8 +314,12 @@ def obtenir_echange(
     db.commit()
 
     mon_role = "createur" if echange.createur_id == utilisateur_actuel.id else "invite"
+    prem_plateforme = core.est_premium_actif_plateforme(db)
     multi_debloque = salle_autorise_multi_pistes(db, createur, invite)
-    est_prem_appelant = synchroniser_statut_premium(db, utilisateur_actuel, commit=False)
+    est_prem_appelant = bool(
+        synchroniser_statut_premium(db, utilisateur_actuel, commit=False)
+        and (prem_plateforme or utilisateur_actuel.est_admin)
+    )
 
     mes_possessions_ids = set()
     if echange.statut != "termine":
@@ -362,12 +369,12 @@ def obtenir_echange(
         "statut": echange.statut,
         "createur_pseudo": createur.pseudo if createur else "Inconnu",
         "createur_est_artiste": bool(createur and createur.est_artiste),
-        "createur_est_premium": bool(createur and createur.est_premium),
+        "createur_est_premium": bool(createur and createur.est_premium and (prem_plateforme or utilisateur_actuel.est_admin)),
         "createur_est_invite_ephemere": bool(createur and createur.est_invite),
         "createur_echanges_reussis": compter_echanges_reussis_utilisateur(db, createur.id) if createur else 0,
         "invite_pseudo": invite.pseudo if invite else None,
         "invite_est_artiste": bool(invite and invite.est_artiste),
-        "invite_est_premium": bool(invite and invite.est_premium),
+        "invite_est_premium": bool(invite and invite.est_premium and (prem_plateforme or utilisateur_actuel.est_admin)),
         "invite_est_invite_ephemere": bool(invite and invite.est_invite) if invite else False,
         "invite_echanges_reussis": compter_echanges_reussis_utilisateur(db, invite.id) if invite else 0,
         "mon_role": mon_role,

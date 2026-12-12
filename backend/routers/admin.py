@@ -276,6 +276,7 @@ def obtenir_donnees_admin(admin: models.Utilisateur = Depends(get_admin_actuel),
     artistes_verifies_dict = {u.id: u.pseudo for u in membres_inscrits if u.est_artiste}
 
     return {
+        "premium_actif_plateforme": core.est_premium_actif_plateforme(db),
         "stats": {
             "total_utilisateurs": nb_djs_inscrits,
             "total_premium": nb_premium_actifs,
@@ -1105,4 +1106,239 @@ def modifier_statut_youtube_piste_admin(
         fich.youtube_date_detection = None
         db.commit()
         return {"statut": "succès", "youtube_detecte": False}
+
+
+@router.put("/api/admin/config/premium")
+def basculer_mode_premium_plateforme(
+    request: Request,
+    donnees: schemas.ConfigPremiumRequest,
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db),
+):
+    nouvel_etat = core.definir_premium_actif_plateforme(db, bool(donnees.actif))
+    core.enregistrer_log(
+        db=db,
+        categorie="admin",
+        action="toggle_premium_plateforme",
+        request=request,
+        utilisateur=admin,
+        ressource_type="config",
+        ressource_id="premium_actif",
+        metadonnees={"premium_actif": nouvel_etat},
+    )
+    db.commit()
+    return {
+        "statut": "succès",
+        "premium_actif_plateforme": nouvel_etat,
+        "message": (
+            "Les fonctionnalités Premium sont maintenant actives sur TrackDeck."
+            if nouvel_etat
+            else "Mode 100 % gratuit activé : toutes les fonctionnalités Premium sont masquées (seul l'Admin garde accès à Explorer)."
+        ),
+    }
+
+
+@router.delete("/api/admin/utilisateurs/{user_id}")
+def supprimer_compte_utilisateur_admin(
+    user_id: int,
+    request: Request,
+    admin: models.Utilisateur = Depends(get_admin_actuel),
+    db: Session = Depends(get_db),
+):
+    """
+    Supprime définitivement un compte utilisateur du site ainsi que toutes ses données
+    (bibliothèque, dossiers, amis, messages, recherches, transferts, livraisons)
+    et purge physiquement du disque tous ses fichiers audio devenus orphelins.
+    """
+    cible = db.query(models.Utilisateur).filter(models.Utilisateur.id == user_id).first()
+    if not cible:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
+    if cible.est_admin or cible.id == admin.id:
+        raise HTTPException(status_code=403, detail="Impossible de supprimer un compte administrateur.")
+
+    uid = cible.id
+    pseudo_cible = cible.pseudo
+    email_cible = cible.email
+    fichiers_lies = set()
+
+    # 1. Dossiers & bibliothèque
+    dossiers_ids = [
+        d.id
+        for d in db.query(models.DossierBibliotheque)
+        .filter(models.DossierBibliotheque.utilisateur_id == uid)
+        .all()
+    ]
+    if dossiers_ids:
+        db.query(models.DossierPiste).filter(
+            models.DossierPiste.dossier_id.in_(dossiers_ids)
+        ).delete(synchronize_session=False)
+        db.query(models.DossierBibliotheque).filter(
+            models.DossierBibliotheque.utilisateur_id == uid
+        ).delete(synchronize_session=False)
+
+    for ent in (
+        db.query(models.EntreeBibliotheque)
+        .filter(models.EntreeBibliotheque.utilisateur_id == uid)
+        .all()
+    ):
+        db.query(models.DossierPiste).filter(
+            models.DossierPiste.entree_bibliotheque_id == ent.id
+        ).delete(synchronize_session=False)
+        fichiers_lies.add(ent.fichier_id)
+        db.delete(ent)
+
+    # 2. Transferts & Livraisons artiste
+    for tr in db.query(models.Transfert).filter(models.Transfert.createur_id == uid).all():
+        fichiers_lies.add(tr.piste_id)
+        db.delete(tr)
+
+    for liv in (
+        db.query(models.LivraisonArtisteLien)
+        .filter(models.LivraisonArtisteLien.artiste_id == uid)
+        .all()
+    ):
+        fichiers_lies.add(liv.fichier_id)
+        db.delete(liv)
+
+    db.query(models.LivraisonArtisteLien).filter(
+        models.LivraisonArtisteLien.reclame_par_utilisateur_id == uid
+    ).update({"reclame_par_utilisateur_id": None})
+
+    # 3. Cercle proche, amis, messages, blocages, notifications
+    db.query(models.MembreCercleProche).filter(
+        (models.MembreCercleProche.artiste_id == uid)
+        | (models.MembreCercleProche.membre_id == uid)
+    ).delete(synchronize_session=False)
+    db.query(models.MessageAmi).filter(
+        (models.MessageAmi.expediteur_id == uid)
+        | (models.MessageAmi.destinataire_id == uid)
+    ).delete(synchronize_session=False)
+    db.query(models.Amitie).filter(
+        (models.Amitie.demandeur_id == uid) | (models.Amitie.destinataire_id == uid)
+    ).delete(synchronize_session=False)
+    db.query(models.BlocageUtilisateur).filter(
+        (models.BlocageUtilisateur.bloqueur_id == uid)
+        | (models.BlocageUtilisateur.bloque_id == uid)
+    ).delete(synchronize_session=False)
+    db.query(models.Notification).filter(
+        models.Notification.utilisateur_id == uid
+    ).delete(synchronize_session=False)
+
+    # 4. Signalements, Recherches & Propositions
+    db.query(models.Signalement).filter(
+        (models.Signalement.plaignant_id == uid) | (models.Signalement.accuse_id == uid)
+    ).delete(synchronize_session=False)
+
+    mes_quetes = db.query(models.Quete).filter(models.Quete.createur_id == uid).all()
+    mes_quetes_ids = [q.id for q in mes_quetes]
+
+    props_a_supprimer = db.query(models.PropositionQuete).filter(
+        (models.PropositionQuete.repondant_id == uid)
+        | (models.PropositionQuete.quete_id.in_(mes_quetes_ids) if mes_quetes_ids else False)
+    ).all()
+    props_ids = [p.id for p in props_a_supprimer]
+    if props_ids:
+        db.query(models.Signalement).filter(
+            models.Signalement.proposition_quete_id.in_(props_ids)
+        ).delete(synchronize_session=False)
+    for prop in props_a_supprimer:
+        if prop.fichier_propose_id:
+            fichiers_lies.add(prop.fichier_propose_id)
+        db.delete(prop)
+
+    for q in mes_quetes:
+        if q.chemin_signature and os.path.exists(q.chemin_signature):
+            try:
+                os.remove(q.chemin_signature)
+            except Exception:
+                pass
+        db.delete(q)
+
+    # 5. Salles d'échange & pistes d'échange
+    db.query(models.MessageEchange).filter(
+        models.MessageEchange.auteur_id == uid
+    ).update({"auteur_id": None})
+
+    for pe in db.query(models.PisteEchange).filter(models.PisteEchange.utilisateur_id == uid).all():
+        fichiers_lies.add(pe.fichier_id)
+        db.delete(pe)
+
+    salles_creees = db.query(models.Echange).filter(models.Echange.createur_id == uid).all()
+    for ech in salles_creees:
+        db.query(models.Signalement).filter(models.Signalement.echange_id == ech.id).delete(
+            synchronize_session=False
+        )
+        db.query(models.MessageEchange).filter(models.MessageEchange.echange_id == ech.id).delete(
+            synchronize_session=False
+        )
+        for pe_e in db.query(models.PisteEchange).filter(models.PisteEchange.echange_id == ech.id).all():
+            fichiers_lies.add(pe_e.fichier_id)
+            db.delete(pe_e)
+        if ech.piste_createur_id:
+            fichiers_lies.add(ech.piste_createur_id)
+        if ech.piste_invite_id:
+            fichiers_lies.add(ech.piste_invite_id)
+        db.delete(ech)
+
+    for ech_inv in db.query(models.Echange).filter(models.Echange.invite_id == uid).all():
+        if ech_inv.piste_invite_id:
+            fichiers_lies.add(ech_inv.piste_invite_id)
+        ech_inv.invite_id = None
+        ech_inv.piste_invite_id = None
+        if ech_inv.statut == "en_attente":
+            ech_inv.statut = "annule"
+
+    # 6. Références sur FichierAudio & parrainage
+    for f_up in db.query(models.FichierAudio).filter(
+        (models.FichierAudio.premier_uploadeur_id == uid)
+        | (models.FichierAudio.artiste_certifie_id == uid)
+    ).all():
+        fichiers_lies.add(f_up.id)
+        if f_up.premier_uploadeur_id == uid:
+            f_up.premier_uploadeur_id = None
+        if f_up.artiste_certifie_id == uid:
+            f_up.artiste_certifie_id = None
+
+    db.query(models.Utilisateur).filter(models.Utilisateur.parrain_id == uid).update(
+        {"parrain_id": None}
+    )
+
+    db.flush()
+
+    # 7. Purge physique sur disque de tous les fichiers audio qui n'ont plus aucun autre détenteur
+    nb_fichiers_purges = 0
+    for fid in fichiers_lies:
+        if compter_references_et_purger_si_orphelin(db, fid):
+            nb_fichiers_purges += 1
+
+    # 8. Suppression définitive du compte utilisateur
+    db.delete(cible)
+
+    core.enregistrer_log(
+        db=db,
+        categorie="admin",
+        action="compte_supprime_par_admin",
+        request=request,
+        utilisateur=admin,
+        cible_utilisateur_id=uid,
+        cible_pseudo=pseudo_cible,
+        ressource_type="utilisateur",
+        ressource_id=str(uid),
+        contenu=email_cible,
+        metadonnees={"fichiers_purges": nb_fichiers_purges},
+    )
+    db.commit()
+
+    return {
+        "statut": "succès",
+        "fichiers_purges": nb_fichiers_purges,
+        "message": (
+            f"Le compte « {pseudo_cible} » a été définitivement supprimé"
+            + (
+                f" ({nb_fichiers_purges} fichier{'s' if nb_fichiers_purges > 1 else ''} audio supprimé{'s' if nb_fichiers_purges > 1 else ''} du serveur)."
+                if nb_fichiers_purges > 0
+                else "."
+            )
+        ),
+    }
 

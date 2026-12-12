@@ -5,6 +5,7 @@ import { uploadAudioWithProgress, validerFichierAudio, MAX_UPLOAD_MB } from '../
 import { usePlayerStore, nettoyerTitrePiste } from '../stores/player'
 import { sanitiserUrlExterne } from '../utils/safeUrl'
 import { showToast, askConfirm } from '../utils/toast'
+import { premiumVisiblePourMoi } from '../utils/siteConfig'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 import PremiumGateCard from '../components/PremiumGateCard.vue'
@@ -127,7 +128,7 @@ const compteurPistesParDossier = computed(() => {
 const nbPubliques = computed(() => pistes.value.filter(p => p.visibilite !== 'cachee').length)
 const nbPrivees = computed(() => pistes.value.filter(p => p.visibilite === 'cachee').length)
 const nbExExclusYoutube = computed(() => {
-    if (!estPremium.value) return 0
+    if (!estPremium.value || !premiumVisiblePourMoi.value) return 0
     return pistes.value.filter(p => p.youtubeDetecte).length
 })
 
@@ -1187,6 +1188,7 @@ const iconeVisibilite = (vis) => {
                             <span>Lecteur</span>
                         </button>
                 <button
+                    v-if="premiumVisiblePourMoi"
                     type="button"
                     @click="basculerStatutGlobal"
                     class="btn btn-ghost"

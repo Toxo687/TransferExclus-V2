@@ -253,42 +253,73 @@ def extraire_et_sauvegarder_signature_tiktok(
 
     with tempfile.TemporaryDirectory() as tmpdir:
         modele_sortie = os.path.join(tmpdir, "tiktok_audio.%(ext)s")
-        ydl_opts = {
+        base_opts = {
             "format": "bestaudio/best",
             "outtmpl": modele_sortie,
             "noplaylist": True,
             "quiet": True,
             "no_warnings": True,
-            "socket_timeout": 15,
+            "socket_timeout": 20,
+            "retries": 2,
+            "fragment_retries": 2,
             "max_filesize": 30 * 1024 * 1024,
             "allowed_extractors": ["TikTok", "tiktok:user", "tiktok:sound", "tiktok:effect", "vm.tiktok"],
+            "http_headers": {
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                ),
+                "Referer": "https://www.tiktok.com/",
+            },
         }
 
-        try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        def _tenter_telechargement(ignorer_certificat: bool = False):
+            nonlocal video_id
+            opts = dict(base_opts)
+            if ignorer_certificat:
+                opts["nocheckcertificate"] = True
+            with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url_finale, download=True)
                 if not video_id and info and info.get("id"):
                     id_str = str(info.get("id"))
                     if id_str.isdigit():
                         video_id = id_str
-        except Exception as err:
-            return (
-                video_id,
-                False,
-                f"Impossible d'extraire la bande-son de ce TikTok ({str(err)[:80]}). La validation par extrait 20s sera utilisée."
-            )
 
-        fichiers = [os.path.join(tmpdir, f) for f in os.listdir(tmpdir)]
+        try:
+            _tenter_telechargement(ignorer_certificat=False)
+        except Exception as err:
+            err_txt = str(err)
+            if "SSL" in err_txt.upper() or "CERTIFICATE" in err_txt.upper():
+                try:
+                    _tenter_telechargement(ignorer_certificat=True)
+                except Exception:
+                    return (
+                        video_id,
+                        False,
+                        "La bande-son de ce TikTok n'a pas pu être récupérée automatiquement. La validation par extrait 20s sera utilisée.",
+                    )
+            else:
+                return (
+                    video_id,
+                    False,
+                    "La bande-son de ce TikTok n'a pas pu être récupérée automatiquement. La validation par extrait 20s sera utilisée.",
+                )
+
+        fichiers = [
+            os.path.join(tmpdir, f)
+            for f in os.listdir(tmpdir)
+            if os.path.isfile(os.path.join(tmpdir, f)) and not f.endswith(".part")
+        ]
         if not fichiers:
-            return video_id, False, "Aucun flux audio détecté dans ce TikTok."
+            return video_id, False, "Aucun flux audio détecté dans ce TikTok. La validation par extrait 20s sera utilisée."
 
         chemin_audio_tmp = fichiers[0]
         try:
             empreinte = calculer_empreinte_fichier(chemin_audio_tmp)
             sauvegarder_empreinte_json(empreinte, chemin_signature_json)
-            return video_id, True, "Signature sonore du TikTok mémorisée avec succès."
-        except Exception as err:
-            return video_id, False, f"Bande-son TikTok inexploitable ({err})."
+            return video_id, True, "Extrait sonore du TikTok mémorisé avec succès."
+        except Exception:
+            return video_id, False, "Bande-son TikTok inexploitable. La validation par extrait 20s sera utilisée."
 
 
 # =========================================================

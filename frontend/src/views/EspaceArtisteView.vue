@@ -13,11 +13,8 @@ const isLoading = ref(true)
 const accesNonArtiste = ref(false)
 const statutDemande = ref('aucune')
 
-// Profil Artiste & Disponibilité Dédicaces
+// Profil Artiste
 const artistePseudo = ref(localStorage.getItem('pseudo') || '')
-const dedicacesOuvertes = ref(false)
-const messageDedicaces = ref('')
-const isSavingDedicaces = ref(false)
 
 // Cercle Proche
 const cercleProche = ref([])
@@ -46,8 +43,19 @@ const codeCopie = ref('')
 // Statistiques 100 % privées & Modale Story Mobile
 const recherchesGlobalesArtiste = ref(0)
 const pistesCertifiees = ref([])
+const pistesNonCertifiees = ref([])
 const liensLivraison = ref([])
 const pisteStoryActive = ref(null)
+
+const pistesStudioSelectionnables = computed(() => {
+    const cert = pistesCertifiees.value.map(p => ({ ...p, est_certifiee: true }))
+    const nonCert = pistesNonCertifiees.value.map(p => ({ ...p, est_certifiee: false }))
+    return [...nonCert, ...cert]
+})
+
+const aDesDestinatairesOuLien = computed(() => {
+    return construireListeDestinataires().length > 0 || creerLienExterne.value
+})
 
 const tousMembresSelectionnes = computed(() => {
     if (cercleProche.value.length === 0) return false
@@ -80,8 +88,6 @@ const chargerEspaceArtiste = async () => {
         }
 
         accesNonArtiste.value = false
-        dedicacesOuvertes.value = !!moi.dedicaces_ouvertes
-        messageDedicaces.value = moi.message_dedicaces || ''
 
         const [resCercle, resStats] = await Promise.all([
             fetch('/api/artiste/cercle-proche', {
@@ -99,49 +105,13 @@ const chargerEspaceArtiste = async () => {
             const stats = await resStats.json()
             recherchesGlobalesArtiste.value = stats.recherches_globales_artiste || 0
             pistesCertifiees.value = stats.pistes || []
+            pistesNonCertifiees.value = stats.pistes_non_certifiees || []
             liensLivraison.value = stats.liens_livraison || []
         }
     } catch (e) {
         showToast("Impossible de charger votre Espace Artiste.", 'error')
     } finally {
         isLoading.value = false
-    }
-}
-
-const basculerDedicaces = async () => {
-    dedicacesOuvertes.value = !dedicacesOuvertes.value
-    await enregistrerDisponibilite(true)
-}
-
-const enregistrerDisponibilite = async (depuisToggle = false) => {
-    isSavingDedicaces.value = true
-    try {
-        const res = await fetch('/api/artiste/dedicaces', {
-            method: 'PUT',
-            headers: {
-                'Authorization': `Bearer ${token}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                dedicaces_ouvertes: dedicacesOuvertes.value,
-                message_dedicaces: messageDedicaces.value
-            })
-        })
-        if (res.ok) {
-            const data = await res.json()
-            dedicacesOuvertes.value = !!data.dedicaces_ouvertes
-            messageDedicaces.value = data.message_dedicaces || ''
-            showToast(
-                depuisToggle
-                    ? (dedicacesOuvertes.value ? "Indicateur passé sur : Dédicaces Ouvertes." : "Indicateur passé sur : Dédicaces Fermées.")
-                    : "Note de disponibilité mise à jour.",
-                'success'
-            )
-        }
-    } catch (e) {
-        showToast("Erreur lors de la sauvegarde.", 'error')
-    } finally {
-        isSavingDedicaces.value = false
     }
 }
 
@@ -239,17 +209,14 @@ const construireListeDestinataires = () => {
 
 const envoyerLivraisonStudio = async () => {
     const destinataires = construireListeDestinataires()
+    const depotSeul = destinataires.length === 0 && !creerLienExterne.value
 
     if (modeSource.value === 'upload' && !fichierStudio.value) {
-        showToast("Sélectionnez d'abord le fichier audio à certifier et livrer.", 'warning')
+        showToast("Sélectionnez d'abord le fichier audio à certifier.", 'warning')
         return
     }
     if (modeSource.value === 'existant' && !fichierExistantId.value) {
-        showToast("Choisissez un morceau certifié dans la liste.", 'warning')
-        return
-    }
-    if (destinataires.length === 0 && !creerLienExterne.value) {
-        showToast("Cochez au moins un proche, saisissez un @pseudo ou activez le lien sans compte.", 'warning')
+        showToast("Choisissez un morceau dans la liste.", 'warning')
         return
     }
 
@@ -271,6 +238,7 @@ const envoyerLivraisonStudio = async () => {
                     creer_lien_externe: creerLienExterne.value,
                     nom_destinataire_lien: nomDestinataireLien.value,
                     lien_usage_unique: lienUsageUnique.value,
+                    autoriser_depot_seul: depotSeul,
                     verrouiller_ecoute_seule: verrouillerEcouteSeule.value
                 },
                 onProgress: ({ percent, loadedMB, totalMB, processing }) => {
@@ -293,27 +261,35 @@ const envoyerLivraisonStudio = async () => {
                     creer_lien_externe: creerLienExterne.value,
                     nom_destinataire_lien: nomDestinataireLien.value || null,
                     lien_usage_unique: lienUsageUnique.value,
+                    autoriser_depot_seul: depotSeul,
                     verrouiller_ecoute_seule: verrouillerEcouteSeule.value
                 })
             })
             const data = await res.json().catch(() => ({}))
             if (!res.ok) {
-                throw new Error(data.detail || "Erreur lors de la livraison.")
+                throw new Error(data.detail || "Erreur lors de l'opération.")
             }
             resultat = data
         }
 
         derniereLivraison.value = resultat
         fichierStudio.value = null
+        fichierExistantId.value = ''
         saisiePseudosClients.value = ''
         pseudosCercleCoches.value = []
         nomDestinataireLien.value = ''
         verrouillerEcouteSeule.value = false
 
-        showToast("Livraison officielle effectuée avec succès.", 'success', 4500)
+        showToast(
+            depotSeul
+                ? "Morceau certifié et enregistré dans votre studio."
+                : "Livraison officielle effectuée avec succès.",
+            'success',
+            4500
+        )
         await chargerEspaceArtiste()
     } catch (err) {
-        showToast(err.message || "Erreur lors de l'envoi de la livraison.", 'error')
+        showToast(err.message || "Erreur lors de l'opération.", 'error')
     } finally {
         isSendingLivraison.value = false
         uploadPercent.value = 0
@@ -421,58 +397,7 @@ onMounted(() => {
         </div>
 
         <template v-else>
-            <!-- 1. INDICATEUR DE DISPONIBILITÉ DÉDICACES -->
-            <section class="card" style="max-width: 1060px; width: 100%; margin: 0 auto 28px auto; padding: 26px 28px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;">
-                    <div style="display: flex; align-items: center; gap: 16px; flex: 1; min-width: 260px;">
-                        <div :class="dedicacesOuvertes ? 'icon icon-green' : 'icon icon-yellow'">
-                            <UiIcon name="waveform" :size="20" />
-                        </div>
-                        <div>
-                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                                <h3 style="color: var(--text-primary); font-size: 1.06rem; margin: 0;">Disponibilité de vos commandes :</h3>
-                                <span
-                                    class="dedicace-status-badge"
-                                    :class="dedicacesOuvertes ? 'is-open' : 'is-closed'"
-                                >
-                                    <span class="dedicace-dot"></span>
-                                    <span>{{ dedicacesOuvertes ? 'Dédicaces : Ouvertes' : 'Dédicaces : Fermées' }}</span>
-                                </span>
-                            </div>
-                            <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 5px 0 0 0;">
-                                Affiché sur votre carte dans l'Annuaire et sur vos pages de livraison.
-                            </p>
-                        </div>
-                    </div>
-
-                    <button
-                        type="button"
-                        @click="basculerDedicaces"
-                        class="btn"
-                        :class="dedicacesOuvertes ? 'btn-ghost' : 'btn-green'"
-                        :disabled="isSavingDedicaces"
-                    >
-                        <span>{{ dedicacesOuvertes ? 'Fermer les dédicaces' : 'Ouvrir les dédicaces' }}</span>
-                    </button>
-                </div>
-
-                <form @submit.prevent="enregistrerDisponibilite(false)" style="margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border-subtle); display: flex; gap: 12px; flex-wrap: wrap;">
-                    <input
-                        v-model="messageDedicaces"
-                        type="text"
-                        maxlength="180"
-                        placeholder="Précision libre (ex : Ouvert — 2 places cette semaine)"
-                        class="input-field green-focus"
-                        style="flex: 1; min-width: 240px;"
-                    >
-                    <button type="submit" class="btn btn-ghost" :disabled="isSavingDedicaces">
-                        <UiIcon name="check" :size="15" />
-                        <span>Enregistrer la note</span>
-                    </button>
-                </form>
-            </section>
-
-            <!-- CONFIRMATION DERNIÈRE LIVRAISON -->
+            <!-- CONFIRMATION DERNIÈRE CERTIFICATION / LIVRAISON -->
             <section
                 v-if="derniereLivraison"
                 class="card card-green"
@@ -483,7 +408,7 @@ onMounted(() => {
                         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px;">
                             <span class="status-pill pill-green">
                                 <UiIcon name="check" :size="13" />
-                                <span>Livraison envoyée</span>
+                                <span>{{ (derniereLivraison.destinataires_livres?.length || derniereLivraison.lien_livraison) ? 'Livraison envoyée' : 'Morceau certifié dans votre studio' }}</span>
                             </span>
                             <CertifiedStamp :artiste="derniereLivraison.artiste_certifie_pseudo" compact />
                         </div>
@@ -493,6 +418,9 @@ onMounted(() => {
                         <p v-if="derniereLivraison.destinataires_livres?.length" style="color: var(--text-secondary); font-size: 0.88rem; margin: 0;">
                             Rangé en mode <strong style="color: var(--text-primary);">Privé</strong> chez :
                             <strong style="color: var(--accent-lagoon);">{{ derniereLivraison.destinataires_livres.map(p => '@' + p).join(', ') }}</strong>
+                        </p>
+                        <p v-else-if="!derniereLivraison.lien_livraison" style="color: var(--text-secondary); font-size: 0.88rem; margin: 0;">
+                            Enregistré en mode <strong style="color: var(--text-primary);">Privé</strong> dans votre bibliothèque avec votre tampon officiel.
                         </p>
                     </div>
                     <button type="button" @click="derniereLivraison = null" class="btn-icon-plain" aria-label="Fermer">
@@ -558,10 +486,10 @@ onMounted(() => {
                                 class="btn"
                                 :class="modeSource === 'existant' ? 'btn-yellow' : 'btn-ghost'"
                                 style="flex: 1; padding: 10px 14px !important; font-size: 0.84rem !important;"
-                                :disabled="pistesCertifiees.length === 0"
+                                :disabled="pistesStudioSelectionnables.length === 0"
                             >
                                 <UiIcon name="folder" :size="15" />
-                                <span>Déjà certifié ({{ pistesCertifiees.length }})</span>
+                                <span>Depuis ma bibliothèque ({{ pistesStudioSelectionnables.length }})</span>
                             </button>
                         </div>
 
@@ -603,12 +531,12 @@ onMounted(() => {
 
                         <template v-else>
                             <p style="margin-bottom: 14px; font-size: 0.88rem;">
-                                Renvoyez en un clic un morceau déjà certifié par votre compte à de nouveaux destinataires.
+                                Sélectionnez un morceau de votre bibliothèque pour le certifier ou le livrer à de nouveaux destinataires.
                             </p>
                             <select v-model="fichierExistantId" class="custom-select" :disabled="isSendingLivraison">
-                                <option value="">Choisir un morceau certifié ({{ pistesCertifiees.length }})</option>
-                                <option v-for="p in pistesCertifiees" :key="p.fichier_id" :value="p.fichier_id">
-                                    {{ p.nom_fichier }} ({{ p.taille_mo }} Mo)
+                                <option value="">Choisir un morceau ({{ pistesStudioSelectionnables.length }})</option>
+                                <option v-for="p in pistesStudioSelectionnables" :key="p.fichier_id" :value="p.fichier_id">
+                                    {{ p.nom_fichier }} ({{ p.taille_mo }} Mo){{ p.est_certifiee ? ' — Certifié' : ' — À certifier' }}
                                 </option>
                             </select>
                         </template>
@@ -632,8 +560,11 @@ onMounted(() => {
                             <div class="icon icon-green">
                                 <UiIcon name="send" :size="19" />
                             </div>
-                            <h2>2. Destinataires (Livraison Privée)</h2>
+                            <h2>2. Destinataires (facultatif)</h2>
                         </div>
+                        <p style="font-size: 0.83rem; color: var(--text-secondary); margin: -6px 0 14px 0;">
+                            Laissez vide si vous souhaitez uniquement certifier le morceau dans votre studio sans l'envoyer.
+                        </p>
 
                         <!-- CERCLE PROCHE -->
                         <div class="cercle-box">
@@ -752,8 +683,14 @@ onMounted(() => {
                         style="width: 100%; margin-top: 22px;"
                         :disabled="isSendingLivraison"
                     >
-                        <UiIcon name="send" :size="16" />
-                        <span>{{ isSendingLivraison ? 'Certification et envoi en cours...' : 'Certifier et livrer en mode Privé' }}</span>
+                        <UiIcon :name="aDesDestinatairesOuLien ? 'send' : 'badge-check'" :size="16" />
+                        <span>
+                            {{
+                                isSendingLivraison
+                                    ? 'Traitement en cours...'
+                                    : (aDesDestinatairesOuLien ? 'Certifier et livrer en mode Privé' : 'Certifier uniquement (sans envoyer)')
+                            }}
+                        </span>
                     </button>
                 </div>
             </main>

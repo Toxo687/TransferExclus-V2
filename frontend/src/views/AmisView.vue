@@ -455,6 +455,106 @@ const envoyerCarteMusiqueDansConv = async () => {
 const ajoutBiblioEnCours = ref({})
 const ajoutesBiblio = ref({})
 
+// Catalogue partagé dans la conversation (même si la bibliothèque est privée)
+const showCatalogueModal = ref(false)
+const isLoadingCatalogue = ref(false)
+const cataloguePartage = ref(null)
+const rechercheCatalogueModal = ref('')
+const interetCatalogueEnCoursId = ref(null)
+
+const cataloguePistesFiltrees = computed(() => {
+    const pistes = cataloguePartage.value?.pistes || []
+    const q = rechercheCatalogueModal.value.trim().toLowerCase()
+    if (!q) return pistes
+    return pistes.filter(p =>
+        (p.nom_fichier || '').toLowerCase().includes(q) ||
+        (p.artiste_certifie_pseudo || '').toLowerCase().includes(q)
+    )
+})
+
+const partagerMonCatalogueDansTchat = async () => {
+    if (!amitieActiveId.value || isCreatingAction.value) return
+    const token = localStorage.getItem('token')
+    if (!token) return
+    isCreatingAction.value = true
+    showPlusMenu.value = false
+    try {
+        const res = await fetch(`/api/amis/${amitieActiveId.value}/action-catalogue`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || "Impossible de partager votre catalogue.", 'warning')
+            return
+        }
+        await ouvrirConversation(amitieActiveId.value, true)
+        await chargerListeAmis(true)
+        showToast("Votre catalogue a été partagé dans cette conversation.", 'success')
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        isCreatingAction.value = false
+    }
+}
+
+const ouvrirCataloguePartage = async (proprietaireId) => {
+    if (!amitieActiveId.value || !proprietaireId) return
+    const token = localStorage.getItem('token')
+    if (!token) return
+    showCatalogueModal.value = true
+    isLoadingCatalogue.value = true
+    cataloguePartage.value = null
+    rechercheCatalogueModal.value = ''
+    try {
+        const res = await fetch(`/api/amis/${amitieActiveId.value}/catalogue/${proprietaireId}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showCatalogueModal.value = false
+            showToast(data.detail || "Ce catalogue n'est plus accessible.", 'warning')
+            return
+        }
+        cataloguePartage.value = data
+    } catch (e) {
+        showCatalogueModal.value = false
+        showToast("Impossible de charger le catalogue.", 'error')
+    } finally {
+        isLoadingCatalogue.value = false
+    }
+}
+
+const signalerInteretCatalogue = async (piste) => {
+    if (!amitieActiveId.value || !piste || interetCatalogueEnCoursId.value) return
+    const token = localStorage.getItem('token')
+    if (!token) return
+    interetCatalogueEnCoursId.value = piste.fichier_id
+    try {
+        const res = await fetch(`/api/amis/${amitieActiveId.value}/interet-catalogue`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ piste_id: piste.fichier_id })
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) {
+            showToast(data.detail || "Action impossible.", 'error')
+            return
+        }
+        showCatalogueModal.value = false
+        await ouvrirConversation(amitieActiveId.value, true)
+        await chargerListeAmis(true)
+        showToast("Morceau indiqué dans la conversation.", 'success')
+    } catch (e) {
+        showToast("Erreur réseau.", 'error')
+    } finally {
+        interetCatalogueEnCoursId.value = null
+    }
+}
+
 const ajouterTransfertChatBiblio = async (carte) => {
     if (!carte || !carte.code) return
     const code = carte.code
@@ -488,6 +588,8 @@ const cliquerCarteInteractive = (carte) => {
         router.push(`/e/${carte.code}`)
     } else if (carte.type === 'transfert') {
         router.push(`/t/${carte.code}`)
+    } else if (carte.type === 'catalogue') {
+        ouvrirCataloguePartage(carte.proprietaire_id || carte.code)
     }
 }
 
@@ -657,6 +759,89 @@ onUnmounted(() => {
                             <span>{{ isSendingDemande ? 'Envoi...' : 'Envoyer la demande' }}</span>
                         </button>
                     </div>
+                </div>
+            </div>
+
+            <!-- MODALE CATALOGUE PARTAGÉ DANS LA CONVERSATION (PLUS RÉCENTS -> PLUS ANCIENS) -->
+            <div v-if="showCatalogueModal" class="modal-overlay" style="display: flex;" @click="showCatalogueModal = false">
+                <div class="card card-green catalog-chat-modal" @click.stop>
+                    <div class="catalog-modal-head">
+                        <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
+                            <span class="conv-avatar" style="width: 40px; height: 40px; font-size: 1rem;">
+                                {{ (cataloguePartage?.proprietaire_pseudo || 'C').slice(0, 1).toUpperCase() }}
+                            </span>
+                            <div style="min-width: 0;">
+                                <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
+                                    <h3 style="margin: 0; font-size: 1.08rem; color: var(--text-primary);">
+                                        Catalogue de {{ cataloguePartage?.proprietaire_pseudo || '...' }}
+                                    </h3>
+                                    <UiIcon v-if="cataloguePartage?.est_artiste" name="badge-check" :size="15" style="color: var(--accent-mango-ink);" />
+                                </div>
+                                <span style="font-size: 0.77rem; color: var(--text-secondary);">
+                                    <template v-if="cataloguePartage">
+                                        {{ cataloguePartage.total }} titre{{ cataloguePartage.total > 1 ? 's' : '' }} · Plus récents d'abord
+                                    </template>
+                                    <template v-else>Chargement...</template>
+                                </span>
+                            </div>
+                        </div>
+                        <button type="button" class="icon-mini-btn" @click="showCatalogueModal = false" aria-label="Fermer">
+                            <UiIcon name="x" :size="17" />
+                        </button>
+                    </div>
+
+                    <div v-if="isLoadingCatalogue" style="text-align: center; padding: 40px 16px; color: var(--text-muted); font-size: 0.88rem;">
+                        Chargement des morceaux...
+                    </div>
+
+                    <template v-else-if="cataloguePartage">
+                        <div v-if="cataloguePartage.pistes.length > 5" class="catalog-search-bar">
+                            <UiIcon name="search" :size="15" style="color: var(--text-muted); flex-shrink: 0;" />
+                            <input
+                                v-model="rechercheCatalogueModal"
+                                type="text"
+                                placeholder="Filtrer par titre..."
+                                class="catalog-search-input"
+                            >
+                            <button v-if="rechercheCatalogueModal" type="button" class="icon-mini-btn" @click="rechercheCatalogueModal = ''">
+                                <UiIcon name="x" :size="13" />
+                            </button>
+                        </div>
+
+                        <div v-if="cataloguePistesFiltrees.length === 0" style="text-align: center; padding: 34px 16px; color: var(--text-muted); font-size: 0.86rem;">
+                            Aucun morceau ne correspond à votre recherche.
+                        </div>
+
+                        <div v-else class="catalog-tracks-scroll">
+                            <div v-for="p in cataloguePistesFiltrees" :key="p.id" class="catalog-track-item">
+                                <div class="catalog-track-left">
+                                    <span class="catalog-track-dot">
+                                        <UiIcon name="music" :size="14" />
+                                    </span>
+                                    <div style="min-width: 0; flex: 1;">
+                                        <div class="catalog-track-title">{{ p.nom_fichier }}</div>
+                                        <div class="catalog-track-meta">
+                                            <span v-if="p.date_ajout" class="mono">{{ p.date_ajout }}</span>
+                                            <CertifiedStamp :artiste="p.artiste_certifie_pseudo" compact />
+                                            <span v-if="p.deja_possede" class="status-pill pill-muted" style="font-size: 0.67rem; padding: 2px 8px;">Déjà dans ma biblio</span>
+                                            <span v-else-if="p.verrouille_par_artiste" class="status-pill pill-gold" style="font-size: 0.67rem; padding: 2px 8px;">Écoute seule</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button
+                                    v-if="!cataloguePartage.est_moi && !p.deja_possede && !p.verrouille_par_artiste"
+                                    type="button"
+                                    class="catalog-interest-btn"
+                                    :disabled="interetCatalogueEnCoursId === p.fichier_id"
+                                    @click="signalerInteretCatalogue(p)"
+                                >
+                                    <UiIcon name="message-square" :size="13" />
+                                    <span>{{ interetCatalogueEnCoursId === p.fichier_id ? 'Envoi...' : "Ça m'intéresse" }}</span>
+                                </button>
+                            </div>
+                        </div>
+                    </template>
                 </div>
             </div>
 
@@ -1006,8 +1191,15 @@ onUnmounted(() => {
                                     v-if="msg.carte"
                                     class="interactive-code-card"
                                     :class="[
-                                        msg.carte.type === 'echange' ? 'card-type-room' : 'card-type-music',
-                                        { 'is-clickable': msg.carte.cliquable, 'is-finished': !msg.carte.cliquable || msg.carte.statut !== 'actif' && msg.carte.statut !== 'pret' }
+                                        msg.carte.type === 'echange'
+                                            ? 'card-type-room'
+                                            : (msg.carte.type === 'interet_piste'
+                                                ? 'card-type-interest'
+                                                : (msg.carte.type === 'catalogue' ? 'card-type-catalog' : 'card-type-music')),
+                                        {
+                                            'is-clickable': msg.carte.cliquable,
+                                            'is-finished': msg.carte.type !== 'interet_piste' && (!msg.carte.cliquable || (msg.carte.statut !== 'actif' && msg.carte.statut !== 'pret'))
+                                        }
                                     ]"
                                     @click="cliquerCarteInteractive(msg.carte)"
                                 >
@@ -1092,6 +1284,52 @@ onUnmounted(() => {
                                             </span>
                                         </div>
                                     </template>
+
+                                    <!-- Carte Intérêt pour un morceau de la bibliothèque publique -->
+                                    <template v-else-if="msg.carte.type === 'interet_piste'">
+                                        <div class="icc-head">
+                                            <span class="icc-icon icc-mango">
+                                                <UiIcon name="disc" :size="16" />
+                                            </span>
+                                            <div style="min-width: 0; flex: 1;">
+                                                <span class="icc-eyebrow">
+                                                    {{ msg.est_moi ? 'Musique qui vous intéresse' : 'Intéressé par votre musique' }}
+                                                </span>
+                                                <strong class="icc-title" style="white-space: normal; overflow-wrap: anywhere;">{{ msg.carte.titre }}</strong>
+                                            </div>
+                                        </div>
+
+                                        <div v-if="msg.carte.artiste_certifie" style="margin-top: 6px;">
+                                            <CertifiedStamp :artiste="msg.carte.artiste_certifie" compact />
+                                        </div>
+                                    </template>
+
+                                    <!-- Carte Catalogue partagé en conversation -->
+                                    <template v-else-if="msg.carte.type === 'catalogue'">
+                                        <div class="icc-head">
+                                            <span class="icc-icon icc-lagoon">
+                                                <UiIcon name="disc" :size="16" />
+                                            </span>
+                                            <div style="min-width: 0; flex: 1;">
+                                                <span class="icc-eyebrow">Catalogue partagé</span>
+                                                <strong class="icc-title">Bibliothèque de {{ msg.carte.proprietaire_pseudo }}</strong>
+                                            </div>
+                                        </div>
+
+                                        <div style="font-size: 0.76rem; color: var(--text-secondary); margin-top: 6px;">
+                                            {{ msg.carte.nb_pistes }} titre{{ msg.carte.nb_pistes > 1 ? 's' : '' }} · Plus récents d'abord
+                                        </div>
+
+                                        <div class="icc-footer">
+                                            <span v-if="msg.carte.cliquable" class="icc-cta icc-cta-lagoon">
+                                                <span>Consulter le catalogue</span>
+                                                <UiIcon name="arrow-right" :size="14" />
+                                            </span>
+                                            <span v-else class="icc-status-expired">
+                                                <span>Catalogue indisponible</span>
+                                            </span>
+                                        </div>
+                                    </template>
                                 </div>
 
                                 <!-- BULLE DE TEXTE -->
@@ -1158,6 +1396,16 @@ onUnmounted(() => {
                                         <div>
                                             <strong>Envoyer une musique par code</strong>
                                             <span>Choisir un son de ma bibliothèque (usage unique dispo)</span>
+                                        </div>
+                                    </button>
+
+                                    <button type="button" class="plus-action-item item-mango" @click="partagerMonCatalogueDansTchat" :disabled="isCreatingAction">
+                                        <span class="plus-act-icon icon-mango-bg">
+                                            <UiIcon name="disc" :size="17" />
+                                        </span>
+                                        <div>
+                                            <strong>Partager mon catalogue</strong>
+                                            <span>Affiche vos musiques dans cette discussion (même en privé)</span>
                                         </div>
                                     </button>
                                 </div>
@@ -1739,6 +1987,152 @@ onUnmounted(() => {
 .card-type-room {
     border: 1.5px solid var(--accent-coral-border);
     border-top: 4px solid var(--accent-coral);
+}
+
+.card-type-interest {
+    border: 1.5px solid var(--accent-mango-border);
+    border-top: 4px solid var(--accent-mango);
+    background: var(--accent-mango-soft);
+    cursor: default;
+}
+
+.card-type-catalog {
+    border: 1.5px solid var(--accent-lagoon-border);
+    border-top: 4px solid var(--accent-lagoon);
+}
+
+.icon-mango-bg {
+    background: var(--accent-mango-soft);
+    color: var(--accent-mango-ink);
+}
+
+.catalog-chat-modal {
+    max-width: 560px;
+    width: 100%;
+    max-height: 84dvh;
+    display: flex;
+    flex-direction: column;
+    padding: 22px 22px 18px 22px;
+}
+
+.catalog-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border-subtle);
+    margin-bottom: 14px;
+}
+
+.catalog-search-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--bg-deep);
+    border: 1px solid var(--border-subtle);
+    margin-bottom: 12px;
+}
+
+.catalog-search-input {
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 0.88rem;
+    flex: 1;
+    min-width: 0;
+    outline: none;
+}
+
+.catalog-tracks-scroll {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-right: 2px;
+}
+
+.catalog-track-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 13px;
+    border-radius: 13px;
+    background: var(--bg-deep);
+    border: 1px solid var(--border-subtle);
+    flex-wrap: wrap;
+}
+
+.catalog-track-left {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    flex: 1 1 220px;
+}
+
+.catalog-track-dot {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: var(--accent-lagoon);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.catalog-track-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+}
+
+.catalog-track-meta {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin-top: 3px;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+
+.catalog-interest-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-coral-border);
+    background: var(--accent-coral-soft);
+    color: var(--accent-coral-ink);
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.catalog-interest-btn:hover:not(:disabled) {
+    background: var(--accent-coral);
+    color: #FFFFFF;
+    border-color: var(--accent-coral);
+}
+
+.icc-mango {
+    background: var(--bg-surface);
+    color: var(--accent-mango-ink);
+    border: 1px solid var(--accent-mango-border);
 }
 
 .interactive-code-card.is-finished {

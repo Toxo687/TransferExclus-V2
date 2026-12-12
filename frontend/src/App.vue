@@ -1,7 +1,8 @@
 <script setup>
-import { watch } from 'vue'
+import { onMounted, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { usePlayerStore } from './stores/player'
+import { chargerConfigSite } from './utils/siteConfig'
 import GlobalNavBar from './components/GlobalNavBar.vue'
 import GlobalFooter from './components/GlobalFooter.vue'
 import MiniPlayerBar from './components/MiniPlayerBar.vue'
@@ -10,6 +11,10 @@ import ToastContainer from './components/ToastContainer.vue'
 
 const route = useRoute()
 const player = usePlayerStore()
+
+onMounted(() => {
+  chargerConfigSite()
+})
 
 // Mémorise tout code de parrainage `?ref=CODE` quel que soit le point d'entrée du visiteur
 watch(

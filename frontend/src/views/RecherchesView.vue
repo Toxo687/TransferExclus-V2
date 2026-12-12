@@ -7,6 +7,7 @@ import { obtenirJetonMedia } from '../utils/auth'
 import UiIcon from '../components/UiIcon.vue'
 import CertifiedStamp from '../components/CertifiedStamp.vue'
 import PremiumGateCard from '../components/PremiumGateCard.vue'
+import SearchableTrackPicker from '../components/SearchableTrackPicker.vue'
 
 const props = defineProps({
     embedded: {
@@ -41,6 +42,9 @@ const isPublishing = ref(false)
 // Modale Répondre à une recherche
 const annonceSelectionnee = ref(null)
 const etapeReponse = ref(1)
+const modeSourceReponse = ref('bibliotheque') // 'bibliotheque' | 'upload'
+const mesPistesBiblio = ref([])
+const pisteBiblioChoisieId = ref('')
 const fichierCandidat = ref(null)
 const isScanningAudio = ref(false)
 const scanPercent = ref(0)
@@ -219,10 +223,26 @@ const retirerRecherche = async (item) => {
     }
 }
 
+const chargerMesPistesBiblio = async () => {
+    if (!token) return
+    try {
+        const res = await fetch('/api/bibliotheque/mes-pistes', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        })
+        if (res.ok) {
+            const toutes = await res.json()
+            mesPistesBiblio.value = (toutes || []).filter(p => !(p.verrouille_par_artiste && !p.est_proprietaire_artiste))
+        }
+    } catch (e) {
+        // Silencieux
+    }
+}
+
 const ouvrirModaleRepondre = async (item) => {
     annonceSelectionnee.value = item
     etapeReponse.value = 1
     fichierCandidat.value = null
+    pisteBiblioChoisieId.value = ''
     erreurScanSonore.value = ''
     scanPercent.value = 0
     scanStatus.value = ''
@@ -232,6 +252,11 @@ const ouvrirModaleRepondre = async (item) => {
     recompenseChoisieId.value = ''
     filtreRecompense.value = ''
     pisteGagnee.value = null
+
+    if (mesPistesBiblio.value.length === 0) {
+        await chargerMesPistesBiblio()
+    }
+    modeSourceReponse.value = mesPistesBiblio.value.length > 0 ? 'bibliotheque' : 'upload'
 
     if (!item.verification_auto) {
         try {
@@ -265,26 +290,53 @@ const surChoixFichierCandidat = (event) => {
     fichierCandidat.value = f
 }
 
+const sourceReponsePrete = computed(() => {
+    if (modeSourceReponse.value === 'bibliotheque') {
+        return !!pisteBiblioChoisieId.value
+    }
+    return !!fichierCandidat.value
+})
+
 const lancerVerificationSonoreAuto = async () => {
-    if (!fichierCandidat.value || !annonceSelectionnee.value) return
+    if (!sourceReponsePrete.value || !annonceSelectionnee.value) return
 
     isScanningAudio.value = true
     erreurScanSonore.value = ''
     scanPercent.value = 0
-    scanStatus.value = "Envoi du fichier..."
+    scanStatus.value = modeSourceReponse.value === 'bibliotheque'
+        ? "Analyse sonore face à l'extrait TikTok..."
+        : "Envoi du fichier..."
 
     try {
-        const res = await uploadAudioCustomEndpoint({
-            url: `/api/quetes/${annonceSelectionnee.value.id}/verifier-audio`,
-            fichier: fichierCandidat.value,
-            token,
-            onProgress: ({ percent, loadedMB, totalMB, processing }) => {
-                scanPercent.value = percent
-                scanStatus.value = processing
-                    ? "Analyse spectrale face à l'extrait TikTok..."
-                    : `${percent}% (${loadedMB} / ${totalMB} Mo)`
+        let res = null
+        if (modeSourceReponse.value === 'bibliotheque') {
+            scanPercent.value = 60
+            const formData = new FormData()
+            formData.append('piste_id', String(pisteBiblioChoisieId.value))
+            const httpRes = await fetch(`/api/quetes/${annonceSelectionnee.value.id}/verifier-audio`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` },
+                body: formData
+            })
+            const data = await httpRes.json().catch(() => ({}))
+            if (!httpRes.ok) {
+                throw new Error(data.detail || "Le morceau ne correspond pas à la recherche.")
             }
-        })
+            scanPercent.value = 100
+            res = data
+        } else {
+            res = await uploadAudioCustomEndpoint({
+                url: `/api/quetes/${annonceSelectionnee.value.id}/verifier-audio`,
+                fichier: fichierCandidat.value,
+                token,
+                onProgress: ({ percent, loadedMB, totalMB, processing }) => {
+                    scanPercent.value = percent
+                    scanStatus.value = processing
+                        ? "Analyse sonore face à l'extrait TikTok..."
+                        : `${percent}% (${loadedMB} / ${totalMB} Mo)`
+                }
+            })
+        }
 
         propositionVerifieeId.value = res.proposition_id
         jetonValidationAuto.value = res.jeton_validation
@@ -341,8 +393,8 @@ const confirmerEchangeAutomatique = async () => {
 }
 
 const envoyerPropositionManuelle = async () => {
-    if (!fichierCandidat.value || !recompenseChoisieId.value || !annonceSelectionnee.value) {
-        showToast("Sélectionnez votre fichier audio ainsi que le morceau souhaité en retour.", 'warning')
+    if (!sourceReponsePrete.value || !recompenseChoisieId.value || !annonceSelectionnee.value) {
+        showToast("Sélectionnez votre morceau ainsi que le titre souhaité en retour.", 'warning')
         return
     }
 
@@ -351,18 +403,36 @@ const envoyerPropositionManuelle = async () => {
     scanPercent.value = 0
 
     try {
-        await uploadAudioCustomEndpoint({
-            url: `/api/quetes/${annonceSelectionnee.value.id}/proposer-manuel`,
-            fichier: fichierCandidat.value,
-            token,
-            extraFields: { piste_recompense_id: parseInt(recompenseChoisieId.value) },
-            onProgress: ({ percent, loadedMB, totalMB, processing }) => {
-                scanPercent.value = percent
-                scanStatus.value = processing
-                    ? "Génération de l'aperçu de 20s..."
-                    : `${percent}% (${loadedMB} / ${totalMB} Mo)`
+        if (modeSourceReponse.value === 'bibliotheque') {
+            scanPercent.value = 60
+            scanStatus.value = "Transmission de votre proposition..."
+            const formData = new FormData()
+            formData.append('piste_recompense_id', String(parseInt(recompenseChoisieId.value)))
+            formData.append('piste_id', String(pisteBiblioChoisieId.value))
+            const httpRes = await fetch(`/api/quetes/${annonceSelectionnee.value.id}/proposer-manuel`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` },
+                body: formData
+            })
+            const data = await httpRes.json().catch(() => ({}))
+            if (!httpRes.ok) {
+                throw new Error(data.detail || "Erreur lors de l'envoi.")
             }
-        })
+            scanPercent.value = 100
+        } else {
+            await uploadAudioCustomEndpoint({
+                url: `/api/quetes/${annonceSelectionnee.value.id}/proposer-manuel`,
+                fichier: fichierCandidat.value,
+                token,
+                extraFields: { piste_recompense_id: parseInt(recompenseChoisieId.value) },
+                onProgress: ({ percent, loadedMB, totalMB, processing }) => {
+                    scanPercent.value = percent
+                    scanStatus.value = processing
+                        ? "Génération de l'aperçu de 20s..."
+                        : `${percent}% (${loadedMB} / ${totalMB} Mo)`
+                }
+            })
+        }
 
         showToast("Proposition transmise au demandeur.", 'success', 4500)
         fermerModaleRepondre()
@@ -782,15 +852,56 @@ onMounted(() => {
                         <span>{{ erreurScanSonore }}</span>
                     </div>
 
-                    <input type="file" id="upload-repondre-recherche" accept=".mp3,.wav,.flac" style="display: none;" @change="surChoixFichierCandidat" :disabled="isScanningAudio">
-                    <label for="upload-repondre-recherche" class="upload-area" style="display: block; margin-top: 0; margin-bottom: 20px;">
-                        <div class="upload-icon-circle">
-                            <UiIcon :name="fichierCandidat ? 'music' : 'upload'" :size="22" />
+                    <!-- CHOIX DE LA SOURCE : BIBLIOTHÈQUE OU FICHIER LOCAL -->
+                    <div style="display: flex; gap: 8px; margin-bottom: 16px;">
+                        <button
+                            type="button"
+                            class="btn"
+                            :class="modeSourceReponse === 'bibliotheque' ? 'btn-green' : 'btn-ghost'"
+                            style="flex: 1; padding: 9px 12px !important; font-size: 0.83rem !important;"
+                            :disabled="isScanningAudio"
+                            @click="modeSourceReponse = 'bibliotheque'; erreurScanSonore = ''"
+                        >
+                            <UiIcon name="disc" :size="15" />
+                            <span>Depuis ma bibliothèque ({{ mesPistesBiblio.length }})</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="btn"
+                            :class="modeSourceReponse === 'upload' ? 'btn-green' : 'btn-ghost'"
+                            style="flex: 1; padding: 9px 12px !important; font-size: 0.83rem !important;"
+                            :disabled="isScanningAudio"
+                            @click="modeSourceReponse = 'upload'; erreurScanSonore = ''"
+                        >
+                            <UiIcon name="upload" :size="15" />
+                            <span>Importer un fichier</span>
+                        </button>
+                    </div>
+
+                    <div v-if="modeSourceReponse === 'bibliotheque'" style="margin-bottom: 20px;">
+                        <SearchableTrackPicker
+                            v-if="mesPistesBiblio.length > 0"
+                            v-model="pisteBiblioChoisieId"
+                            :tracks="mesPistesBiblio"
+                            placeholder="Rechercher un titre dans votre bibliothèque..."
+                            :disabled="isScanningAudio"
+                        />
+                        <div v-else style="background: var(--bg-deep); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 14px; font-size: 0.84rem; color: var(--text-secondary); text-align: center;">
+                            Aucune piste disponible dans votre bibliothèque. Passez sur « Importer un fichier ».
                         </div>
-                        <p v-if="fichierCandidat" style="color: var(--accent-lagoon); word-break: break-word;">{{ fichierCandidat.name }}</p>
-                        <p v-else>Sélectionnez votre fichier audio</p>
-                        <span>MP3, WAV, FLAC • Max {{ MAX_UPLOAD_MB }} Mo</span>
-                    </label>
+                    </div>
+
+                    <template v-else>
+                        <input type="file" id="upload-repondre-recherche" accept=".mp3,.wav,.flac" style="display: none;" @change="surChoixFichierCandidat" :disabled="isScanningAudio">
+                        <label for="upload-repondre-recherche" class="upload-area" style="display: block; margin-top: 0; margin-bottom: 20px;">
+                            <div class="upload-icon-circle">
+                                <UiIcon :name="fichierCandidat ? 'music' : 'upload'" :size="22" />
+                            </div>
+                            <p v-if="fichierCandidat" style="color: var(--accent-lagoon); word-break: break-word;">{{ fichierCandidat.name }}</p>
+                            <p v-else>Sélectionnez votre fichier audio</p>
+                            <span>MP3, WAV, FLAC • Max {{ MAX_UPLOAD_MB }} Mo</span>
+                        </label>
+                    </template>
 
                     <div v-if="!annonceSelectionnee.verification_auto" style="margin-bottom: 20px;">
                         <label class="field-label">
@@ -824,10 +935,10 @@ onMounted(() => {
                         @click="lancerVerificationSonoreAuto"
                         class="btn btn-green"
                         style="width: 100%;"
-                        :disabled="isScanningAudio || !fichierCandidat"
+                        :disabled="isScanningAudio || !sourceReponsePrete"
                     >
                         <UiIcon name="shield" :size="17" />
-                        <span>{{ isScanningAudio ? 'Analyse sonore en cours...' : 'Vérifier mon fichier et choisir un titre' }}</span>
+                        <span>{{ isScanningAudio ? 'Analyse sonore en cours...' : 'Vérifier mon morceau et choisir un titre' }}</span>
                     </button>
 
                     <button
@@ -836,7 +947,7 @@ onMounted(() => {
                         @click="envoyerPropositionManuelle"
                         class="btn btn-yellow"
                         style="width: 100%;"
-                        :disabled="isScanningAudio || !fichierCandidat || !recompenseChoisieId"
+                        :disabled="isScanningAudio || !sourceReponsePrete || !recompenseChoisieId"
                     >
                         <UiIcon name="upload" :size="17" />
                         <span>{{ isScanningAudio ? 'Envoi en cours...' : 'Transmettre ma proposition' }}</span>

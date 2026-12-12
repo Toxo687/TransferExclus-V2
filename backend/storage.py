@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import urllib.parse
 import uuid
 from typing import Optional, Tuple
 
@@ -146,7 +147,14 @@ def verifier_signature_binaire_audio(chemin_fichier: str, ext: str):
 
 def nettoyer_nom_premier_upload(nom_brut: str, retirer_prefixes_anciens: bool = False) -> str:
     base = os.path.basename((nom_brut or "piste.mp3").strip())
+    if re.search(r"%[0-9A-Fa-f]{2}", base):
+        try:
+            base = urllib.parse.unquote(base)
+        except Exception:
+            pass
     base = re.sub(r'[\r\n\x00-\x1f\x7f"]', "", base)
+    base = base.replace("\ufffd20", " ").replace("\ufffd", " ")
+    base = re.sub(r"\s{2,}", " ", base).strip()
     if retirer_prefixes_anciens:
         base = re.sub(r"^EXCLU_", "", base)
         base = re.sub(r"^\[AUDIT_ADMIN\]_", "", base)
@@ -377,13 +385,8 @@ def enregistrer_dans_coffre_fort_sha256(
     taille_octets: int,
     uploadeur_id: int,
 ) -> Tuple[models.FichierAudio, bool]:
-    uploadeur = (
-        db.query(models.Utilisateur)
-        .filter(models.Utilisateur.id == uploadeur_id)
-        .first()
-    )
-    id_certification = uploadeur.id if (uploadeur and uploadeur.est_artiste) else None
-
+    # La certification Artiste ne se fait JAMAIS automatiquement à l'upload :
+    # elle est strictement déclenchée depuis le Studio Artiste uniquement.
     existant = (
         db.query(models.FichierAudio)
         .filter(models.FichierAudio.hash_sha256 == sha256_hex)
@@ -396,15 +399,6 @@ def enregistrer_dans_coffre_fort_sha256(
                 os.remove(chemin_temp)
             except Exception:
                 pass
-        # Sécurité : un artiste ne s'approprie pas automatiquement la certification d'un fichier
-        # déjà uploadé auparavant par un autre DJ (uniquement s'il en est le premier uploadeur).
-        if (
-            id_certification
-            and existant.artiste_certifie_id is None
-            and existant.premier_uploadeur_id == uploadeur_id
-        ):
-            existant.artiste_certifie_id = id_certification
-            db.flush()
         obtenir_ou_creer_extrait_20s(existant)
         return existant, True
 
@@ -442,8 +436,6 @@ def enregistrer_dans_coffre_fort_sha256(
         existant.chemin_disque = chemin_definitif
         existant.chemin_extrait_20s = chemin_preview
         existant.taille_octets = taille_octets
-        if id_certification and existant.artiste_certifie_id is None:
-            existant.artiste_certifie_id = id_certification
         db.flush()
         return existant, False
 
@@ -454,7 +446,7 @@ def enregistrer_dans_coffre_fort_sha256(
         chemin_extrait_20s=chemin_preview,
         taille_octets=taille_octets,
         premier_uploadeur_id=uploadeur_id,
-        artiste_certifie_id=id_certification,
+        artiste_certifie_id=None,
     )
     db.add(nouveau_fichier)
     db.flush()

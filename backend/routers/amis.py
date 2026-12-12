@@ -274,6 +274,51 @@ def resoudre_carte_interactive_live(
             "cliquable": cliquable,
         }
 
+    if carte_type == "interet_piste":
+        fich = None
+        if str(carte_code).isdigit():
+            fich = (
+                db.query(models.FichierAudio)
+                .filter(models.FichierAudio.id == int(carte_code))
+                .first()
+            )
+        return {
+            "type": "interet_piste",
+            "code": str(carte_code),
+            "titre": fich.nom_original if fich else "Morceau de votre bibliothèque",
+            "artiste_certifie": storage.obtenir_pseudo_artiste_certifie(db, fich) if fich else None,
+            "statut": "actif",
+            "cliquable": False,
+        }
+
+    if carte_type == "catalogue":
+        proprio = None
+        if str(carte_code).isdigit():
+            proprio = (
+                db.query(models.Utilisateur)
+                .filter(
+                    models.Utilisateur.id == int(carte_code),
+                    models.Utilisateur.en_quarantaine == False,
+                )
+                .first()
+            )
+        nb_pistes = 0
+        if proprio:
+            nb_pistes = (
+                db.query(models.EntreeBibliotheque)
+                .filter(models.EntreeBibliotheque.utilisateur_id == proprio.id)
+                .count()
+            )
+        return {
+            "type": "catalogue",
+            "code": str(proprio.id) if proprio else str(carte_code),
+            "proprietaire_id": proprio.id if proprio else None,
+            "proprietaire_pseudo": proprio.pseudo if proprio else "Membre",
+            "nb_pistes": nb_pistes,
+            "statut": "actif" if (proprio and nb_pistes > 0) else "expire",
+            "cliquable": bool(proprio and nb_pistes > 0),
+        }
+
     return None
 
 
@@ -439,6 +484,12 @@ def lister_mes_amis_et_demandes(
                 apercu_texte = dernier_msg.contenu or "Musique partagée par carte"
             elif dernier_msg.carte_type == "echange":
                 apercu_texte = dernier_msg.contenu or "Salle d'échange prête"
+            elif dernier_msg.carte_type == "interet_piste":
+                carte_info = resoudre_carte_interactive_live(db, "interet_piste", dernier_msg.carte_code)
+                titre_int = carte_info.get("titre") if carte_info else "un morceau"
+                apercu_texte = dernier_msg.contenu or f"Intéressé par : {titre_int}"
+            elif dernier_msg.carte_type == "catalogue":
+                apercu_texte = dernier_msg.contenu or "Catalogue partagé"
             else:
                 apercu_texte = dernier_msg.contenu or ""
 
@@ -869,9 +920,13 @@ def obtenir_conversation_ami(
         .all()
     )
 
-    # Calcul de la règle du « premier message unique » si la demande est encore en attente
+    # Calcul de la règle du « premier message unique » si la demande est encore en attente.
+    # Une carte `interet_piste` sans texte ne consomme pas le message d'introduction unique.
     nb_envoyes_par_moi = sum(
-        1 for m in messages_rows if m.expediteur_id == utilisateur_actuel.id
+        1
+        for m in messages_rows
+        if m.expediteur_id == utilisateur_actuel.id
+        and (m.carte_type != "interet_piste" or bool((m.contenu or "").strip()))
     )
     if amitie.statut == "acceptee":
         peut_ecrire = True
@@ -955,6 +1010,9 @@ def envoyer_message_ami(
             .filter(
                 models.MessageAmi.amitie_id == amitie.id,
                 models.MessageAmi.expediteur_id == utilisateur_actuel.id,
+                (models.MessageAmi.carte_type != "interet_piste")
+                | (models.MessageAmi.carte_type.is_(None))
+                | (models.MessageAmi.contenu.isnot(None)),
             )
             .count()
         )
@@ -1001,6 +1059,140 @@ def envoyer_message_ami(
     db.commit()
     db.refresh(nouveau_msg)
     return formater_message_ami(db, nouveau_msg, utilisateur_actuel.id)
+
+
+@router.post("/api/amis/interet-piste")
+def exprimer_interet_piste_annuaire(
+    request: Request,
+    donnees: schemas.InteretPisteAmiRequest,
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    """
+    Depuis l'Explorer/Annuaire (« Cette musique m'intéresse ») :
+    - Ouvre ou crée une demande de contact/message avec le propriétaire du morceau.
+    - Insère dans la conversation une carte dédiée indiquant quel morceau est souhaité,
+      tout en laissant à l'utilisateur la possibilité d'envoyer son unique message d'introduction
+      s'ils ne sont pas encore amis.
+    """
+    verifier_non_invite(utilisateur_actuel)
+    core.verifier_limite_requetes(
+        f"ami_interet:{utilisateur_actuel.id}",
+        max_essais=25,
+        fenetre_secondes=600,
+        message_erreur="Trop de demandes envoyées récemment. Patientez quelques minutes.",
+    )
+
+    if donnees.cible_utilisateur_id == utilisateur_actuel.id:
+        raise HTTPException(status_code=400, detail="Ce morceau appartient déjà à votre bibliothèque.")
+
+    cible = (
+        db.query(models.Utilisateur)
+        .filter(
+            models.Utilisateur.id == donnees.cible_utilisateur_id,
+            models.Utilisateur.est_invite == False,
+            models.Utilisateur.en_quarantaine == False,
+        )
+        .first()
+    )
+    if not cible or not cible.bibliotheque_publique:
+        raise HTTPException(status_code=404, detail="Ce catalogue n'est plus accessible.")
+
+    if obtenir_blocage_entre(db, utilisateur_actuel.id, cible.id):
+        raise HTTPException(status_code=403, detail="Impossible de contacter ce membre.")
+
+    entree_cible = (
+        db.query(models.EntreeBibliotheque)
+        .filter(
+            models.EntreeBibliotheque.utilisateur_id == cible.id,
+            models.EntreeBibliotheque.fichier_id == donnees.fichier_id,
+            models.EntreeBibliotheque.est_public == True,
+        )
+        .first()
+    )
+    fich = (
+        db.query(models.FichierAudio)
+        .filter(models.FichierAudio.id == donnees.fichier_id)
+        .first()
+    )
+    if not entree_cible or not fich:
+        raise HTTPException(status_code=404, detail="Ce morceau n'est plus visible dans ce catalogue.")
+
+    amitie = obtenir_amitie_entre(db, utilisateur_actuel.id, cible.id)
+    nouvelle_demande = False
+    if not amitie:
+        amitie = models.Amitie(
+            demandeur_id=utilisateur_actuel.id,
+            destinataire_id=cible.id,
+            statut="en_attente",
+        )
+        db.add(amitie)
+        db.flush()
+        nouvelle_demande = True
+
+    # Évite de poster 2 fois de suite exactement la même boîte pour le même morceau
+    dernier_msg = (
+        db.query(models.MessageAmi)
+        .filter(models.MessageAmi.amitie_id == amitie.id)
+        .order_by(models.MessageAmi.id.desc())
+        .first()
+    )
+    deja_meme_interet = bool(
+        dernier_msg
+        and dernier_msg.expediteur_id == utilisateur_actuel.id
+        and dernier_msg.carte_type == "interet_piste"
+        and dernier_msg.carte_code == str(fich.id)
+    )
+
+    if not deja_meme_interet:
+        # Si l'autre nous avait envoyé une demande en attente, on l'accepte automatiquement pour pouvoir lui répondre
+        if amitie.statut == "en_attente" and amitie.destinataire_id == utilisateur_actuel.id:
+            amitie.statut = "acceptee"
+            amitie.date_acceptation = datetime.now(timezone.utc)
+
+        msg_interet = models.MessageAmi(
+            amitie_id=amitie.id,
+            expediteur_id=utilisateur_actuel.id,
+            destinataire_id=cible.id,
+            contenu=None,
+            est_message_accroche=False,
+            carte_type="interet_piste",
+            carte_code=str(fich.id),
+        )
+        db.add(msg_interet)
+
+        core.creer_notification(
+            db=db,
+            utilisateur_id=cible.id,
+            titre=f"{utilisateur_actuel.pseudo} s'intéresse à un de vos sons",
+            message=f"{utilisateur_actuel.pseudo} est intéressé par « {fich.nom_original} » dans votre bibliothèque publique.",
+            lien=f"/amis?conv={amitie.id}",
+        )
+        core.enregistrer_log(
+            db=db,
+            categorie="messagerie_amis",
+            action="interet_piste_envoye",
+            request=request,
+            utilisateur=utilisateur_actuel,
+            cible=cible,
+            ressource_type="amitie",
+            ressource_id=str(amitie.id),
+            contenu=fich.nom_original,
+            metadonnees={"fichier_id": fich.id, "nouvelle_demande": nouvelle_demande},
+        )
+
+    db.commit()
+    return {
+        "statut": "succès",
+        "amitie_id": amitie.id,
+        "statut_amitie": amitie.statut,
+        "nom_fichier": fich.nom_original,
+        "message": (
+            f"Demande envoyée à {cible.pseudo} pour « {fich.nom_original} »."
+            if amitie.statut != "acceptee"
+            else f"Demande d'intérêt envoyée dans votre conversation avec {cible.pseudo}."
+        ),
+    }
 
 
 @router.post("/api/amis/{amitie_id}/action-salle")
@@ -1183,8 +1375,6 @@ def creer_et_envoyer_transfert_dans_tchat(
     db.add(nouveau_transfert)
 
     if utilisateur_actuel.est_artiste and not utilisateur_actuel.est_admin:
-        if fichier_audio.artiste_certifie_id is None:
-            fichier_audio.artiste_certifie_id = utilisateur_actuel.id
         if fichier_audio.artiste_certifie_id == utilisateur_actuel.id:
             fichier_audio.nb_livraisons_initiales = (
                 fichier_audio.nb_livraisons_initiales or 0
@@ -1219,4 +1409,279 @@ def creer_et_envoyer_transfert_dans_tchat(
     return {
         "code": code_unique,
         "message": formater_message_ami(db, msg_carte, utilisateur_actuel.id),
+    }
+
+
+@router.post("/api/amis/{amitie_id}/action-catalogue")
+def partager_catalogue_dans_tchat(
+    amitie_id: int,
+    request: Request,
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    """
+    Bouton '+' -> Action 3 : Partager son catalogue directement dans la conversation,
+    même si la bibliothèque est en mode Privé.
+    """
+    verifier_non_invite(utilisateur_actuel)
+    amitie = (
+        db.query(models.Amitie)
+        .filter(
+            models.Amitie.id == amitie_id,
+            models.Amitie.statut == "acceptee",
+            (models.Amitie.demandeur_id == utilisateur_actuel.id)
+            | (models.Amitie.destinataire_id == utilisateur_actuel.id),
+        )
+        .first()
+    )
+    if not amitie:
+        raise HTTPException(
+            status_code=403,
+            detail="Cette action est disponible uniquement avec un ami accepté.",
+        )
+
+    autre_id = (
+        amitie.destinataire_id
+        if amitie.demandeur_id == utilisateur_actuel.id
+        else amitie.demandeur_id
+    )
+    if obtenir_blocage_entre(db, utilisateur_actuel.id, autre_id):
+        raise HTTPException(status_code=403, detail="Ce contact n'est plus disponible.")
+
+    nb_pistes = (
+        db.query(models.EntreeBibliotheque)
+        .filter(models.EntreeBibliotheque.utilisateur_id == utilisateur_actuel.id)
+        .count()
+    )
+    if nb_pistes == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Votre bibliothèque est vide : importez d'abord au moins un morceau.",
+        )
+
+    msg_carte = models.MessageAmi(
+        amitie_id=amitie.id,
+        expediteur_id=utilisateur_actuel.id,
+        destinataire_id=autre_id,
+        contenu=None,
+        est_message_accroche=False,
+        carte_type="catalogue",
+        carte_code=str(utilisateur_actuel.id),
+    )
+    db.add(msg_carte)
+    autre_user = db.query(models.Utilisateur).filter(models.Utilisateur.id == autre_id).first()
+    core.enregistrer_log(
+        db=db,
+        categorie="messagerie_amis",
+        action="catalogue_partage_dans_tchat",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        cible=autre_user,
+        ressource_type="amitie",
+        ressource_id=str(amitie.id),
+        contenu=f"Catalogue ({nb_pistes} pistes)",
+    )
+    db.commit()
+    db.refresh(msg_carte)
+
+    return {
+        "statut": "succès",
+        "nb_pistes": nb_pistes,
+        "message": formater_message_ami(db, msg_carte, utilisateur_actuel.id),
+    }
+
+
+@router.get("/api/amis/{amitie_id}/catalogue/{proprietaire_id}")
+def consulter_catalogue_partage_en_conversation(
+    amitie_id: int,
+    proprietaire_id: int,
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    """
+    Permet à un ami de consulter la bibliothèque partagée explicitement dans cette conversation
+    (même si le catalogue est en mode Privé), triée de la musique la plus récente à la plus ancienne.
+    """
+    verifier_non_invite(utilisateur_actuel)
+    amitie = (
+        db.query(models.Amitie)
+        .filter(
+            models.Amitie.id == amitie_id,
+            models.Amitie.statut == "acceptee",
+            (models.Amitie.demandeur_id == utilisateur_actuel.id)
+            | (models.Amitie.destinataire_id == utilisateur_actuel.id),
+        )
+        .first()
+    )
+    if not amitie:
+        raise HTTPException(status_code=403, detail="Conversation introuvable ou non autorisée.")
+
+    if proprietaire_id not in (amitie.demandeur_id, amitie.destinataire_id):
+        raise HTTPException(status_code=403, detail="Accès refusé.")
+
+    autre_id = (
+        amitie.destinataire_id
+        if amitie.demandeur_id == utilisateur_actuel.id
+        else amitie.demandeur_id
+    )
+    if obtenir_blocage_entre(db, utilisateur_actuel.id, autre_id):
+        raise HTTPException(status_code=403, detail="Ce contact n'est plus disponible.")
+
+    if proprietaire_id != utilisateur_actuel.id:
+        partage_valide = (
+            db.query(models.MessageAmi)
+            .filter(
+                models.MessageAmi.amitie_id == amitie.id,
+                models.MessageAmi.expediteur_id == proprietaire_id,
+                models.MessageAmi.carte_type == "catalogue",
+            )
+            .first()
+        )
+        if not partage_valide:
+            raise HTTPException(
+                status_code=403,
+                detail="Ce catalogue n'est plus partagé dans cette conversation.",
+            )
+
+    proprio = (
+        db.query(models.Utilisateur)
+        .filter(models.Utilisateur.id == proprietaire_id, models.Utilisateur.en_quarantaine == False)
+        .first()
+    )
+    if not proprio:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
+
+    mes_fichiers_ids = {
+        r.fichier_id
+        for r in db.query(models.EntreeBibliotheque)
+        .filter(models.EntreeBibliotheque.utilisateur_id == utilisateur_actuel.id)
+        .all()
+    }
+
+    entrees = (
+        db.query(models.EntreeBibliotheque)
+        .filter(models.EntreeBibliotheque.utilisateur_id == proprietaire_id)
+        .order_by(models.EntreeBibliotheque.date_ajout.desc(), models.EntreeBibliotheque.id.desc())
+        .all()
+    )
+
+    cache_artistes = {}
+    pistes_formatees = []
+    for ent in entrees:
+        fich = (
+            db.query(models.FichierAudio)
+            .filter(models.FichierAudio.id == ent.fichier_id)
+            .first()
+        )
+        if not fich:
+            continue
+        pistes_formatees.append(
+            {
+                "id": ent.id,
+                "fichier_id": fich.id,
+                "nom_fichier": ent.nom_affiche or fich.nom_original,
+                "artiste_certifie_pseudo": storage.obtenir_pseudo_artiste_certifie(
+                    db, fich, cache_artistes
+                ),
+                "verrouille_par_artiste": core.est_verrouille_pour_utilisateur(fich, proprio),
+                "deja_possede": (fich.id in mes_fichiers_ids) and (proprietaire_id != utilisateur_actuel.id),
+                "date_ajout": ent.date_ajout.strftime("%d/%m/%Y") if ent.date_ajout else "",
+            }
+        )
+
+    return {
+        "proprietaire_id": proprio.id,
+        "proprietaire_pseudo": proprio.pseudo,
+        "est_artiste": bool(proprio.est_artiste),
+        "est_moi": proprietaire_id == utilisateur_actuel.id,
+        "total": len(pistes_formatees),
+        "pistes": pistes_formatees,
+    }
+
+
+@router.post("/api/amis/{amitie_id}/interet-catalogue")
+def exprimer_interet_depuis_catalogue_conversation(
+    amitie_id: int,
+    request: Request,
+    donnees: schemas.ChoixPiste,
+    utilisateur_actuel: models.Utilisateur = Depends(core.get_utilisateur_actuel),
+    db: Session = Depends(get_db),
+):
+    """
+    Permet à l'ami qui consulte un catalogue partagé en conversation de cliquer
+    « Cette musique m'intéresse » pour poster immédiatement l'encart du morceau dans le tchat.
+    """
+    verifier_non_invite(utilisateur_actuel)
+    amitie = (
+        db.query(models.Amitie)
+        .filter(
+            models.Amitie.id == amitie_id,
+            models.Amitie.statut == "acceptee",
+            (models.Amitie.demandeur_id == utilisateur_actuel.id)
+            | (models.Amitie.destinataire_id == utilisateur_actuel.id),
+        )
+        .first()
+    )
+    if not amitie:
+        raise HTTPException(status_code=403, detail="Conversation introuvable ou non autorisée.")
+
+    autre_id = (
+        amitie.destinataire_id
+        if amitie.demandeur_id == utilisateur_actuel.id
+        else amitie.demandeur_id
+    )
+    if obtenir_blocage_entre(db, utilisateur_actuel.id, autre_id):
+        raise HTTPException(status_code=403, detail="Ce contact n'est plus disponible.")
+
+    partage_valide = (
+        db.query(models.MessageAmi)
+        .filter(
+            models.MessageAmi.amitie_id == amitie.id,
+            models.MessageAmi.expediteur_id == autre_id,
+            models.MessageAmi.carte_type == "catalogue",
+        )
+        .first()
+    )
+    if not partage_valide:
+        raise HTTPException(status_code=403, detail="Aucun catalogue partagé actif dans cette conversation.")
+
+    entree_ami = (
+        db.query(models.EntreeBibliotheque)
+        .filter(
+            models.EntreeBibliotheque.utilisateur_id == autre_id,
+            models.EntreeBibliotheque.fichier_id == donnees.piste_id,
+        )
+        .first()
+    )
+    fich = db.query(models.FichierAudio).filter(models.FichierAudio.id == donnees.piste_id).first()
+    if not entree_ami or not fich:
+        raise HTTPException(status_code=404, detail="Ce morceau n'est plus disponible.")
+
+    msg_interet = models.MessageAmi(
+        amitie_id=amitie.id,
+        expediteur_id=utilisateur_actuel.id,
+        destinataire_id=autre_id,
+        contenu=None,
+        est_message_accroche=False,
+        carte_type="interet_piste",
+        carte_code=str(fich.id),
+    )
+    db.add(msg_interet)
+    autre_user = db.query(models.Utilisateur).filter(models.Utilisateur.id == autre_id).first()
+    core.enregistrer_log(
+        db=db,
+        categorie="messagerie_amis",
+        action="interet_piste_depuis_catalogue_tchat",
+        request=request,
+        utilisateur=utilisateur_actuel,
+        cible=autre_user,
+        ressource_type="amitie",
+        ressource_id=str(amitie.id),
+        contenu=fich.nom_original,
+    )
+    db.commit()
+    db.refresh(msg_interet)
+    return {
+        "statut": "succès",
+        "message": formater_message_ami(db, msg_interet, utilisateur_actuel.id),
     }

@@ -403,3 +403,14 @@ class AuditLog(Base):
     ressource_id = Column(String(80), nullable=True)
     contenu = Column(Text, nullable=True)
     metadonnees = Column(Text, nullable=True)
+
+
+class ParametreSite(Base):
+    """
+    Paramètres globaux persistants de la plateforme (ex: activation/désactivation du mode Premium).
+    """
+    __tablename__ = "parametres_site"
+
+    cle = Column(String(80), primary_key=True)
+    valeur = Column(String(255), nullable=False)
+    date_maj = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

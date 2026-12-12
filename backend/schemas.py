@@ -56,6 +56,7 @@ class LivrerDepuisCoffreArtisteRequest(BaseModel):
     creer_lien_externe: bool = False
     nom_destinataire_lien: Optional[str] = None
     lien_usage_unique: bool = True
+    autoriser_depot_seul: bool = False
     verrouiller_ecoute_seule: bool = False
 
 
@@ -213,6 +214,16 @@ class ActionTransfertAmiRequest(BaseModel):
     piste_id: int
     usage_unique: bool = False
     texte: Optional[str] = None
+
+
+class InteretPisteAmiRequest(BaseModel):
+    cible_utilisateur_id: int
+    fichier_id: int
+    message_accroche: Optional[str] = None
+
+
+class ConfigPremiumRequest(BaseModel):
+    actif: bool
 
 
 class DossierCreateUpdate(BaseModel):
