@@ -12,9 +12,15 @@
 {$DOMAIN} {
 	encode zstd gzip
 
-	# Taille max d'une requête (MAX_REQUEST_MB, à garder un peu au-dessus de MAX_UPLOAD_MB)
-	request_body {
+	# Envoi de fichiers audio : MAX_REQUEST_MB (à garder un peu au-dessus de MAX_UPLOAD_MB)
+	@envoi path /api/bibliotheque/upload /api/artiste/livrer-upload /api/quetes/*/verifier-audio /api/quetes/*/proposer-manuel
+	request_body @envoi {
 		max_size {$MAX_REQUEST_MB}MB
+	}
+	# Tout le reste (JSON) : 512 Ko maximum
+	@autres not path /api/bibliotheque/upload /api/artiste/livrer-upload /api/quetes/*/verifier-audio /api/quetes/*/proposer-manuel
+	request_body @autres {
+		max_size 512KB
 	}
 
 	reverse_proxy api:8000 {

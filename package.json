@@ -12,6 +12,7 @@
     "build": "npm --prefix frontend run build",
     "lint": "node scripts/check.mjs lint",
     "test": "node scripts/check.mjs test",
+    "audit": "node scripts/check.mjs audit",
     "check": "node scripts/check.mjs all"
   },
   "engines": {

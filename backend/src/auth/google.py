@@ -29,7 +29,7 @@ def verifier_id_token_google(credential: str) -> Dict[str, str]:
     url_verif = f"https://oauth2.googleapis.com/tokeninfo?id_token={urllib.parse.quote(token_brut, safe='')}"
     try:
         req = urllib.request.Request(url_verif, headers={"Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urllib.request.urlopen(req, timeout=10) as resp:  # nosec B310 - URL https fixe (oauth2.googleapis.com)
             payload = json.loads(resp.read().decode("utf-8"))
     except Exception:
         raise HTTPException(

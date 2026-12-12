@@ -71,3 +71,48 @@ def test_proxy_cidr(monkeypatch):
 def test_seul_mysql_est_accepte():
     with pytest.raises(ValueError):
         Settings(DATABASE_URL="sqlite:///trackdeck.db")
+
+
+# --- Durcissement : limites globales, corps volumineux, codes publics, jetons malformés
+
+
+def test_ecoute_publique_code_inconnu_est_limitee(client):
+    codes = [client.get("/api/transferts/ZZZZZZZZ/ecouter").status_code for _ in range(25)]
+    assert codes[0] == 404 and 429 in codes
+    codes = [client.get("/api/livraisons/ZZZZZZZZ/ecouter").status_code for _ in range(25)]
+    assert 429 in codes
+
+
+def test_limite_globale_par_ip(client, monkeypatch):
+    from src.config import settings
+
+    monkeypatch.setattr(settings, "API_RATE_LIMIT_LECTURE_PAR_MIN", 3)
+    codes = [client.get("/api/config-publique").status_code for _ in range(5)]
+    assert codes[:3] == [200, 200, 200] and codes[-1] == 429
+    assert client.get("/api/health").status_code == 200  # la supervision n'est jamais limitée
+
+
+def test_corps_json_volumineux_refuse(client):
+    r = client.post(
+        "/api/utilisateurs/connexion",
+        content=b"{" + b'"a":1,' * 60000 + b'"b":2}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert r.status_code == 413
+
+
+def test_jeton_session_sans_identifiant_numerique_refuse(client):
+    import jwt
+
+    from src.config import settings
+
+    jeton = jwt.encode({"sub": "abc", "exp": 4102444800, "iat": 1}, settings.jwt_secret, algorithm="HS256")
+    r = client.get("/api/utilisateurs/moi", headers={"Authorization": f"Bearer {jeton}"})
+    assert r.status_code == 401
+
+
+def test_entetes_securite_api(client):
+    r = client.get("/api/config-publique")
+    assert r.headers["Cross-Origin-Resource-Policy"] == "same-origin"
+    assert r.headers["Cache-Control"] == "no-store"
+    assert "'unsafe-inline'" not in r.headers["Content-Security-Policy"].split("script-src")[1].split(";")[0]

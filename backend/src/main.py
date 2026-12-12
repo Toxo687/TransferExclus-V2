@@ -21,6 +21,8 @@ from src.dossiers.router import router as dossiers_router
 from src.echanges.router import router as echanges_router
 from src.logging_config import configurer_logging
 from src.migrations_runner import appliquer_migrations
+from src.rate_limit import verifier_limite_requetes
+from src.security import extraire_ip_client
 from src.tasks import arreter_taches_de_fond, demarrer_taches_de_fond
 from src.transferts.router import router as transferts_router
 from src.utilisateurs.router import router as utilisateurs_router
@@ -84,6 +86,45 @@ _CSP = (
 
 _CHEMINS_DOCS = {"/docs", "/docs/oauth2-redirect", "/redoc"}
 
+# Seuls ces endpoints reçoivent des fichiers (multipart) : les autres refusent les gros corps
+_CHEMINS_UPLOAD = ("/api/bibliotheque/upload", "/api/artiste/livrer-upload")
+_SUFFIXES_UPLOAD = ("/verifier-audio", "/proposer-manuel")
+
+
+def _est_chemin_upload(chemin: str) -> bool:
+    return chemin in _CHEMINS_UPLOAD or (chemin.startswith("/api/quetes/") and chemin.endswith(_SUFFIXES_UPLOAD))
+
+
+@app.middleware("http")
+async def proteger_api_contre_abus(request: Request, call_next):
+    """Plafond global par IP + refus des corps volumineux hors upload (anti-DoS mémoire/CPU)."""
+    chemin = request.url.path
+    if chemin.startswith("/api/") and not chemin.startswith("/api/health"):
+        ecriture = request.method not in ("GET", "HEAD", "OPTIONS")
+        if ecriture:
+            declare = request.headers.get("content-length")
+            plafond = (
+                settings.plafond_requete_upload_octets
+                if _est_chemin_upload(chemin)
+                else settings.MAX_CORPS_JSON_KB * 1024
+            )
+            if declare and declare.isdigit() and int(declare) > plafond:
+                return JSONResponse(status_code=413, content={"detail": "Requête trop volumineuse."})
+        limite = settings.API_RATE_LIMIT_ECRITURE_PAR_MIN if ecriture else settings.API_RATE_LIMIT_LECTURE_PAR_MIN
+        if limite > 0 and request.method != "OPTIONS":
+            try:
+                verifier_limite_requetes(
+                    f"api_{'w' if ecriture else 'r'}:{extraire_ip_client(request)}",
+                    max_essais=limite,
+                    fenetre_secondes=60,
+                    message_erreur="Trop de requêtes. Patientez quelques instants.",
+                )
+            except HTTPException as exc:
+                return JSONResponse(
+                    status_code=exc.status_code, content={"detail": exc.detail}, headers={"Retry-After": "30"}
+                )
+    return await call_next(request)
+
 
 @app.middleware("http")
 async def ajouter_entetes_securite_http(request: Request, call_next):
@@ -93,6 +134,7 @@ async def ajouter_entetes_securite_http(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
+    response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
     if request.url.path not in _CHEMINS_DOCS:  # Swagger/ReDoc (dev uniquement) chargent un CDN
         response.headers.setdefault("Content-Security-Policy", _CSP)
     chemin = request.url.path

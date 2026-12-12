@@ -50,6 +50,16 @@ services:
     volumes:
       - uploads:/app/backend/uploads
       - logs:/app/backend/logs
+    # Durcissement du conteneur : système de fichiers en lecture seule (hors volumes et /tmp),
+    # aucune capacité Linux, pas d'élévation de privilèges, ressources bornées.
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 2g
     networks: [interne, web]
 
   caddy:
@@ -70,6 +80,10 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
     networks: [web]
 
 networks:

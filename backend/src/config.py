@@ -64,6 +64,11 @@ class Settings(BaseSettings):
     UPLOADS_DIR: str = "uploads"
     LOGS_DIR: Path = BASE_DIR / "logs"
     MAX_UPLOAD_MB: int = 100
+    # Plafonds globaux par IP cliente et par minute (0 = désactivé). Les routes sensibles ont en plus leurs limites propres.
+    API_RATE_LIMIT_LECTURE_PAR_MIN: int = 1200
+    API_RATE_LIMIT_ECRITURE_PAR_MIN: int = 240
+    # Taille maximale d'un corps de requête hors envoi de fichiers audio (Ko)
+    MAX_CORPS_JSON_KB: int = 256
 
     # --- Tâches de fond
     YOUTUBE_SCANNER_ENABLED: bool = True
@@ -128,6 +133,11 @@ class Settings(BaseSettings):
     @property
     def smtp_configure(self) -> bool:
         return bool(self.SMTP_HOST and self.SMTP_USER and self.SMTP_PASSWORD.get_secret_value())
+
+    @property
+    def plafond_requete_upload_octets(self) -> int:
+        # Fichier + 5 Mo d'enveloppe multipart (champs de formulaire)
+        return self.MAX_UPLOAD_MB * 1024 * 1024 + 5 * 1024 * 1024
 
     @cached_property
     def jwt_secret(self) -> str:

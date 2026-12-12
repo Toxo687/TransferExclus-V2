@@ -267,9 +267,15 @@ def reclamer_transfert_dans_bibliotheque(
 
 
 @router.get("/api/transferts/{code}/ecouter")
-def ecouter_transfert(code: str, db: Session = Depends(get_db)):
+def ecouter_transfert(code: str, request: Request, db: Session = Depends(get_db)):
     transfert = db.query(Transfert).filter(Transfert.code == code).first()
     if not transfert:
+        verifier_limite_requetes(
+            f"transfert_404:{extraire_ip_client(request)}",
+            max_essais=20,
+            fenetre_secondes=300,
+            message_erreur="Trop de codes de transfert invalides testés. Patientez quelques minutes.",
+        )
         raise HTTPException(status_code=404, detail="Transfert introuvable.")
 
     motif_exp = verifier_expiration_transfert(transfert)
@@ -277,6 +283,8 @@ def ecouter_transfert(code: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=410, detail=motif_exp)
 
     fich = db.query(FichierAudio).filter(FichierAudio.id == transfert.piste_id).first()
+    if not fich or not os.path.exists(fich.chemin_disque):
+        raise HTTPException(status_code=404, detail="Le fichier audio n'est plus disponible sur le serveur.")
     chemin_extrait = obtenir_ou_creer_extrait_20s(fich, db)
     return FileResponse(path=chemin_extrait, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 

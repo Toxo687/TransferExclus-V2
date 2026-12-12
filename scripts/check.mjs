@@ -19,11 +19,17 @@ const etapes = {
     ['pytest (backend)', VENV_PYTHON, ['-m', 'pytest'], BACKEND_DIR],
   ],
   build: [['vite build (frontend)', npm, ['run', 'build'], FRONTEND_DIR]],
+  // Audit de sécurité : dépendances (pip-audit, npm audit hors outils de dev) + analyse statique (bandit)
+  audit: [
+    ['pip-audit (dépendances Python)', VENV_PYTHON, ['-m', 'pip_audit', '-r', 'requirements/prod.txt', '--progress-spinner', 'off'], BACKEND_DIR],
+    ['bandit (analyse statique backend)', VENV_PYTHON, ['-m', 'bandit', '-r', 'src', '-ll', '-q'], BACKEND_DIR],
+    ['npm audit (dépendances frontend de production)', npm, ['audit', '--omit=dev'], FRONTEND_DIR],
+  ],
 }
-etapes.all = [...etapes.lint, ...etapes.test, ...etapes.build]
+etapes.all = [...etapes.lint, ...etapes.test, ...etapes.build, ...etapes.audit]
 
 if (!etapes[mode]) {
-  console.error(`Mode inconnu : ${mode} (lint | test | build | all)`)
+  console.error(`Mode inconnu : ${mode} (lint | test | build | audit | all)`)
   process.exit(1)
 }
 if (mode === 'test' && process.env.TEST_DATABASE_URL) etapes.test.shift()

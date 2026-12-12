@@ -533,14 +533,22 @@ def consulter_lien_livraison_artiste(code: str, request: Request, db: Session = 
 
 
 @router.get("/api/livraisons/{code}/ecouter")
-def ecouter_extrait_livraison_artiste(code: str, db: Session = Depends(get_db)):
+def ecouter_extrait_livraison_artiste(code: str, request: Request, db: Session = Depends(get_db)):
     livraison = db.query(LivraisonArtisteLien).filter(LivraisonArtisteLien.code == code).first()
     if not livraison:
+        verifier_limite_requetes(
+            f"livraison_404:{extraire_ip_client(request)}",
+            max_essais=20,
+            fenetre_secondes=300,
+            message_erreur="Trop de codes de livraison invalides testés. Patientez quelques minutes.",
+        )
         raise HTTPException(status_code=404, detail="Livraison introuvable.")
     if livraison.est_consomme:
         raise HTTPException(status_code=410, detail="Ce lien à usage unique a déjà été utilisé.")
 
     fich = db.query(FichierAudio).filter(FichierAudio.id == livraison.fichier_id).first()
+    if not fich or not os.path.exists(fich.chemin_disque):
+        raise HTTPException(status_code=404, detail="Fichier audio introuvable.")
     chemin_extrait = obtenir_ou_creer_extrait_20s(fich, db)
     return FileResponse(path=chemin_extrait, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 

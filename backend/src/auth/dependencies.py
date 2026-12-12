@@ -18,7 +18,7 @@ def _charger_utilisateur_depuis_payload_session(payload: dict, db: Session) -> O
     if payload.get("typ") == "media":
         return None
     uid = payload.get("sub")
-    if not uid:
+    if not uid or not str(uid).isdigit():
         return None
     user = db.query(Utilisateur).filter(Utilisateur.id == int(uid)).first()
     if not user or user.en_quarantaine:
@@ -96,8 +96,8 @@ def get_utilisateur_actuel(token: str = Depends(oauth2_scheme), db: Session = De
         payload = decoder_jeton(token)
         if payload.get("typ") == "media":
             raise HTTPException(status_code=401, detail="Jeton média non autorisé sur l'API.")
-        user_id: str = payload.get("sub")
-        if user_id is None:
+        user_id = payload.get("sub")
+        if user_id is None or not str(user_id).isdigit():
             raise HTTPException(status_code=401, detail="Passeport invalide.")
     except jwt.PyJWTError:
         raise HTTPException(status_code=401, detail="Passeport expiré ou corrompu.")
